@@ -48,6 +48,8 @@ var generated_steps := 0
 var generated_tags: Array = []
 ## 评分 v3 交互特征（H / Deception / Cuts / Contention / L_tight），写入评分记录
 var generated_features: Dictionary = {}
+## V6 承诺证书（最终生成结果；写入 rating attempt，不改变展示分）
+var generated_certificate: Dictionary = {}
 var generated_index := 0
 var generated_base_tier := "normal"
 ## 每次成功应用生成结果 +1（供 headless smoke 等待异步加载完成）。
@@ -202,6 +204,8 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 		generated_tags = []
 	var features: Variant = data.get("features", {})
 	generated_features = features if typeof(features) == TYPE_DICTIONARY else {}
+	var certificate: Variant = data.get("certificate", {})
+	generated_certificate = certificate if typeof(certificate) == TYPE_DICTIONARY else {}
 	print("[Generated] seed=%d tier=%s mode=%s/%s model=%s/%s score=%d(%s) steps=%d" % [
 		generated_seed, generated_tier, generated_generation_mode, generated_template_id,
 		generated_generator_model, generated_obstacle_model,
@@ -368,6 +372,7 @@ func back_to_level_select() -> void:
 	generated_mode = false
 	generated_spec_json = ""
 	generated_features = {}
+	generated_certificate = {}
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(level_select_scene)
@@ -377,6 +382,7 @@ func back_to_main_menu() -> void:
 	generated_mode = false
 	generated_spec_json = ""
 	generated_features = {}
+	generated_certificate = {}
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(main_menu_scene)

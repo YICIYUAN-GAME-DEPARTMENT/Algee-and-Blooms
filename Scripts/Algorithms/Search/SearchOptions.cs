@@ -13,4 +13,10 @@ public sealed class SearchOptions
 
     /// <summary>已知上界路线（A* 的 incumbent）；空串 = 无。</summary>
     public string IncumbentRoute = "";
+
+    /// <summary>true = 统计代价 ≤ MaxCost 的终点状态数（多重解下界），不提前返回首个终点。</summary>
+    public bool CountGoalStates;
+
+    /// <summary>CountGoalStates 的代价上限；int.MaxValue = 不限制。</summary>
+    public int MaxCost = int.MaxValue;
 }

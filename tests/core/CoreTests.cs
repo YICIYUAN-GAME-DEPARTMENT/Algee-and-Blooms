@@ -2006,6 +2006,10 @@ public partial class CoreTests : Node
         Check(l7 != null && l7.MaxForcedCut >= 20, "V6: L7 满身长强制截断 >= 20");
         Check(l6 != null && l6.MaxForcedCut == 0 && l6.MaxTacticalCut >= 5,
             "V6: L6 大截断是战术截断（MaxForcedCut=0）");
+        Check(l6 != null && l6.MultiplicityOptimal > 1 && !l6.MultiplicityEstimated,
+            "V6: L6 多重解 >=2 且计数精确");
+        Check(l7 != null && l7.MultiplicityOptimal >= 1,
+            "V6: L7 至少找到 1 个最优终点状态");
     }
 
     /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>

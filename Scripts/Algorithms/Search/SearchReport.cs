@@ -42,6 +42,9 @@ public sealed class SearchReport
 
     public int MaxCutCells = -1;
 
+    /// <summary>CountGoalStates 模式：代价 → 终点状态数（状态去重；作为多重解下界）。</summary>
+    public System.Collections.Generic.Dictionary<int, int> GoalCountsByCost = new();
+
     public Godot.Collections.Dictionary ToDictionary()
     {
         return new Godot.Collections.Dictionary

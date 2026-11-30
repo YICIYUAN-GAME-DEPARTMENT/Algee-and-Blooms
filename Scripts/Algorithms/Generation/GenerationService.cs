@@ -388,6 +388,7 @@ public partial class GenerationService : RefCounted
             Score = result?.Score?.Difficulty ?? 0,
             ScoreTier = result?.Score != null
                 ? BranchScoreSchemes.TierForScore(result.Score.Difficulty) : "",
+            Certificate = result?.Certificate,
             Tags = result?.Spec?.Tags != null ? new System.Collections.Generic.List<string>(result.Spec.Tags) : new(),
             Features = features,
             TargetSteps = result?.TargetSteps ?? 0,
@@ -422,6 +423,8 @@ public sealed class CachedGeneration
     public int Steps { get; set; }
     public int Score { get; set; }
     public string ScoreTier { get; set; } = "";
+    /// <summary>V6 承诺证书（最终结果；与展示分分开）。</summary>
+    public Scoring.V6Certificate Certificate { get; set; }
     public System.Collections.Generic.List<string> Tags { get; set; } = new();
     /// <summary>评分 v3 交互特征（H / Deception / Cuts / Contention / L_tight 等）。</summary>
     public System.Collections.Generic.Dictionary<string, double> Features { get; set; } = new();

@@ -947,6 +947,7 @@ func _begin_rating_attempt() -> void:
 	var tier := "handmade"
 	var requested_mode := "handmade"
 	var features: Dictionary = {}
+	var certificate: Dictionary = {}
 	if generated_active:
 		if not _generated_spec_snapshot.is_empty():
 			spec = _generated_spec_snapshot
@@ -964,6 +965,7 @@ func _begin_rating_attempt() -> void:
 		tier = GameManager.generated_tier
 		requested_mode = GameManager.generated_requested_mode
 		features = GameManager.generated_features
+		certificate = GameManager.generated_certificate
 	else:
 		spec = build_spec_snapshot()
 
@@ -993,6 +995,7 @@ func _begin_rating_attempt() -> void:
 		"target_steps": target_steps,
 		"algorithm_score": algorithm_score,
 		"algorithm_features": features,
+		"certificate": certificate,
 		"human_score": null,
 		"human_score_10": null,
 		"human_scale": "0-100-step-10",

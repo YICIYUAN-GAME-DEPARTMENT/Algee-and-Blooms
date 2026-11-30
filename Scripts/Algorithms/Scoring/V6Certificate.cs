@@ -128,26 +128,35 @@ public static class V6Scorer
 
         if (options.EnableMultiplicity)
         {
-            var enumerator = new BoundedRouteEnumerator();
-            BoundedRouteEnumerator.Result multiplicity = enumerator.Enumerate(
-                spec, cert.Steps + Math.Max(0, options.NearGap),
-                options.MultiplicityNodeBudget, options.MultiplicityMaxCount);
+            var state = new RuleState();
+            state.Setup(spec);
+            SearchReport multiplicity = new ExactBfsSolver().SolveAStarReport(
+                state, options.MultiplicityNodeBudget,
+                new SearchOptions
+                {
+                    CountGoalStates = true,
+                    MaxCost = cert.Steps + Math.Max(0, options.NearGap),
+                });
 
-            if (multiplicity.CountBySteps.TryGetValue(cert.Steps, out int optimal))
+            if (multiplicity.GoalCountsByCost.TryGetValue(cert.Steps, out int optimal))
             {
                 cert.MultiplicityOptimal = optimal;
             }
             for (int extra = 1; extra <= Math.Max(0, options.NearGap); extra++)
             {
-                if (multiplicity.CountBySteps.TryGetValue(cert.Steps + extra, out int near))
+                if (multiplicity.GoalCountsByCost.TryGetValue(cert.Steps + extra, out int near))
                 {
                     cert.MultiplicityNear += near;
                 }
             }
-            cert.MultiplicityEstimated = multiplicity.Truncated;
+            cert.MultiplicityEstimated = !multiplicity.Exhaustive;
             if (cert.MultiplicityEstimated)
             {
-                cert.Failures.Add("多重解枚举被预算截断（estimated）");
+                cert.Failures.Add("多重解终点状态计数被预算截断（estimated）");
+            }
+            else if (multiplicity.GoalCountsByCost.Count == 0)
+            {
+                cert.Failures.Add("多重解：范围内未找到终点状态");
             }
         }
 
@@ -227,7 +236,8 @@ public static class V6Scorer
         double structScore = Math.Clamp(baseScore + forcedBonus + shieldBonus + gateBonus, 0, 95);
 
         // 多重解只稀释“必须想到某个承诺”的压力；没有承诺的关卡不扣分。
-        int multiplicityPenalty = cert.Commitments.Count > 0 && !cert.MultiplicityEstimated
+        // 即使枚举被预算截断，已找到的最优终点数仍是“至少这么多解”的下界，可据此扣分。
+        int multiplicityPenalty = cert.Commitments.Count > 0 && cert.MultiplicityOptimal > 1
             ? Math.Min(15, 5 * Math.Max(0, cert.MultiplicityOptimal - 1))
             : 0;
         int decoyNoise = Math.Min(5, 2 * Math.Max(0, cert.DecoyCount));

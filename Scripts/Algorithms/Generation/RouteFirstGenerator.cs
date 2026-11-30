@@ -48,6 +48,8 @@ public sealed class GenerationResult
     public LevelSpec Spec { get; set; }
     public LevelSolution Solution { get; set; }
     public LevelScore Score { get; set; }
+    /// <summary>V6 承诺证书（只对最终选中结果计算；不改变现有展示分）。</summary>
+    public V6Certificate Certificate { get; set; }
     public Dictionary<string, double> Metrics { get; set; } = new();
     public string Reason { get; set; } = "";
     /// <summary>实际生成模式：template / fallback / route_first。</summary>

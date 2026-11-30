@@ -436,7 +436,60 @@ public sealed class GenerationJob
         AttachInteractionFeatures(best);
         RouteFirstGenerator.ApplyBranchScore(best, _cfg.Seed);
         ApplyFairness(best, fairness);
+        AttachV6Certificate(best);
         _result = best;
+    }
+
+    /// <summary>
+    /// 只对最终选中结果计算一次 V6 证书；多重解用较小预算，超预算标记 estimated。
+    /// 不改现有 Difficulty / ScoringVersion，避免在盲评前切换玩家可见分。
+    /// </summary>
+    private static void AttachV6Certificate(GenerationResult result)
+    {
+        if (result == null || !result.Success || result.Spec == null
+            || result.Solution == null || string.IsNullOrEmpty(result.Solution.Route))
+        {
+            return;
+        }
+        var options = new V6ScoringOptions
+        {
+            EnableMultiplicity = true,
+            MultiplicityNodeBudget = 120_000,
+            MultiplicityMaxCount = 2_000,
+            EnableShieldNecessity = false,
+        };
+        V6Certificate cert = V6Scorer.Build(result.Spec, result.Solution.Route, options);
+        result.Certificate = cert;
+        if (result.Metrics != null)
+        {
+            result.Metrics["v6_d_final"] = cert.DFinal;
+            result.Metrics["v6_forced_cut"] = cert.MaxForcedCut;
+            result.Metrics["v6_shield_cells"] = cert.ShieldCellTurns;
+            result.Metrics["v6_multiplicity_optimal"] = cert.MultiplicityOptimal;
+            result.Metrics["v6_multiplicity_estimated"] = cert.MultiplicityEstimated ? 1 : 0;
+            result.Metrics["v6_band_code"] = BandCode(cert.Band);
+        }
+        if (result.Score?.Metrics != null)
+        {
+            foreach (System.Collections.Generic.KeyValuePair<string, double> kv in result.Metrics)
+            {
+                if (kv.Key.StartsWith("v6_", System.StringComparison.Ordinal))
+                {
+                    result.Score.Metrics[kv.Key] = kv.Value;
+                }
+            }
+        }
+    }
+
+    private static int BandCode(string band)
+    {
+        return band switch
+        {
+            "hard" => 1,
+            "expert" => 2,
+            "expert+" => 3,
+            _ => 0,
+        };
     }
 
     /// <summary>把设计公平门结果写入指标（含 Score.Metrics，供 HUD / 工具读取）。</summary>

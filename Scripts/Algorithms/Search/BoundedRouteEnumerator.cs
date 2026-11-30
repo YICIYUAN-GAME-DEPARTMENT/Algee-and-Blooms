@@ -209,6 +209,10 @@ public sealed class BoundedRouteEnumerator
             return;
         }
 
+        // 按静态终点距离排序：先找到可行解，再在预算内继续枚举；
+        // 不改变计数语义，只改善截断时的下界质量。
+        Cell[] ordered = new Cell[4];
+        int orderedCount = 0;
         foreach (Cell dir in Directions)
         {
             Cell next = new(st.Head.X + dir.X, st.Head.Y + dir.Y);
@@ -216,6 +220,24 @@ public sealed class BoundedRouteEnumerator
             {
                 continue;
             }
+            ordered[orderedCount++] = dir;
+        }
+        for (int i = 1; i < orderedCount; i++)
+        {
+            Cell sortKey = ordered[i];
+            int keyDist = DistToGoal(st.Head + sortKey);
+            int j = i - 1;
+            while (j >= 0 && DistToGoal(st.Head + ordered[j]) > keyDist)
+            {
+                ordered[j + 1] = ordered[j];
+                j--;
+            }
+            ordered[j + 1] = sortKey;
+        }
+
+        for (int i = 0; i < orderedCount; i++)
+        {
+            Cell dir = ordered[i];
             RuleState.RuleSnapshot snapshot = st.CaptureState();
             st.Step(new Vector2I(dir.X, dir.Y));
             Dfs(st, steps + 1);
@@ -225,6 +247,11 @@ public sealed class BoundedRouteEnumerator
                 return;
             }
         }
+    }
+
+    private int DistToGoal(Cell cell)
+    {
+        return _distToGoal.TryGetValue(cell, out int dist) ? dist : int.MaxValue;
     }
 
     private ulong FoodMask(RuleState st)

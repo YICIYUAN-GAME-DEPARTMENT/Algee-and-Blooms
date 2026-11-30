@@ -295,6 +295,8 @@ public partial class ExactBfsSolver : RefCounted
         Setup(state);
         _enableShield = state.EnableShield && options.EnableShield;
         _maxCutCells = options.MaxCutCells;
+        bool counting = options.CountGoalStates;
+        int maxCost = counting ? options.MaxCost : int.MaxValue;
         report.ShieldEnabled = _enableShield;
         report.MaxCutCells = _maxCutCells;
 
@@ -325,7 +327,7 @@ public partial class ExactBfsSolver : RefCounted
             return Finish(report, t0);
         }
 
-        if (!string.IsNullOrEmpty(options.IncumbentRoute)
+        if (!counting && !string.IsNullOrEmpty(options.IncumbentRoute)
             && RouteReplay.Verify(state, options.IncumbentRoute, _enableShield, _maxCutCells,
                 RequiredFoodIndex, out _))
         {
@@ -369,7 +371,10 @@ public partial class ExactBfsSolver : RefCounted
 
         int startH = Heuristic(_spawn);
         int startF = startH;
-        if (report.BestUpper < 0 || startF < report.BestUpper)
+        bool pushStart = counting
+            ? startF <= maxCost
+            : report.BestUpper < 0 || startF < report.BestUpper;
+        if (pushStart)
         {
             states.Add(start);
             costs.Add(0);
@@ -383,13 +388,28 @@ public partial class ExactBfsSolver : RefCounted
         {
             if (expanded >= budget)
             {
-                CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                if (counting)
+                {
+                    FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, false);
+                }
+                else
+                {
+                    CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                }
                 return Finish(report, t0);
             }
             if ((++expanded & 0x3FF) == 0 && GenerationTrace.Expired)
             {
-                CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
-                report.Reason = "超出单次尝试时间片";
+                if (counting)
+                {
+                    FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, false);
+                    report.Reason = "超出单次尝试时间片（终点状态计数下界）";
+                }
+                else
+                {
+                    CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                    report.Reason = "超出单次尝试时间片";
+                }
                 return Finish(report, t0);
             }
 
@@ -405,7 +425,7 @@ public partial class ExactBfsSolver : RefCounted
             {
                 continue;
             }
-            if (report.BestUpper >= 0 && cost >= report.BestUpper)
+            if (!counting && report.BestUpper >= 0 && cost >= report.BestUpper)
             {
                 continue;
             }
@@ -414,6 +434,20 @@ public partial class ExactBfsSolver : RefCounted
             if (_tnCell[s.TrailId].Equals(_goal)
                 && (RequiredFoodIndex < 0 || (s.FoodMask & (1 << RequiredFoodIndex)) != 0))
             {
+                if (counting)
+                {
+                    if (cost <= maxCost)
+                    {
+                        report.GoalCountsByCost[cost] = report.GoalCountsByCost.TryGetValue(
+                            cost, out int goalCount) ? goalCount + 1 : 1;
+                        if (report.BestUpper < 0 || cost < report.BestUpper)
+                        {
+                            report.BestUpper = cost;
+                            report.Steps = cost;
+                        }
+                    }
+                    continue;
+                }
                 if (report.BestUpper < 0 || cost < report.BestUpper)
                 {
                     report.BestUpper = cost;
@@ -441,7 +475,14 @@ public partial class ExactBfsSolver : RefCounted
                 StateKey nKey = Key(ns);
                 int h = Heuristic(_tnCell[ns.TrailId]);
                 int f = nCost + h;
-                if (report.BestUpper >= 0 && f >= report.BestUpper)
+                if (counting)
+                {
+                    if (f > maxCost)
+                    {
+                        continue;
+                    }
+                }
+                else if (report.BestUpper >= 0 && f >= report.BestUpper)
                 {
                     continue;
                 }
@@ -456,6 +497,12 @@ public partial class ExactBfsSolver : RefCounted
                 closed.Add(false);
                 queue.Enqueue(states.Count - 1, (f, h, seq++));
             }
+        }
+
+        if (counting)
+        {
+            FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, true);
+            return Finish(report, t0);
         }
 
         if (report.BestUpper >= 0)
@@ -478,6 +525,57 @@ public partial class ExactBfsSolver : RefCounted
         report.States = states.Count;
         report.Expanded = expanded;
         return Finish(report, t0);
+    }
+
+    /// <summary>
+    /// 终点状态计数收尾：统计 f ≤ maxCost 的终点状态数；exhaustive=false 表示预算截断，
+    /// 计数是下界，不能当作全局无解。
+    /// </summary>
+    private static void FinishCounting(
+        SearchReport report,
+        PriorityQueue<int, (int F, int H, int Seq)> queue,
+        List<SearchState> states,
+        List<int> costs,
+        List<StateKey> keys,
+        List<bool> closed,
+        Dictionary<StateKey, int> bestCost,
+        int expanded,
+        bool exhaustive)
+    {
+        report.States = states.Count;
+        report.Expanded = expanded;
+        report.Exhaustive = exhaustive;
+
+        int minCost = int.MaxValue;
+        foreach (System.Collections.Generic.KeyValuePair<int, int> kv in report.GoalCountsByCost)
+        {
+            if (kv.Key < minCost)
+            {
+                minCost = kv.Key;
+            }
+        }
+
+        if (minCost != int.MaxValue)
+        {
+            report.Status = "SOLVABLE";
+            report.Steps = minCost;
+            report.BestUpper = minCost;
+            report.LowerBound = minCost;
+            report.Gap = exhaustive ? 0 : -1;
+            report.Reason = exhaustive
+                ? "终点状态计数完成"
+                : "终点状态计数（预算耗尽，下界）";
+            return;
+        }
+
+        report.Status = "UNKNOWN";
+        report.Gap = -1;
+        report.LowerBound = exhaustive
+            ? -1
+            : PeekOpenLowerBound(queue, states, costs, keys, closed, bestCost);
+        report.Reason = exhaustive
+            ? "范围内无终点"
+            : "超出节点预算（终点状态计数下界）";
     }
 
     private void CloseWithBudget(
