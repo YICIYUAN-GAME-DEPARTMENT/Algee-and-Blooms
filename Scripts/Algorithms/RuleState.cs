@@ -54,6 +54,12 @@ public partial class RuleState : RefCounted
     /// </summary>
     private bool _endOnDeadlock = true;
 
+    /// <summary>
+    /// 审计开关（默认 true）。false = shield_off 反事实：生长时不记录身体遮挡的机关格。
+    /// 只供求解 / 生成验证 / 测试使用，运行时永远保持默认。
+    /// </summary>
+    public bool EnableShield { get; set; } = true;
+
     /// <summary>表现层关闭「死局即终结」；死局判定与上报不变，只影响是否锁死后续移动。</summary>
     public void SetEndOnDeadlock(bool enabled)
     {
@@ -477,6 +483,35 @@ public partial class RuleState : RefCounted
     /// <summary>当前剩余食物（已吃掉的不在集合内）。</summary>
     internal IReadOnlyCollection<Cell> RemainingFoods => _foods;
 
+    /// <summary>按 InitialFoodList 下标判断是否已吃（审计 / 路线校验用）。</summary>
+    internal bool HasEatenInitialFood(int index)
+    {
+        return index >= 0 && index < _initialFoodList.Count && !_foods.Contains(_initialFoodList[index]);
+    }
+
+    /// <summary>导出为 LevelSpec（反事实克隆 / 路线重放用）。</summary>
+    internal LevelSpec ToSpec()
+    {
+        var spec = new LevelSpec
+        {
+            Origin = _grid.Origin,
+            Width = _grid.Width,
+            Height = _grid.Height,
+            Spawn = _spawn,
+            Goal = _goal,
+            InitialMaxLen = _initialMaxLen,
+            FoodLenGain = _foodLenGain,
+            GrowthInterval = _growthInterval,
+            MechanismCap = _maxMechanismLevel,
+        };
+        spec.Floor.AddRange(_grid.Floor);
+        spec.Obstacles.AddRange(_grid.Obstacles);
+        spec.Foods.AddRange(_initialFoodList);
+        spec.MechCenters.AddRange(_mechCenters);
+        spec.MechInitialLevels.AddRange(_mechInitialLevels);
+        return spec;
+    }
+
     /// <summary>当前被身体遮挡的机关格（生长时跳过、之后补占）。</summary>
     internal IReadOnlyCollection<Cell> ShieldedCells => _shielded;
 
@@ -615,11 +650,14 @@ public partial class RuleState : RefCounted
         _g = Math.Min(_g + 1, _gMax);
         _shieldVersion++;
         _shielded.Clear();
-        foreach (Cell c in _trail)
+        if (EnableShield)
         {
-            if (GetCoverStep(c) <= _g)
+            foreach (Cell c in _trail)
             {
-                _shielded.Add(c);
+                if (GetCoverStep(c) <= _g)
+                {
+                    _shielded.Add(c);
+                }
             }
         }
         RefreshMechCells();

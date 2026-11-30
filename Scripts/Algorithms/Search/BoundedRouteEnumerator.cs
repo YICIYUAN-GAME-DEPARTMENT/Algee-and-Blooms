@@ -17,6 +17,8 @@ public sealed class BoundedRouteEnumerator
         public int Count { get; set; }
         public bool Truncated { get; set; }
         public int Nodes { get; set; }
+        /// <summary>按（胜利路线长度 → 条数）分组；用于最优 / 近优多重解统计。</summary>
+        public Dictionary<int, int> CountBySteps { get; set; } = new();
     }
 
     private static readonly Cell[] Directions =
@@ -81,6 +83,7 @@ public sealed class BoundedRouteEnumerator
     private int _nodes;
     private int _count;
     private bool _truncated;
+    private readonly Dictionary<int, int> _countBySteps = new();
 
     public Result Enumerate(LevelSpec spec, int maxSteps, int nodeBudget, int maxCount = 2000,
         RuleState reusableState = null)
@@ -103,6 +106,7 @@ public sealed class BoundedRouteEnumerator
         _nodes = 0;
         _count = 0;
         _truncated = false;
+        _countBySteps.Clear();
         _visited.Clear();
 
         BuildIndexes(spec);
@@ -113,6 +117,7 @@ public sealed class BoundedRouteEnumerator
         result.Count = _count;
         result.Truncated = _truncated;
         result.Nodes = _nodes;
+        result.CountBySteps = new Dictionary<int, int>(_countBySteps);
         return result;
     }
 
@@ -175,6 +180,9 @@ public sealed class BoundedRouteEnumerator
         if (st.Head.Equals(_goal))
         {
             _count++;
+            _countBySteps[steps] = _countBySteps.TryGetValue(steps, out int bySteps)
+                ? bySteps + 1
+                : 1;
             if (_count >= _maxCount)
             {
                 _truncated = true;

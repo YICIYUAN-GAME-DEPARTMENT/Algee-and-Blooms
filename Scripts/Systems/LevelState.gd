@@ -12,6 +12,7 @@ extends RefCounted
 
 const RULE_STATE_SCRIPT := "res://Scripts/Algorithms/RuleState.cs"
 const EXACT_SOLVER_SCRIPT := "res://Scripts/Algorithms/Search/ExactBfsSolver.cs"
+const COUNTERFACTUAL_SCRIPT := "res://Scripts/Algorithms/Audit/CounterfactualRunner.cs"
 
 
 ## 一次有效行动的规则结果；表现层据此播动画/发信号/弹结算
@@ -36,6 +37,7 @@ var finished := false
 
 var _core: RefCounted = null
 var _solver: RefCounted = null
+var _audit_runner: RefCounted = null
 
 
 func _ensure_core() -> void:
@@ -142,6 +144,32 @@ func solve_exact(max_states: int) -> Dictionary:
 	if _solver == null:
 		_solver = load(EXACT_SOLVER_SCRIPT).new()
 	return _solver.call("Solve", _core, max_states)
+
+
+## A* + incumbent（工具 / 审计）；返回 SearchReport 字段
+func solve_astar(max_states: int, incumbent_route: String = "") -> Dictionary:
+	_ensure_core()
+	if _solver == null:
+		_solver = load(EXACT_SOLVER_SCRIPT).new()
+	return _solver.call("SolveAStar", _core, max_states, incumbent_route)
+
+
+## 反事实审计：shield_off / short_trunc_only / gate_shift
+func run_counterfactual(kind: String, max_states: int, param: int = 0,
+		incumbent_route: String = "") -> Dictionary:
+	_ensure_core()
+	if _audit_runner == null:
+		_audit_runner = load(COUNTERFACTUAL_SCRIPT).new()
+	match kind:
+		"shield_off":
+			return _audit_runner.call("RunShieldOff", _core, max_states, incumbent_route)
+		"short_trunc_only":
+			return _audit_runner.call("RunShortTruncOnly", _core, max_states, param, incumbent_route)
+		"gate_shift":
+			return _audit_runner.call("RunGateShift", _core, max_states, param, incumbent_route)
+		_:
+			push_error("LevelState: 未知反事实 %s" % kind)
+			return {}
 
 
 func _sync_from_core() -> void:

@@ -67,6 +67,15 @@ var _hint_route := ""
 var _hint_cache_ready := false
 var _hint_used_count := 0
 var _hint_first_step := -1
+## 玩家实际走出的方向序列（A/D/W/S，仅 accepted 步；评分记录用）
+var _player_route := ""
+## rating attempt：开局创建，胜负/重开/离开时落盘；提交评分只追加 human_rating patch
+var _rating_attempt: Dictionary = {}
+var _rating_finalized := false
+var _rating_started_ms := 0
+var _rating_attempt_index := 0
+## 生成关 spec 解析缓存（_build_generated_board 与 rating attempt 共用，避免重复 parse）
+var _generated_spec_snapshot: Dictionary = {}
 
 ## 表现层只读别名（权威数据在 state）
 var trail: Array[Vector2i]:
@@ -252,6 +261,7 @@ func _build_generated_board() -> void:
 		generated_active = false
 		return
 	var spec: Dictionary = parsed
+	_generated_spec_snapshot = spec
 	level_id = 0
 	level_name = "随机关卡"
 	map_size = Vector2i(int(spec.get("width", 12)), int(spec.get("height", 12)))
@@ -531,7 +541,10 @@ func _place_player() -> void:
 	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
 	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, l0, interval, gain, cap)
+	_player_route = ""
 	var added := state.start()
+	if not GameManager.automation_run:
+		_begin_rating_attempt()
 	_hud.set_growth_visible(state.has_mechanisms())
 	_update_hud()
 	_sync_mech_layer()
@@ -712,6 +725,7 @@ func _input(event: InputEvent) -> void:
 		if _hud.is_modal_open():
 			vp.set_input_as_handled()
 			return
+		_finalize_rating_attempt("restart")
 		GameManager.restart_level()
 		vp.set_input_as_handled()
 		return
@@ -733,11 +747,22 @@ func _action_for(d: Vector2i) -> String:
 	return ""
 
 
+## 方向 → 路线字符（与求解器路线一致：A 左 / D 右 / W 上 / S 下）
+func _dir_char(d: Vector2i) -> String:
+	match d:
+		Vector2i.LEFT: return "A"
+		Vector2i.RIGHT: return "D"
+		Vector2i.UP: return "W"
+		Vector2i.DOWN: return "S"
+	return ""
+
+
 ## 一次走格：规则交给 LevelState；表现层据此同步玩家/机关/HUD/结算。
 func _step(dir: Vector2i) -> void:
 	var res := state.step(dir)
 	if not res.accepted:
 		return
+	_player_route += _dir_char(dir)
 	if res.ate_food:
 		_remove_food_node(res.food_cell)
 		EventManager.max_length_changed.emit(state.max_len)
@@ -787,6 +812,7 @@ func _win() -> void:
 	if finished or _failed:
 		return
 	finished = true
+	_finalize_rating_attempt("win")
 	if not generated_active:
 		SaveManager.record_result("level_%d" % level_id, steps)
 	EventManager.level_cleared.emit(level_id, steps)
@@ -804,6 +830,7 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 	if finished or _failed:
 		return
 	_failed = true
+	_finalize_rating_attempt("deadlock")
 	EventManager.level_failed.emit(level_id)
 	# 失败剧情：先播完（含跳过）再提示；await 期间 R 重开则不再显示
 	if not story_fail.is_empty():
@@ -888,60 +915,64 @@ func _route_for_hint() -> String:
 	if _hint_cache_ready:
 		return _hint_route
 	_hint_cache_ready = true
-	var solved: Dictionary = state.solve_exact(1_200_000)
+	var solved: Dictionary = state.solve_exact(6_000_000)
 	var status := str(solved.get("status", ""))
-	if status == "UNKNOWN":
-		solved = state.solve_exact(4_000_000)
-		status = str(solved.get("status", ""))
 	if status == "SOLVABLE":
 		_hint_route = str(solved.get("route", ""))
 	else:
 		_hint_route = ""
+	if not _rating_attempt.is_empty() and not _hint_route.is_empty():
+		_rating_attempt["route"] = _hint_route
 	return _hint_route
 
 
-func _on_rating_submitted(score: int, confidence: String, notes: String) -> void:
-	var record := _build_rating_record(score, confidence, notes)
-	var ok := RatingStore.write_record(record)
-	var alg := int(record.get("algorithm_score", 0))
-	var mode := str(record.get("generation_mode", ""))
-	if is_instance_valid(_hud):
-		_hud.set_rating_recorded(score, alg, mode)
-	if not ok:
-		push_warning("Level: 评分记录写入失败（%s）" % RatingStore.ratings_dir())
+func _begin_rating_attempt() -> void:
+	_rating_finalized = false
+	_rating_started_ms = Time.get_ticks_msec()
+	_rating_attempt_index = RatingStore.next_attempt_index(_rating_attempt_key())
+	var now := Time.get_datetime_string_from_system()
+	var rating_id := "%s-L%d-%d" % [
+		now.replace(":", "-"),
+		level_id,
+		Time.get_ticks_usec(),
+	]
 
-
-func _build_rating_record(score: int, confidence: String, notes: String) -> Dictionary:
 	var spec: Dictionary = {}
-	var route := ""
+	var canonical_route := ""
 	var target_steps := 0
 	var algorithm_score := 0
 	var generation_mode := "handmade"
 	var template_id := ""
 	var seed_value := 0
 	var tier := "handmade"
+	var requested_mode := "handmade"
+	var features: Dictionary = {}
 	if generated_active:
-		var parsed: Variant = JSON.parse_string(GameManager.generated_spec_json)
-		if typeof(parsed) == TYPE_DICTIONARY:
-			spec = parsed
-			target_steps = int(spec.get("target_steps", 0))
-		route = GameManager.generated_route
+		if not _generated_spec_snapshot.is_empty():
+			spec = _generated_spec_snapshot
+		else:
+			var parsed: Variant = JSON.parse_string(GameManager.generated_spec_json)
+			if typeof(parsed) == TYPE_DICTIONARY:
+				spec = parsed
+				_generated_spec_snapshot = spec
+		target_steps = int(spec.get("target_steps", 0))
+		canonical_route = GameManager.generated_route
 		algorithm_score = GameManager.generated_score
 		generation_mode = GameManager.generated_generation_mode
 		template_id = GameManager.generated_template_id
 		seed_value = GameManager.generated_seed
 		tier = GameManager.generated_tier
+		requested_mode = GameManager.generated_requested_mode
+		features = GameManager.generated_features
 	else:
 		spec = build_spec_snapshot()
-		route = _route_for_hint()
-	var rating_id := "%s-%04d" % [
-		Time.get_datetime_string_from_system().replace(":", "-"),
-		Time.get_ticks_msec() % 10000,
-	]
-	return {
+
+	_rating_attempt = {
 		"schema_version": RatingStore.SCHEMA_VERSION,
+		"record_type": RatingStore.RECORD_ATTEMPT,
 		"rating_id": rating_id,
-		"created_at": Time.get_datetime_string_from_system(),
+		"created_at": now,
+		"started_at": now,
 		"session_id": RatingStore.session_id(),
 		"app_version": "0.1.0",
 		"generator_version": 11,
@@ -949,28 +980,99 @@ func _build_rating_record(score: int, confidence: String, notes: String) -> Dict
 		"calibration_version": 1,
 		"generation_mode": generation_mode,
 		"template_id": template_id,
-		"requested_mode": GameManager.generated_requested_mode if generated_active else "handmade",
+		"requested_mode": requested_mode,
 		"free_field_params": null,
 		"novelty": 0.0,
 		"seed": seed_value,
 		"tier": tier,
+		"attempt_index": _rating_attempt_index,
 		"spec": spec,
-		"route": route,
-		"steps": state.steps,
+		"route": canonical_route,
+		"player_route": "",
+		"steps": 0,
 		"target_steps": target_steps,
 		"algorithm_score": algorithm_score,
-		"algorithm_features": GameManager.generated_features if generated_active else {},
-		"human_score": null if score < 0 else score,
+		"algorithm_features": features,
+		"human_score": null,
 		"human_score_10": null,
 		"human_scale": "0-100-step-10",
-		"human_confidence": confidence,
-		"human_notes": notes,
-		"hint_used": _hint_used_count > 0,
-		"hint_count": _hint_used_count,
-		"attempts": 0,
-		"completed": finished,
+		"human_confidence": "",
+		"human_notes": "",
+		"human_submitted": false,
+		"human_skipped": false,
+		"hint_used": false,
+		"hint_count": 0,
+		"attempts": _rating_attempt_index,
+		"completed": false,
+		"result": "",
 		"time_sec": 0,
+		"finished_at": "",
 	}
+
+
+func _rating_attempt_key() -> String:
+	if generated_active:
+		return "generated:%d:%s:%d" % [
+			GameManager.generated_seed,
+			GameManager.generated_tier,
+			level_id,
+		]
+	return "handmade:%d" % level_id
+
+
+## 在胜利 / 判负 / 重开 / 离开场景时落盘；重复调用只写一次。
+func _finalize_rating_attempt(result: String) -> void:
+	if _rating_finalized or _rating_attempt.is_empty():
+		return
+	_rating_finalized = true
+	if str(_rating_attempt.get("route", "")).is_empty() and not _hint_route.is_empty():
+		_rating_attempt["route"] = _hint_route
+	_rating_attempt["player_route"] = _player_route
+	_rating_attempt["steps"] = state.steps
+	_rating_attempt["completed"] = result == "win"
+	_rating_attempt["result"] = result
+	_rating_attempt["finished_at"] = Time.get_datetime_string_from_system()
+	_rating_attempt["time_sec"] = int(round(float(Time.get_ticks_msec() - _rating_started_ms) / 1000.0))
+	_rating_attempt["hint_used"] = _hint_used_count > 0
+	_rating_attempt["hint_count"] = _hint_used_count
+	if not RatingStore.write_record(_rating_attempt):
+		push_warning("Level: rating attempt 写入失败（%s）" % RatingStore.ratings_dir())
+
+
+func _exit_tree() -> void:
+	# 编辑器导入 / 场景预览时 Autoload 可能是占位实例，不能访问。
+	if Engine.is_editor_hint() or GameManager.automation_run:
+		return
+	var intent := GameManager.consume_exit_result()
+	if _rating_finalized or _rating_attempt.is_empty():
+		return
+	# 没有导航意图时，工具 / 测试临时实例化的关卡不能当作玩家中途退出。
+	if intent.is_empty():
+		var tree := get_tree()
+		if GameManager.state != GameManager.State.PLAYING and (tree == null or tree.current_scene != self):
+			return
+	var result := intent if intent in ["restart", "next", "exit"] else "abandoned"
+	_finalize_rating_attempt(result)
+
+
+func _on_rating_submitted(score: int, confidence: String, notes: String) -> void:
+	if _rating_attempt.is_empty():
+		push_warning("Level: 没有可提交的 rating attempt")
+		return
+	if not _rating_finalized:
+		var result := "win" if finished else ("deadlock" if _failed else "abandoned")
+		_finalize_rating_attempt(result)
+	var rating_id := str(_rating_attempt.get("rating_id", ""))
+	var skipped := score < 0
+	var ok := RatingStore.write_human_rating(rating_id, score, confidence, notes, skipped)
+	_rating_attempt["human_submitted"] = true
+	_rating_attempt["human_skipped"] = skipped
+	var alg := int(_rating_attempt.get("algorithm_score", 0))
+	var mode := str(_rating_attempt.get("generation_mode", ""))
+	if is_instance_valid(_hud):
+		_hud.set_rating_recorded(score, alg, mode)
+	if not ok:
+		push_warning("Level: 评分补丁写入失败（%s）" % RatingStore.ratings_dir())
 
 
 ## 手编关卡的地图快照（评分训练集用；与生成器 LevelSpec 字段对齐）

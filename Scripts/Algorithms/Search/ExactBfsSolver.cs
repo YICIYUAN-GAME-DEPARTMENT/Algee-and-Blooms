@@ -96,6 +96,9 @@ public partial class ExactBfsSolver : RefCounted
     private int _foodLenGain = 2;
     private int _interval = 6;
     private int _gMax;
+    private bool _enableShield = true;
+    private int _maxCutCells = -1;
+    private Dictionary<Cell, int> _staticDistToGoal;
 
     private readonly List<Cell> _tnCell = new();
     private readonly List<int> _tnParent = new();
@@ -187,7 +190,11 @@ public partial class ExactBfsSolver : RefCounted
 
                 if (body >= 0)
                 {
-                    // 踏入自身身体 -> 截断
+                    // 踏入自身身体 -> 截断（审计模式可限制单次截断格数）
+                    if (_maxCutCells >= 0 && _tnDepth[s.TrailId] - _tnDepth[body] > _maxCutCells)
+                    {
+                        continue;
+                    }
                     nt = body;
                 }
                 else
@@ -219,15 +226,18 @@ public partial class ExactBfsSolver : RefCounted
                 {
                     ng = Math.Min(ng + 1, _gMax);
                     nShield = 0;
-                    int cur = nt;
-                    while (cur >= 0)
+                    if (_enableShield)
                     {
-                        Cell c = _tnCell[cur];
-                        if (_coverIndex.TryGetValue(c, out int ci) && _coverStep[c] <= ng)
+                        int cur = nt;
+                        while (cur >= 0)
                         {
-                            nShield |= 1 << ci;
+                            Cell c = _tnCell[cur];
+                            if (_coverIndex.TryGetValue(c, out int ci) && _coverStep[c] <= ng)
+                            {
+                                nShield |= 1 << ci;
+                            }
+                            cur = _tnParent[cur];
                         }
-                        cur = _tnParent[cur];
                     }
                 }
 
@@ -249,7 +259,6 @@ public partial class ExactBfsSolver : RefCounted
                     Parent = sIdx,
                     DirIndex = di,
                 };
-
                 StateKey key = Key(ns);
                 if (!visited.ContainsKey(key))
                 {
@@ -260,6 +269,414 @@ public partial class ExactBfsSolver : RefCounted
         }
 
         return Result("UNSOLVABLE", queue.Count, "状态耗尽");
+    }
+
+    /// <summary>
+    /// A* + incumbent（v6 §5.1）。h = 静态最短路（忽略身体 / 机关 / 长度），保证可采纳。
+    /// 预算耗尽只返回 UNKNOWN + best_upper/lower_bound/gap；不谎报无解。
+    /// </summary>
+    public Godot.Collections.Dictionary SolveAStar(RuleState state, int budget, string incumbentRoute)
+    {
+        var options = new SearchOptions { IncumbentRoute = incumbentRoute ?? "" };
+        return SolveAStarReport(state, budget, options).ToDictionary();
+    }
+
+    public Godot.Collections.Dictionary SolveAStar(RuleState state, int budget)
+    {
+        return SolveAStarReport(state, budget, null).ToDictionary();
+    }
+
+    public SearchReport SolveAStarReport(RuleState state, int budget, SearchOptions options)
+    {
+        ulong t0 = Time.GetTicksMsec();
+        options ??= new SearchOptions();
+        var report = new SearchReport();
+
+        Setup(state);
+        _enableShield = state.EnableShield && options.EnableShield;
+        _maxCutCells = options.MaxCutCells;
+        report.ShieldEnabled = _enableShield;
+        report.MaxCutCells = _maxCutCells;
+
+        if (RequiredFoodIndex >= _foodCells.Count)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "必需食物下标超出范围";
+            return Finish(report, t0);
+        }
+        if (_foodCells.Count > 31)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "食物超过 31 个，当前位图模型不支持";
+            return Finish(report, t0);
+        }
+        if (_coverCells.Count > 63)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "机关覆盖格超过 63，当前位图模型不支持";
+            return Finish(report, t0);
+        }
+        if (!NecessaryPass())
+        {
+            report.Status = "UNSOLVABLE";
+            report.Exhaustive = true;
+            report.Reason = "静态闭包失败";
+            report.LowerBound = -1;
+            return Finish(report, t0);
+        }
+
+        if (!string.IsNullOrEmpty(options.IncumbentRoute)
+            && RouteReplay.Verify(state, options.IncumbentRoute, _enableShield, _maxCutCells,
+                RequiredFoodIndex, out _))
+        {
+            report.BestUpper = options.IncumbentRoute.Length;
+            report.Route = options.IncumbentRoute;
+            report.Steps = report.BestUpper;
+            report.IncumbentUsed = true;
+        }
+
+        int root = InitTrail(_spawn);
+        var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
+        StateKey startKey = Key(start);
+
+        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0))
+        {
+            report.Status = "UNSOLVABLE";
+            report.Exhaustive = true;
+            report.Reason = "开局死局";
+            return Finish(report, t0);
+        }
+        if (_spawn.Equals(_goal))
+        {
+            report.Status = "SOLVABLE";
+            report.Steps = 0;
+            report.BestUpper = 0;
+            report.LowerBound = 0;
+            report.Gap = 0;
+            report.Exhaustive = true;
+            report.Reason = "起点即终点";
+            return Finish(report, t0);
+        }
+
+        var states = new List<SearchState>();
+        var costs = new List<int>();
+        var keys = new List<StateKey>();
+        var closed = new List<bool>();
+        var bestCost = new Dictionary<StateKey, int>();
+        var queue = new PriorityQueue<int, (int F, int H, int Seq)>();
+        int seq = 0;
+        int expanded = 0;
+
+        int startH = Heuristic(_spawn);
+        int startF = startH;
+        if (report.BestUpper < 0 || startF < report.BestUpper)
+        {
+            states.Add(start);
+            costs.Add(0);
+            keys.Add(startKey);
+            closed.Add(false);
+            bestCost[startKey] = 0;
+            queue.Enqueue(0, (startF, startH, seq++));
+        }
+
+        while (queue.Count > 0)
+        {
+            if (expanded >= budget)
+            {
+                CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                return Finish(report, t0);
+            }
+            if ((++expanded & 0x3FF) == 0 && GenerationTrace.Expired)
+            {
+                CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                report.Reason = "超出单次尝试时间片";
+                return Finish(report, t0);
+            }
+
+            int idx = queue.Dequeue();
+            if (idx < 0 || idx >= states.Count || closed[idx])
+            {
+                continue;
+            }
+            SearchState s = states[idx];
+            int cost = costs[idx];
+            StateKey key = keys[idx];
+            if (!bestCost.TryGetValue(key, out int bestKnown) || bestKnown != cost)
+            {
+                continue;
+            }
+            if (report.BestUpper >= 0 && cost >= report.BestUpper)
+            {
+                continue;
+            }
+            closed[idx] = true;
+
+            if (_tnCell[s.TrailId].Equals(_goal)
+                && (RequiredFoodIndex < 0 || (s.FoodMask & (1 << RequiredFoodIndex)) != 0))
+            {
+                if (report.BestUpper < 0 || cost < report.BestUpper)
+                {
+                    report.BestUpper = cost;
+                    report.Route = BuildRouteString(states, idx);
+                    report.Steps = cost;
+                    report.IncumbentUsed = false;
+                }
+                report.Status = "SOLVABLE";
+                report.LowerBound = report.BestUpper;
+                report.Gap = 0;
+                report.Exhaustive = false;
+                report.Reason = "A* 首次弹出终点（已证最优）";
+                report.States = states.Count;
+                report.Expanded = expanded;
+                return FinishVerified(report, state, t0);
+            }
+
+            for (int di = 0; di < Directions.Length; di++)
+            {
+                if (!TryAdvance(s, di, idx, out SearchState ns))
+                {
+                    continue;
+                }
+                int nCost = cost + 1;
+                StateKey nKey = Key(ns);
+                int h = Heuristic(_tnCell[ns.TrailId]);
+                int f = nCost + h;
+                if (report.BestUpper >= 0 && f >= report.BestUpper)
+                {
+                    continue;
+                }
+                if (bestCost.TryGetValue(nKey, out int existing) && existing <= nCost)
+                {
+                    continue;
+                }
+                bestCost[nKey] = nCost;
+                states.Add(ns);
+                costs.Add(nCost);
+                keys.Add(nKey);
+                closed.Add(false);
+                queue.Enqueue(states.Count - 1, (f, h, seq++));
+            }
+        }
+
+        if (report.BestUpper >= 0)
+        {
+            report.Status = "SOLVABLE";
+            report.Steps = report.BestUpper;
+            report.LowerBound = report.BestUpper;
+            report.Gap = 0;
+            report.Exhaustive = true;
+            report.Reason = "开集耗尽，incumbent 最优";
+            report.States = states.Count;
+            report.Expanded = expanded;
+            return FinishVerified(report, state, t0);
+        }
+
+        report.Status = "UNSOLVABLE";
+        report.Exhaustive = true;
+        report.LowerBound = -1;
+        report.Reason = "状态耗尽";
+        report.States = states.Count;
+        report.Expanded = expanded;
+        return Finish(report, t0);
+    }
+
+    private void CloseWithBudget(
+        SearchReport report,
+        PriorityQueue<int, (int F, int H, int Seq)> queue,
+        List<SearchState> states,
+        List<int> costs,
+        List<StateKey> keys,
+        List<bool> closed,
+        Dictionary<StateKey, int> bestCost,
+        int expanded)
+    {
+        int lower = PeekOpenLowerBound(queue, states, costs, keys, closed, bestCost);
+        report.LowerBound = lower;
+        report.States = states.Count;
+        report.Expanded = expanded;
+        if (report.BestUpper >= 0)
+        {
+            report.Status = "SOLVABLE";
+            report.Steps = report.BestUpper;
+            report.Gap = lower >= 0 && lower <= report.BestUpper
+                ? report.BestUpper - lower
+                : 0;
+            report.Reason = "超出节点预算（incumbent 保留）";
+        }
+        else
+        {
+            report.Status = "UNKNOWN";
+            report.Gap = -1;
+            report.Reason = "超出节点预算";
+        }
+    }
+
+    private static int PeekOpenLowerBound(
+        PriorityQueue<int, (int F, int H, int Seq)> queue,
+        List<SearchState> states,
+        List<int> costs,
+        List<StateKey> keys,
+        List<bool> closed,
+        Dictionary<StateKey, int> bestCost)
+    {
+        int best = int.MaxValue;
+        foreach ((int idx, (int F, int H, int Seq) priority) in queue.UnorderedItems)
+        {
+            if (idx < 0 || idx >= states.Count || closed[idx])
+            {
+                continue;
+            }
+            StateKey key = keys[idx];
+            if (!bestCost.TryGetValue(key, out int cost) || cost != costs[idx])
+            {
+                continue;
+            }
+            if (priority.F < best)
+            {
+                best = priority.F;
+            }
+        }
+        return best == int.MaxValue ? -1 : best;
+    }
+
+    private SearchReport FinishVerified(SearchReport report, RuleState state, ulong t0)
+    {
+        if (report.BestUpper >= 0
+            && !RouteReplay.Verify(state, report.Route, _enableShield, _maxCutCells,
+                RequiredFoodIndex, out string reason))
+        {
+            report.Status = "MODEL_ERROR";
+            report.Reason = $"路线重放失败：{reason}";
+        }
+        return Finish(report, t0);
+    }
+
+    private static SearchReport Finish(SearchReport report, ulong t0)
+    {
+        report.ElapsedMs = (long)(Time.GetTicksMsec() - t0);
+        return report;
+    }
+
+    private int Heuristic(Cell cell)
+    {
+        _staticDistToGoal ??= BfsStatic(_goal, new HashSet<Cell>());
+        return _staticDistToGoal.TryGetValue(cell, out int dist) ? dist : 1 << 20;
+    }
+
+    private string BuildRouteString(List<SearchState> states, int idx)
+    {
+        var dirs = new List<int>();
+        int cur = idx;
+        while (cur >= 0)
+        {
+            SearchState st = states[cur];
+            if (st.Parent >= 0)
+            {
+                dirs.Add(st.DirIndex);
+            }
+            cur = st.Parent;
+        }
+        dirs.Reverse();
+        var route = new StringBuilder();
+        foreach (int di in dirs)
+        {
+            route.Append(DirChars[di]);
+        }
+        return route.ToString();
+    }
+
+    /// <summary>A* 展开一步；审计开关与 BFS 保持同一规则口径。</summary>
+    private bool TryAdvance(SearchState s, int di, int parentIdx, out SearchState ns)
+    {
+        ns = null;
+        Cell headCell = _tnCell[s.TrailId];
+        Cell d = Directions[di];
+        Cell n = new(headCell.X + d.X, headCell.Y + d.Y);
+        if (!_grid.InBounds(n))
+        {
+            return false;
+        }
+
+        int body = FindInTrail(s.TrailId, n);
+        int nt;
+        int foodMask = s.FoodMask;
+        int ml = s.MaxLen;
+
+        if (body >= 0)
+        {
+            if (_maxCutCells >= 0)
+            {
+                int cut = _tnDepth[s.TrailId] - _tnDepth[body];
+                if (cut > _maxCutCells)
+                {
+                    return false;
+                }
+            }
+            nt = body;
+        }
+        else
+        {
+            if (Blocked(n, s.G, s.ShieldedMask))
+            {
+                return false;
+            }
+            if (_tnDepth[s.TrailId] >= s.MaxLen)
+            {
+                return false;
+            }
+            nt = Push(s.TrailId, n);
+            if (_foodIndex.TryGetValue(n, out int fi))
+            {
+                int bit = 1 << fi;
+                if ((foodMask & bit) == 0)
+                {
+                    foodMask |= bit;
+                    ml += _foodLenGain;
+                }
+            }
+        }
+
+        int phase = (s.Phase + 1) % _interval;
+        int ng = s.G;
+        int nShield = s.ShieldedMask;
+        if (phase == 0)
+        {
+            ng = Math.Min(ng + 1, _gMax);
+            nShield = 0;
+            if (_enableShield)
+            {
+                int cur = nt;
+                while (cur >= 0)
+                {
+                    Cell c = _tnCell[cur];
+                    if (_coverIndex.TryGetValue(c, out int ci) && _coverStep[c] <= ng)
+                    {
+                        nShield |= 1 << ci;
+                    }
+                    cur = _tnParent[cur];
+                }
+            }
+        }
+
+        Cell nHead = _tnCell[nt];
+        bool isWin = nHead.Equals(_goal);
+        if (!isWin && !AliveAfterMove(nt, foodMask, ml, ng, nShield))
+        {
+            return false;
+        }
+
+        ns = new SearchState
+        {
+            TrailId = nt,
+            FoodMask = foodMask,
+            ShieldedMask = nShield,
+            G = ng,
+            Phase = phase,
+            MaxLen = ml,
+            Parent = parentIdx,
+            DirIndex = di,
+        };
+        return true;
     }
 
     // ── 初始化 ────────────────────────────────────────────────
@@ -273,6 +690,9 @@ public partial class ExactBfsSolver : RefCounted
         _foodLenGain = state.FoodLenGain;
         _interval = state.GrowthInterval;
         _gMax = state.GMax;
+        _enableShield = state.EnableShield;
+        _maxCutCells = -1;
+        _staticDistToGoal = null;
 
         _coverCells.Clear();
         _coverIndex.Clear();
@@ -380,7 +800,9 @@ public partial class ExactBfsSolver : RefCounted
     {
         Connectivity conn = EnsureConnectivity(g, shieldedMask);
         Cell h = _tnCell[trailId];
-        if (!conn.ReachGoal.Contains(h))
+        // 与 RuleState.CheckDeadlock 对齐：头部自身可能被机关占用（shield_off 审计），
+        // 但只要存在一个可走邻格能到终点，仍不算死局。
+        if (!conn.ReachGoal.Contains(h) && !HasReachableNeighbor(h, conn.ReachGoal))
         {
             return false;
         }
@@ -400,6 +822,18 @@ public partial class ExactBfsSolver : RefCounted
                 continue;
             }
             if (conn.DistS.TryGetValue(_foodCells[i], out int foodDist) && foodDist <= limit)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasReachableNeighbor(Cell cell, HashSet<Cell> reachGoal)
+    {
+        foreach (Cell n in GridModel.Neighbors(cell))
+        {
+            if (reachGoal.Contains(n))
             {
                 return true;
             }

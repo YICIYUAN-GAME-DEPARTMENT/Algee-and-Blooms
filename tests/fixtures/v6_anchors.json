@@ -1,0 +1,47 @@
+{
+  "scoring_version": 6,
+  "anchors": [
+    {
+      "id": "L1",
+      "name": "Level_01_move",
+      "d_raw": 6.5,
+      "score": 0
+    },
+    {
+      "id": "L2",
+      "name": "Level_02_petals",
+      "d_raw": 15.6,
+      "score": 10
+    },
+    {
+      "id": "L3",
+      "name": "Level_03_obstacles",
+      "d_raw": 18.9,
+      "score": 30
+    },
+    {
+      "id": "L4",
+      "name": "Level_04_GrowingFlowers",
+      "d_raw": 26.3,
+      "score": 30
+    },
+    {
+      "id": "L5",
+      "name": "Level_05_CounterIt",
+      "d_raw": 27.7,
+      "score": 50
+    },
+    {
+      "id": "L6",
+      "name": "Level_06_ForbiddenGrowth",
+      "d_raw": 31.1,
+      "score": 50
+    },
+    {
+      "id": "L7",
+      "name": "Level_07_RingRoad",
+      "d_raw": 84.7,
+      "score": 70
+    }
+  ]
+}

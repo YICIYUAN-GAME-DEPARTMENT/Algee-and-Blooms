@@ -1,0 +1,16 @@
+namespace Growth.Algorithms.Search;
+
+/// <summary>
+/// 求解 / 审计选项。默认值与运行时规则一致；反事实字段只在工具 / 测试 / 生成验证中使用。
+/// </summary>
+public sealed class SearchOptions
+{
+    /// <summary>false = shield_off 反事实：生长时不记录身体遮挡的机关格。</summary>
+    public bool EnableShield = true;
+
+    /// <summary>单次截断最多允许砍掉的格数；-1 = 不限制（正常规则）。</summary>
+    public int MaxCutCells = -1;
+
+    /// <summary>已知上界路线（A* 的 incumbent）；空串 = 无。</summary>
+    public string IncumbentRoute = "";
+}

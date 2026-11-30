@@ -4,9 +4,11 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
 using Growth.Algorithms;
+using Growth.Algorithms.Audit;
 using Growth.Algorithms.Generation;
 using Growth.Algorithms.Model;
 using Growth.Algorithms.Scoring;
+using Growth.Algorithms.Search;
 
 namespace Growth.Tests;
 
@@ -64,6 +66,10 @@ public partial class CoreTests : Node
         TestGenerationCache();
         TestGenerator();
         await TestGoldenLevels();
+        TestSearchAStarAndAudit();
+        TestV6Certificates();
+        TestV6Anchors();
+        await TestV6WitnessReplay();
         TestScoreAnchors();
         TestLargeSize();
 
@@ -1838,6 +1844,15 @@ public partial class CoreTests : Node
             Check(steps == exp.Steps, $"黄金路线: 关卡 {id} steps={steps}");
             Check(route == exp.Route, $"黄金路线: 关卡 {id} route={route}");
 
+            Godot.Collections.Dictionary astar = state.Call("solve_astar", 2_000_000, "")
+                .AsGodotDictionary();
+            string astarStatus = astar.TryGetValue("status", out Variant astarStatusValue)
+                ? astarStatusValue.AsString() : "";
+            int astarSteps = astar.TryGetValue("steps", out Variant astarStepsValue)
+                ? astarStepsValue.AsInt32() : -1;
+            Check(astarStatus == exp.Status && astarSteps == exp.Steps,
+                $"黄金路线: 关卡 {id} A* 与 BFS 一致（{astarStatus}/{astarSteps}）");
+
             state.Call("start");
             bool replayOk = true;
             foreach (char ch in exp.Route)
@@ -1853,6 +1868,237 @@ public partial class CoreTests : Node
             Vector2I head = state.Get("head").AsVector2I();
             Vector2I goal = state.Get("goal_cell").AsVector2I();
             Check(replayOk && head == goal, $"黄金路线: 关卡 {id} 路线重放通关");
+
+            level.QueueFree();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
+    /// <summary>A* 契约 + 反事实审计开关（v6 S0）。</summary>
+    private void TestSearchAStarAndAudit()
+    {
+        RuleState st = MakeState(4, 4, new Vector2I(0, 0), new Vector2I(3, 3),
+            new Godot.Collections.Array(), new Godot.Collections.Array(), new Godot.Collections.Array(),
+            8, 6, 2, 4);
+        st.Start();
+
+        Godot.Collections.Dictionary bfs = new ExactBfsSolver().Solve(st, 200_000);
+        st.Start();
+        SearchReport astar = new ExactBfsSolver().SolveAStarReport(st, 200_000, new SearchOptions());
+        Check(bfs["status"].AsString() == "SOLVABLE", "A*: 对照片段 BFS 可解");
+        Check(astar.Status == "SOLVABLE" && astar.Steps == bfs["steps"].AsInt32(),
+            $"A*: 与 BFS 步数一致（{astar.Status}/{astar.Steps} vs {bfs["steps"].AsInt32()}）");
+        Check(astar.Gap == 0 && astar.BestUpper == astar.Steps, "A*: 找到终点时 gap=0");
+        Check(RouteReplay.Verify(st, astar.Route, true, -1, -1, out _), "A*: 返回路线重放通关");
+
+        SearchReport tiny = new ExactBfsSolver().SolveAStarReport(st, 1, new SearchOptions());
+        Check(tiny.Status == "UNKNOWN", "A*: 预算耗尽返回 UNKNOWN");
+        Check(!tiny.Exhaustive, "A*: 预算耗尽不宣称穷尽");
+
+        SearchReport incumbent = new ExactBfsSolver().SolveAStarReport(st, 200_000,
+            new SearchOptions { IncumbentRoute = astar.Route });
+        Check(incumbent.IncumbentUsed && incumbent.BestUpper == astar.Steps,
+            "A*: incumbent 被接受并作为上界");
+        Check(incumbent.Gap == 0, "A*: incumbent 最优时 gap=0");
+
+        var runner = new CounterfactualRunner();
+        Godot.Collections.Dictionary shieldOff = runner.RunShieldOff(st, 5_000, "");
+        Check(shieldOff["kind"].AsString() == "shield_off", "审计: shield_off 类型");
+        Check(!shieldOff["shield_enabled"].AsBool(), "审计: shield_off 关闭身体遮挡");
+
+        Godot.Collections.Dictionary shortTrunc = runner.RunShortTruncOnly(st, 5_000, 1, "");
+        Check(shortTrunc["kind"].AsString() == "short_trunc_only", "审计: short_trunc_only 类型");
+        Check(shortTrunc["max_cut_cells"].AsInt32() == 1, "审计: short_trunc_only 截断上限生效");
+
+        RuleState mech = MakeState(5, 5, new Vector2I(0, 0), new Vector2I(4, 4),
+            new Godot.Collections.Array(),
+            new Godot.Collections.Array { new Vector2I(2, 2) },
+            new Godot.Collections.Array { 0 },
+            5, 3, 2, 2);
+        mech.Start();
+        Godot.Collections.Dictionary gate = runner.RunGateShift(mech, 5_000, 1, "");
+        Check(gate["kind"].AsString() == "gate_shift", "审计: gate_shift 类型");
+        Check(gate["param"].AsInt32() == 1, "审计: gate_shift 位移参数");
+    }
+
+    /// <summary>V6 承诺分析 / 证书 / 多重解：用 L1–L7 锚点打印并校验关键正反例。</summary>
+    private void TestV6Certificates()
+    {
+        var routes = new Dictionary<int, string>();
+        string goldenJson = FileAccess.GetFileAsString("res://tests/fixtures/levels_expected.json");
+        if (!string.IsNullOrEmpty(goldenJson))
+        {
+            using JsonDocument doc = JsonDocument.Parse(goldenJson);
+            foreach (JsonElement level in doc.RootElement.GetProperty("levels").EnumerateArray())
+            {
+                routes[level.GetProperty("level_id").GetInt32()] =
+                    level.GetProperty("route").GetString() ?? "";
+            }
+        }
+        foreach (int id in new[] { 6, 7 })
+        {
+            string witnessJson = FileAccess.GetFileAsString($"res://tests/fixtures/witnesses/level_{id:00}.json");
+            if (!string.IsNullOrEmpty(witnessJson))
+            {
+                using JsonDocument doc = JsonDocument.Parse(witnessJson);
+                routes[id] = doc.RootElement.GetProperty("route").GetString() ?? "";
+            }
+        }
+
+        var anchorD = new Dictionary<int, double>();
+        string anchorJson = FileAccess.GetFileAsString("res://tests/fixtures/v6_anchors.json");
+        if (!string.IsNullOrEmpty(anchorJson))
+        {
+            using JsonDocument doc = JsonDocument.Parse(anchorJson);
+            foreach (JsonElement anchor in doc.RootElement.GetProperty("anchors").EnumerateArray())
+            {
+                anchorD[int.Parse(anchor.GetProperty("id").GetString()!.Substring(1))] =
+                    anchor.GetProperty("d_raw").GetDouble();
+            }
+        }
+
+        var options = new V6ScoringOptions
+        {
+            EnableMultiplicity = true,
+            MultiplicityNodeBudget = 800_000,
+            MultiplicityMaxCount = 5_000,
+            EnableShieldNecessity = true,
+            CounterfactualBudget = 6_000_000,
+        };
+
+        V6Certificate l6 = null;
+        V6Certificate l7 = null;
+        for (int id = 1; id <= 7; id++)
+        {
+            string specJson = FileAccess.GetFileAsString($"res://tests/fixtures/anchors/level_{id:00}.json");
+            Check(!string.IsNullOrEmpty(specJson), $"V6: L{id} spec 可读");
+            if (string.IsNullOrEmpty(specJson) || !routes.TryGetValue(id, out string route))
+            {
+                continue;
+            }
+
+            LevelSpec spec = LevelSpec.FromJson(specJson);
+            V6Certificate cert = V6Scorer.Build(spec, route, options);
+            if (id == 6)
+            {
+                l6 = cert;
+            }
+            if (id == 7)
+            {
+                l7 = cert;
+            }
+
+            GD.Print($"[V6] L{id} band={cert.Band} D={cert.DFinal:F1} struct={cert.DStruct:F1} " +
+                $"forced={cert.ForcedCutCount}/{cert.MaxForcedCut} tactical={cert.TacticalTrimCount}/{cert.MaxTacticalCut} " +
+                $"shield={cert.ShieldGrowths}growth/{cert.ShieldCellTurns}cell necc={cert.ShieldNecessity}" +
+                $"({cert.ShieldNecessityMeasured}/{cert.ShieldNecessityEstimated}) " +
+                $"gates={cert.GateCount}/margin={cert.MinGateMargin} " +
+                $"mult={cert.MultiplicityOptimal}+{cert.MultiplicityNear} est={cert.MultiplicityEstimated} " +
+                $"slack={cert.MinSlack}");
+            Check(cert.ReplayOk, $"V6: L{id} 规范路线重放合法");
+            if (anchorD.TryGetValue(id, out double expectedD))
+            {
+                Check(Math.Abs(cert.DFinal - expectedD) < 0.3,
+                    $"V6: L{id} D_final {cert.DFinal:F2} 与锚点 {expectedD:F2} 一致");
+            }
+        }
+
+        Check(l7 != null && l7.MaxForcedCut >= 20, "V6: L7 满身长强制截断 >= 20");
+        Check(l6 != null && l6.MaxForcedCut == 0 && l6.MaxTacticalCut >= 5,
+            "V6: L6 大截断是战术截断（MaxForcedCut=0）");
+    }
+
+    /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>
+    private void TestV6Anchors()
+    {
+        string json = FileAccess.GetFileAsString("res://tests/fixtures/v6_anchors.json");
+        Check(!string.IsNullOrEmpty(json), "V6 锚点: 快照存在");
+        if (string.IsNullOrEmpty(json))
+        {
+            return;
+        }
+
+        ScoreAnchors anchors = ScoreAnchors.FromJson(json);
+        Check(anchors.ScoringVersion == 6, "V6 锚点: scoring_version=6");
+        Check(anchors.Anchors.Count == 7, "V6 锚点: 7 条");
+        int[] targets = { 0, 10, 30, 30, 50, 50, 70 };
+        double lastD = double.MinValue;
+        for (int i = 0; i < anchors.Anchors.Count; i++)
+        {
+            ScoreAnchor anchor = anchors.Anchors[i];
+            Check(anchor.Id == $"L{i + 1}", $"V6 锚点: 第 {i + 1} 条为 L{i + 1}");
+            Check(anchor.Score == targets[Math.Min(i, targets.Length - 1)],
+                $"V6 锚点: {anchor.Id} 目标分 {anchor.Score}");
+            Check(anchor.DRaw > lastD, $"V6 锚点: {anchor.Id} D_raw 严格递增");
+            lastD = anchor.DRaw;
+        }
+
+        var spline = new ScoreSpline(anchors);
+        foreach (ScoreAnchor anchor in anchors.Anchors)
+        {
+            Check(spline.InterpolateRounded(anchor.DRaw) == anchor.Score,
+                $"V6 锚点: {anchor.Id} 样条映射 {anchor.Score}");
+        }
+    }
+
+    /// <summary>L6/L7 玩家 witness 重放：确认 fixture 与当前关卡场景一致。</summary>
+    private async Task TestV6WitnessReplay()
+    {
+        (int Id, string Path)[] levels =
+        {
+            (6, "res://Scenes/Levels/Level_06_ForbiddenGrowth.tscn"),
+            (7, "res://Scenes/Levels/Level_07_RingRoad.tscn"),
+        };
+
+        foreach ((int id, string path) in levels)
+        {
+            string json = FileAccess.GetFileAsString($"res://tests/fixtures/witnesses/level_{id:00}.json");
+            Check(!string.IsNullOrEmpty(json), $"Witness: L{id} fixture 存在");
+            if (string.IsNullOrEmpty(json))
+            {
+                continue;
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(json);
+            string route = doc.RootElement.GetProperty("route").GetString() ?? "";
+            int expectedSteps = doc.RootElement.GetProperty("steps").GetInt32();
+            Check(route.Length == expectedSteps, $"Witness: L{id} 路线长度 {route.Length} == {expectedSteps}");
+
+            PackedScene packed = GD.Load<PackedScene>(path);
+            Check(packed != null, $"Witness: L{id} 场景可加载");
+            if (packed == null)
+            {
+                continue;
+            }
+
+            Node level = packed.Instantiate();
+            level.Set("story_start", "");
+            level.Set("story_win", "");
+            level.Set("story_fail", "");
+            AddChild(level);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+            GodotObject state = level.Get("state").AsGodotObject();
+            Check(state != null, $"Witness: L{id} LevelState 已构建");
+            if (state != null)
+            {
+                state.Call("start");
+                bool replayOk = true;
+                foreach (char ch in route)
+                {
+                    GodotObject step = state.Call("step", DirForChar(ch)).AsGodotObject();
+                    if (step == null || !step.Get("accepted").AsBool())
+                    {
+                        replayOk = false;
+                        break;
+                    }
+                }
+                Vector2I head = state.Get("head").AsVector2I();
+                Vector2I goal = state.Get("goal_cell").AsVector2I();
+                int steps = state.Get("steps").AsInt32();
+                Check(replayOk && head == goal, $"Witness: L{id} 路线重放通关");
+                Check(steps == expectedSteps, $"Witness: L{id} 步数 {steps} == {expectedSteps}");
+            }
 
             level.QueueFree();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

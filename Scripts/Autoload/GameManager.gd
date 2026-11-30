@@ -13,12 +13,16 @@ const LEVELS_DIR := "res://Scenes/Levels"
 enum State { BOOT, MENU, PLAYING }
 
 var state: State = State.BOOT
+## headless 自动化（--generated-smoke）不创建 / 写入玩家 rating 记录。
+var automation_run := false
 
 ## 全局数值配置（只读使用）
 var balance: Balance = null
 
 ## 当前运行的关卡（由 LevelSelect 写入；用于重开/结算返回选关）
 var current_level_scene := ""
+## 下一次场景切换的原因（rating attempt 落盘用）：restart / next / exit；空 = 普通进入。
+var _pending_exit_result := ""
 ## 选关界面路径（结算"回选关"用）
 var level_select_scene := "res://Scenes/UI/LevelSelect.tscn"
 ## 主菜单路径
@@ -66,6 +70,7 @@ func _ready() -> void:
 	_load_balance()
 	state = State.MENU
 	if "--generated-smoke" in OS.get_cmdline_user_args():
+		automation_run = true
 		call_deferred("_run_generated_smoke")
 
 
@@ -78,15 +83,24 @@ func _load_balance() -> void:
 
 # ── 关卡入口 ───────────────────────────────────────────────────
 ## LevelSelect 调用：进入指定关卡场景文件
-func start_level(scene_path: String) -> void:
+func start_level(scene_path: String, exit_result: String = "") -> void:
+	_pending_exit_result = exit_result
 	current_level_scene = scene_path
 	state = State.PLAYING
 	change_scene(scene_path)
 
 
+## Level 退出时调用；返回并清空本次场景切换原因。
+func consume_exit_result() -> String:
+	var result := _pending_exit_result
+	_pending_exit_result = ""
+	return result
+
+
 func restart_level() -> void:
 	# 经选关进入时重开指定关卡；若直接 F6 运行某关卡场景（无记录），
 	# 回退为重载当前场景自身，保证编辑器调试时按钮也可用。
+	_pending_exit_result = "restart"
 	var target := current_level_scene
 	if target == "":
 		var cs := get_tree().current_scene
@@ -113,7 +127,9 @@ func start_generated_mode(tier: String = "normal", model: String = "", generator
 ## reset_progress=true 表示新一轮（主菜单指定种子），会重置接力进度与基准难度。
 ## require_floor=false 用于玩家指定种子：优先复现该种子，不做档位下限重试。
 func start_generated_level(seed_value: int, tier: String = "", reset_progress: bool = false,
-		model: String = "", generator: String = "", require_floor: bool = true) -> void:
+		model: String = "", generator: String = "", require_floor: bool = true,
+		exit_result: String = "") -> void:
+	_pending_exit_result = exit_result
 	generated_seed = seed_value
 	if not model.is_empty():
 		generated_obstacle_model = model
@@ -352,6 +368,7 @@ func back_to_level_select() -> void:
 	generated_mode = false
 	generated_spec_json = ""
 	generated_features = {}
+	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(level_select_scene)
 
@@ -360,6 +377,7 @@ func back_to_main_menu() -> void:
 	generated_mode = false
 	generated_spec_json = ""
 	generated_features = {}
+	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(main_menu_scene)
 
@@ -401,7 +419,8 @@ func list_levels() -> Array[Dictionary]:
 func start_next_level() -> void:
 	if generated_mode:
 		generated_index += 1
-		start_generated_level(generated_seed + 1, _tier_for_generated_index(generated_index))
+		start_generated_level(generated_seed + 1, _tier_for_generated_index(generated_index),
+				false, "", "", true, "next")
 		return
 	var levels := list_levels()
 	if levels.is_empty():
@@ -417,7 +436,7 @@ func start_next_level() -> void:
 			idx = i
 			break
 	if idx >= 0 and idx < levels.size() - 1:
-		start_level(levels[idx + 1].path)
+		start_level(levels[idx + 1].path, "next")
 	else:
 		back_to_level_select()
 
@@ -433,7 +452,7 @@ func start_next_level_with(tier: String = "", seed_value: int = 0) -> void:
 			else _tier_for_generated_index(generated_index)
 	var explicit_seed := seed_value > 0
 	start_generated_level(seed_value if explicit_seed else _random_seed(), generated_tier,
-			false, "", "", not explicit_seed)
+			false, "", "", not explicit_seed, "next")
 
 
 # ── 场景流转 ───────────────────────────────────────────────────
