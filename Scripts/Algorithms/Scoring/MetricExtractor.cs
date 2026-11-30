@@ -508,7 +508,7 @@ public static class MetricExtractor
         return st.Head.Equals(spec.Goal);
     }
 
-    private static Cell ChooseTowardGoal(RuleState st, Dictionary<Cell, int> distGoal)
+    internal static Cell ChooseTowardGoal(RuleState st, Dictionary<Cell, int> distGoal)
     {
         Cell head = st.Head;
         for (int pass = 0; pass < 2; pass++)
@@ -538,7 +538,7 @@ public static class MetricExtractor
         return Cell.Zero;
     }
 
-    private static Cell ChooseFoodFirst(RuleState st, Cell goal, Dictionary<Cell, int> distGoal)
+    internal static Cell ChooseFoodFirst(RuleState st, Cell goal, Dictionary<Cell, int> distGoal)
     {
         Cell head = st.Head;
         var empty = new HashSet<Cell>();
@@ -576,7 +576,7 @@ public static class MetricExtractor
         return bestDir;
     }
 
-    private static Cell ChooseStaticShortest(RuleState st, Dictionary<Cell, int> distSpawn)
+    internal static Cell ChooseStaticShortest(RuleState st, Dictionary<Cell, int> distSpawn)
     {
         Cell head = st.Head;
         if (!distSpawn.TryGetValue(head, out int cur))

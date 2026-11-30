@@ -42,6 +42,15 @@ public sealed class V6Certificate
     public int MinSlack { get; set; }
     public int EndSlack { get; set; }
 
+    /// <summary>Π_simple 各策略结果（greedy / food_first / bypass / no_shield / short_trunc）。</summary>
+    public List<PolicyResult> Policies { get; set; } = new();
+    public int PolicyMeasured { get; set; }
+    public int PolicyExcluded { get; set; }
+    public double PolicyExclusionRate { get; set; }
+    public bool PoliciesEstimated { get; set; }
+    public int ShortTruncSteps { get; set; } = -1;
+    public int TruncationEconomyGap { get; set; } = -1;
+
     public double DStruct { get; set; }
     public double DHarsh { get; set; }
     public double DFinal { get; set; }
@@ -75,6 +84,10 @@ public sealed class V6ScoringOptions
     public int CounterfactualBudget = 2_000_000;
     /// <summary>shield_off 后允许的步数增量上限；超过视为“显著变长”。</summary>
     public int ShieldNecessityStepSlack = 2;
+
+    /// <summary>是否运行 Π_simple；生成最终结果默认关闭，锚点 / Top-K 审计再打开。</summary>
+    public bool EnablePolicies = false;
+    public SimplePolicyOptions PolicyOptions = new();
 }
 
 /// <summary>
@@ -191,6 +204,46 @@ public static class V6Scorer
             });
         }
 
+        if (options.EnablePolicies)
+        {
+            SimplePolicyReport policies = SimplePolicies.Run(spec, cert.Steps, options.PolicyOptions);
+            cert.Policies = policies.Policies;
+            cert.PolicyMeasured = policies.Measured;
+            cert.PolicyExcluded = policies.Excluded;
+            cert.PolicyExclusionRate = policies.ExclusionRate;
+            cert.PoliciesEstimated = policies.Estimated;
+            cert.ShortTruncSteps = policies.ShortTruncSteps;
+            cert.TruncationEconomyGap = policies.TruncationEconomyGap;
+            if (policies.Estimated)
+            {
+                cert.Failures.Add("Π_simple 存在预算截断（estimated）");
+            }
+
+            bool te1 = cert.GateCount > 0 && cert.MinGateMargin >= 0
+                && cert.MinGateMargin <= 1 && cert.PolicyExcluded >= 3;
+            // 多重解过多时，门时序不构成“必须想到”的承诺；只计入门分证据，不进 commitments。
+            if (te1 && (cert.MultiplicityOptimal <= 3 || cert.MultiplicityEstimated))
+            {
+                cert.Commitments.Add(new CommitmentEvent
+                {
+                    Type = "TE1",
+                    Step = 0,
+                    Cells = cert.PolicyExcluded,
+                    Detail = $"门余量 {cert.MinGateMargin}，Π_simple 排除 {cert.PolicyExcluded}/{cert.PolicyMeasured}",
+                });
+            }
+            if (cert.TruncationEconomyGap > 0 && cert.GateCount > 0)
+            {
+                cert.Commitments.Add(new CommitmentEvent
+                {
+                    Type = "TE2",
+                    Step = 0,
+                    Cells = cert.TruncationEconomyGap,
+                    Detail = $"短截断最优比规范解多 {cert.TruncationEconomyGap} 步",
+                });
+            }
+        }
+
         double baseCore = CheapCore(spec, route);
         ApplyScore(cert, baseCore, options);
         cert.Band = ResolveBand(cert);
@@ -226,8 +279,9 @@ public static class V6Scorer
             : 0.0;
 
         bool hasGate = cert.GateCount > 0 && cert.MinGateMargin >= 0;
+        bool te1Proven = hasGate && cert.MinGateMargin <= 1 && cert.PolicyExcluded >= 3;
         bool gateProven = hasGate
-            && (hasForced || (cert.ShieldNecessity && cert.ShieldCellTurns >= 16));
+            && (hasForced || te1Proven || (cert.ShieldNecessity && cert.ShieldCellTurns >= 16));
         double gateBonus = gateProven
             ? 10.0 * Clamp01((4 - cert.MinGateMargin) / 4.0)
             : 0.0;
@@ -256,6 +310,7 @@ public static class V6Scorer
         bool expertForced = cert.MaxForcedCut >= 20;
         bool hasGate = cert.GateCount > 0 && cert.MinGateMargin >= 0;
         bool shieldNecessary = cert.ShieldNecessity && cert.ShieldGrowths >= 2;
+        bool te1Proven = hasGate && cert.MinGateMargin <= 1 && cert.PolicyExcluded >= 3;
         int commitments = cert.Commitments.Count;
         bool multiplicityKnown = !cert.MultiplicityEstimated;
         bool multiplicityTight = multiplicityKnown
@@ -270,7 +325,7 @@ public static class V6Scorer
         {
             return "expert";
         }
-        if ((hasForced || shieldNecessary) && (multiplicityTight || !multiplicityKnown))
+        if ((hasForced || shieldNecessary || te1Proven) && (multiplicityTight || !multiplicityKnown))
         {
             return "hard";
         }

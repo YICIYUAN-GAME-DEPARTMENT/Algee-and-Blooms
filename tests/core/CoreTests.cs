@@ -1964,6 +1964,12 @@ public partial class CoreTests : Node
             MultiplicityMaxCount = 5_000,
             EnableShieldNecessity = true,
             CounterfactualBudget = 6_000_000,
+            EnablePolicies = true,
+            PolicyOptions = new SimplePolicyOptions
+            {
+                SolveBudget = 2_000_000,
+                ShortTruncK = 8,
+            },
         };
 
         V6Certificate l6 = null;
@@ -1994,7 +2000,8 @@ public partial class CoreTests : Node
                 $"({cert.ShieldNecessityMeasured}/{cert.ShieldNecessityEstimated}) " +
                 $"gates={cert.GateCount}/margin={cert.MinGateMargin} " +
                 $"mult={cert.MultiplicityOptimal}+{cert.MultiplicityNear} est={cert.MultiplicityEstimated} " +
-                $"slack={cert.MinSlack}");
+                $"slack={cert.MinSlack} " +
+                $"policies={cert.PolicyExcluded}/{cert.PolicyMeasured} shortTruncGap={cert.TruncationEconomyGap}");
             Check(cert.ReplayOk, $"V6: L{id} 规范路线重放合法");
             if (anchorD.TryGetValue(id, out double expectedD))
             {
@@ -2010,6 +2017,12 @@ public partial class CoreTests : Node
             "V6: L6 多重解 >=2 且计数精确");
         Check(l7 != null && l7.MultiplicityOptimal >= 1,
             "V6: L7 至少找到 1 个最优终点状态");
+        Check(l6 != null && l6.GateCount > 0 && l6.MinGateMargin <= 1 && l6.PolicyExcluded >= 3,
+            "V6: L6 门余量 + 简单策略排除（TE1 证据）");
+        Check(l7 != null && l7.TruncationEconomyGap == 2,
+            "V6: L7 短截断比规范解多 2 步（TE2）");
+        Check(l7 != null && l7.Commitments.Exists(c => c.Type == "TE2"),
+            "V6: L7 证书含 TE2");
     }
 
     /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>
