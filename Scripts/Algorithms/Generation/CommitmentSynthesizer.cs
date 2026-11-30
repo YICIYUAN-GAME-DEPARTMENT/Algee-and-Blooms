@@ -20,15 +20,20 @@ public sealed class CommitmentSynthOptions
     public bool EnableShieldNecessity = false;
     public int CounterfactualBudget = 2_000_000;
 
-    // 参数采样域（相对 base stage 的 L0/Gain/I/机关初始阶段）。
+    // 默认只变门时序 / 机关相位，保持 L0/Gain 不变，避免破坏环岛承诺点。
+    public bool PreserveBodyParams = true;
+    public int IntervalDeltaMin = -1;
+    public int IntervalDeltaMax = 1;
+    public int MechDeltaMin = -1;
+    public int MechDeltaMax = 1;
+
+    // PreserveBodyParams=false 时使用的绝对采样域。
     public int L0Min = 5;
     public int L0Max = 9;
     public int GainMin = 3;
     public int GainMax = 7;
     public int IntervalMin = 5;
     public int IntervalMax = 7;
-    public int MechDeltaMin = -2;
-    public int MechDeltaMax = 2;
 }
 
 /// <summary>承诺优先生成结果（原型阶段不写回生成服务）。</summary>
@@ -78,12 +83,21 @@ public static class CommitmentSynthesizer
 
             if (i > 0 || !options.IncludeBaseCandidate)
             {
-                spec.InitialMaxLen = Clamp(
-                    options.L0Min, options.L0Max, baseStage.InitialMaxLen + rng.NextInt(3) - 1);
-                spec.FoodLenGain = Clamp(
-                    options.GainMin, options.GainMax, baseStage.FoodLenGain + rng.NextInt(3) - 1);
-                spec.GrowthInterval = Clamp(
-                    options.IntervalMin, options.IntervalMax, baseStage.GrowthInterval + rng.NextInt(3) - 1);
+                if (options.PreserveBodyParams)
+                {
+                    int intervalDelta = options.IntervalDeltaMin
+                        + rng.NextInt(Math.Max(1, options.IntervalDeltaMax - options.IntervalDeltaMin + 1));
+                    spec.GrowthInterval = Math.Max(1, baseStage.GrowthInterval + intervalDelta);
+                }
+                else
+                {
+                    spec.InitialMaxLen = Clamp(
+                        options.L0Min, options.L0Max, baseStage.InitialMaxLen + rng.NextInt(3) - 1);
+                    spec.FoodLenGain = Clamp(
+                        options.GainMin, options.GainMax, baseStage.FoodLenGain + rng.NextInt(3) - 1);
+                    spec.GrowthInterval = Clamp(
+                        options.IntervalMin, options.IntervalMax, baseStage.GrowthInterval + rng.NextInt(3) - 1);
+                }
                 int deltaRange = options.MechDeltaMax - options.MechDeltaMin + 1;
                 for (int k = 0; k < spec.MechInitialLevels.Count; k++)
                 {

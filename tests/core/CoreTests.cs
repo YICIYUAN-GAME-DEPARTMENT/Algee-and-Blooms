@@ -69,6 +69,7 @@ public partial class CoreTests : Node
         TestSearchAStarAndAudit();
         TestV6Certificates();
         TestCommitmentSynthesizer();
+        TestCommitmentBatch();
         TestV6Anchors();
         await TestV6WitnessReplay();
         TestScoreAnchors();
@@ -2048,12 +2049,9 @@ public partial class CoreTests : Node
             ScreenBudget = 2_000_000,
             PolicySolveBudget = 2_000_000,
             MultiplicityNodeBudget = 500_000,
-            L0Min = baseStage.InitialMaxLen,
-            L0Max = baseStage.InitialMaxLen,
-            GainMin = baseStage.FoodLenGain,
-            GainMax = baseStage.FoodLenGain,
-            IntervalMin = Math.Max(1, baseStage.GrowthInterval - 1),
-            IntervalMax = baseStage.GrowthInterval + 1,
+            PreserveBodyParams = true,
+            IntervalDeltaMin = -1,
+            IntervalDeltaMax = 1,
             MechDeltaMin = -1,
             MechDeltaMax = 1,
         };
@@ -2076,6 +2074,52 @@ public partial class CoreTests : Node
             $"band={result.Certificate.Band} FC1={result.Certificate.MaxForcedCut} " +
             $"policy={result.Certificate.PolicyExcluded}/{result.Certificate.PolicyMeasured} " +
             $"gap={result.Certificate.TruncationEconomyGap} D={result.Certificate.DFinal:F1}");
+    }
+
+    /// <summary>S2 原型批次：多 seed 下承诺优先生成的成功率与 band 分布。</summary>
+    private void TestCommitmentBatch()
+    {
+        string specJson = FileAccess.GetFileAsString("res://tests/fixtures/anchors/level_07.json");
+        string witnessJson = FileAccess.GetFileAsString("res://tests/fixtures/witnesses/level_07.json");
+        if (string.IsNullOrEmpty(specJson) || string.IsNullOrEmpty(witnessJson))
+        {
+            Check(false, "SynthBatch: base fixture 缺失");
+            return;
+        }
+        LevelSpec baseStage = LevelSpec.FromJson(specJson);
+        using JsonDocument doc = JsonDocument.Parse(witnessJson);
+        string baseRoute = doc.RootElement.GetProperty("route").GetString() ?? "";
+        var options = new CommitmentSynthOptions
+        {
+            Attempts = 6,
+            IncludeBaseCandidate = false,
+            ScreenBudget = 2_000_000,
+            PolicySolveBudget = 1_000_000,
+            MultiplicityNodeBudget = 300_000,
+            PreserveBodyParams = true,
+        };
+
+        int ok = 0;
+        int expert = 0;
+        const int seeds = 8;
+        for (int seed = 1; seed <= seeds; seed++)
+        {
+            CommitmentSynthResult result = CommitmentSynthesizer.GenerateFromBase(
+                baseStage, baseRoute, seed, options);
+            if (!result.Success)
+            {
+                continue;
+            }
+            ok++;
+            if (result.Certificate != null
+                && result.Certificate.Band is "expert" or "expert+")
+            {
+                expert++;
+            }
+        }
+        GD.Print($"[SynthBatch] success={ok}/{seeds} expert={expert}");
+        Check(ok >= 1, $"SynthBatch: 至少 1 个 seed 成功（{ok}/{seeds}）");
+        Check(expert >= 1, $"SynthBatch: 至少 1 个 expert（{expert}/{seeds}）");
     }
 
     /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>
