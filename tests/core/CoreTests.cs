@@ -68,6 +68,7 @@ public partial class CoreTests : Node
         await TestGoldenLevels();
         TestSearchAStarAndAudit();
         TestV6Certificates();
+        TestCommitmentSynthesizer();
         TestV6Anchors();
         await TestV6WitnessReplay();
         TestScoreAnchors();
@@ -2023,6 +2024,58 @@ public partial class CoreTests : Node
             "V6: L7 短截断比规范解多 2 步（TE2）");
         Check(l7 != null && l7.Commitments.Exists(c => c.Type == "TE2"),
             "V6: L7 证书含 TE2");
+    }
+
+    /// <summary>S2 原型：环岛 base stage → 参数采样 → FC1 + Π_simple 证据筛选。</summary>
+    private void TestCommitmentSynthesizer()
+    {
+        string specJson = FileAccess.GetFileAsString("res://tests/fixtures/anchors/level_07.json");
+        string witnessJson = FileAccess.GetFileAsString("res://tests/fixtures/witnesses/level_07.json");
+        Check(!string.IsNullOrEmpty(specJson) && !string.IsNullOrEmpty(witnessJson),
+            "Synth: L7 base stage + witness 可读");
+        if (string.IsNullOrEmpty(specJson) || string.IsNullOrEmpty(witnessJson))
+        {
+            return;
+        }
+
+        LevelSpec baseStage = LevelSpec.FromJson(specJson);
+        using JsonDocument doc = JsonDocument.Parse(witnessJson);
+        string baseRoute = doc.RootElement.GetProperty("route").GetString() ?? "";
+        var options = new CommitmentSynthOptions
+        {
+            Attempts = 6,
+            IncludeBaseCandidate = false,
+            ScreenBudget = 2_000_000,
+            PolicySolveBudget = 2_000_000,
+            MultiplicityNodeBudget = 500_000,
+            L0Min = baseStage.InitialMaxLen,
+            L0Max = baseStage.InitialMaxLen,
+            GainMin = baseStage.FoodLenGain,
+            GainMax = baseStage.FoodLenGain,
+            IntervalMin = Math.Max(1, baseStage.GrowthInterval - 1),
+            IntervalMax = baseStage.GrowthInterval + 1,
+            MechDeltaMin = -1,
+            MechDeltaMax = 1,
+        };
+        CommitmentSynthResult result = CommitmentSynthesizer.GenerateFromBase(
+            baseStage, baseRoute, 12345, options);
+        Check(result.Success, $"Synth: 生成成功（{result.Reason}）");
+        if (!result.Success)
+        {
+            return;
+        }
+        Check(result.Spec != null && result.Certificate != null, "Synth: 返回 spec + certificate");
+        Check(result.Attempts > 1, "Synth: 变异候选成功（非 base 回显）");
+        Check(result.Certificate.MaxForcedCut >= 8,
+            $"Synth: FC1={result.Certificate.MaxForcedCut} >= 8");
+        Check(result.Certificate.TruncationEconomyGap > 0 || result.Certificate.PolicyExcluded >= 2,
+            "Synth: 具备 TE2 或 Π_simple 排除证据");
+        Check(result.Certificate.Band is "hard" or "expert" or "expert+",
+            $"Synth: band={result.Certificate.Band}");
+        GD.Print($"[Synth] attempts={result.Attempts} steps={result.Steps} " +
+            $"band={result.Certificate.Band} FC1={result.Certificate.MaxForcedCut} " +
+            $"policy={result.Certificate.PolicyExcluded}/{result.Certificate.PolicyMeasured} " +
+            $"gap={result.Certificate.TruncationEconomyGap} D={result.Certificate.DFinal:F1}");
     }
 
     /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>
