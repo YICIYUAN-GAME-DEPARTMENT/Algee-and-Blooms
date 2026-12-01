@@ -27,6 +27,11 @@ public sealed class CommitmentSynthOptions
     public int MechDeltaMin = -1;
     public int MechDeltaMax = 1;
 
+    public CommitmentSynthOptions Clone()
+    {
+        return (CommitmentSynthOptions)MemberwiseClone();
+    }
+
     // PreserveBodyParams=false 时使用的绝对采样域。
     public int L0Min = 5;
     public int L0Max = 9;
@@ -56,6 +61,104 @@ public static class CommitmentSynthesizer
 {
     private const ulong SeedSalt = 0xC0FFEE123456789UL;
 
+    /// <summary>按 seed 从多模板库选择舞台，再生成承诺候选。</summary>
+    public static CommitmentSynthResult Generate(long seed, CommitmentSynthOptions options = null)
+    {
+        CommitmentStageTemplate stage = CommitmentStageLibrary.Get(seed);
+        CommitmentSynthOptions effective = (options ?? new CommitmentSynthOptions()).Clone();
+        effective.MinForcedCut = stage.MinForcedCut;
+        CommitmentSynthResult result = GenerateFromBase(
+            stage.Spec, stage.RouteHint, seed, effective);
+        if (result.Success)
+        {
+            return result;
+        }
+
+        // 变异全部破坏 base route 时，退回该舞台的 base 参数，保证舞台类型不丢失。
+        CommitmentSynthOptions fallback = effective.Clone();
+        fallback.IncludeBaseCandidate = true;
+        fallback.Attempts = 1;
+        CommitmentSynthResult identity = GenerateFromBase(
+            stage.Spec, stage.RouteHint, seed, fallback);
+        if (identity.Success)
+        {
+            identity.Reason = "base fallback: " + identity.Reason;
+            return identity;
+        }
+        return result;
+    }
+
+    /// <summary>GenerationJob 入口：每次尝试生成一个承诺候选。</summary>
+    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+        GeneratorConfig cfg, int targetSteps, int cand, int attempt)
+    {
+        ulong rawSeed = (ulong)cfg.Seed * 0x9E3779B97F4A7C15UL
+            + (ulong)cand * 0x94D049BB133111EBUL
+            + (ulong)attempt * 0xBF58476D1CE4E5B9UL
+            + 0x7F4A7C15UL;
+        long synthSeed = unchecked((long)rawSeed);
+        CommitmentSynthResult synth = Generate(synthSeed, new CommitmentSynthOptions
+        {
+            Attempts = 8,
+            IncludeBaseCandidate = false,
+            ScreenBudget = 1_500_000,
+            PolicySolveBudget = 800_000,
+            MultiplicityNodeBudget = 250_000,
+            PreserveBodyParams = true,
+        });
+        if (!synth.Success || synth.Spec == null || synth.Certificate == null)
+        {
+            return new RouteFirstGenerator.AttemptResult(false, null, synth.Reason, 1.0);
+        }
+
+        V6Certificate cert = synth.Certificate;
+        var metrics = new Dictionary<string, double>
+        {
+            ["v6_d_final"] = cert.DFinal,
+            ["v6_forced_cut"] = cert.MaxForcedCut,
+            ["v6_shield_cells"] = cert.ShieldCellTurns,
+            ["v6_multiplicity_optimal"] = cert.MultiplicityOptimal,
+            ["v6_multiplicity_estimated"] = cert.MultiplicityEstimated ? 1 : 0,
+            ["v6_band_code"] = cert.Band switch
+            {
+                "hard" => 1,
+                "expert" => 2,
+                "expert+" => 3,
+                _ => 0,
+            },
+        };
+        var result = new GenerationResult
+        {
+            Success = true,
+            Spec = synth.Spec,
+            Solution = new LevelSolution
+            {
+                Status = "SOLVABLE",
+                Steps = synth.Steps,
+                Route = synth.Route,
+            },
+            Certificate = cert,
+            Metrics = metrics,
+            Reason = synth.Reason,
+            GenerationMode = "commitment",
+            TemplateId = "ring_stage",
+            Attempts = 1,
+            // commitment 模型不按 v4 目标步数判定；50 步是环岛承诺结构的一部分。
+            TargetSteps = 0,
+            TargetDelta = 0,
+            TargetMiss = false,
+            Score = new LevelScore
+            {
+                Total = (int)Math.Round(cert.DFinal),
+                Difficulty = (int)Math.Round(cert.DFinal),
+                ScoringVersion = 6,
+                Metrics = new Dictionary<string, double>(metrics),
+                TargetSteps = 0,
+            },
+        };
+        return new RouteFirstGenerator.AttemptResult(true, result, "", 1.0);
+    }
+
     public static CommitmentSynthResult GenerateFromBase(
         LevelSpec baseStage, string baseRoute, long seed, CommitmentSynthOptions options = null)
     {
@@ -74,7 +177,7 @@ public static class CommitmentSynthesizer
             LevelSpec spec = CloneSpec(baseStage);
             spec.Seed = seed + i;
             spec.Name = "CommitmentRing";
-            spec.Tier = "expert";
+            spec.Tier = baseStage.Tier;
             spec.GenerationSource = "commitment";
             spec.TargetSteps = 0;
             spec.ParamSignature = "";
@@ -111,9 +214,13 @@ public static class CommitmentSynthesizer
             state.Setup(spec);
 
             string incumbent = "";
-            if (!string.IsNullOrEmpty(baseRoute)
-                && RouteReplay.Verify(state, baseRoute, true, -1, -1, out _))
+            if (!string.IsNullOrEmpty(baseRoute))
             {
+                if (!RouteReplay.Verify(state, baseRoute, true, -1, -1, out _))
+                {
+                    result.Reason = $"候选 {i}: base route 不适用";
+                    continue;
+                }
                 incumbent = baseRoute;
             }
 
@@ -157,6 +264,12 @@ public static class CommitmentSynthesizer
                 continue;
             }
 
+            spec.Tier = cert.Band switch
+            {
+                "expert" or "expert+" => "expert",
+                "hard" => "hard",
+                _ => "normal",
+            };
             result.Success = true;
             result.Spec = spec;
             result.Route = solved.Route;

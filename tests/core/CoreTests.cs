@@ -70,6 +70,8 @@ public partial class CoreTests : Node
         TestV6Certificates();
         TestCommitmentSynthesizer();
         TestCommitmentBatch();
+        TestCommitmentGenerationModel();
+        TestCommitmentStageTemplates();
         TestV6Anchors();
         await TestV6WitnessReplay();
         TestScoreAnchors();
@@ -2042,6 +2044,19 @@ public partial class CoreTests : Node
         LevelSpec baseStage = LevelSpec.FromJson(specJson);
         using JsonDocument doc = JsonDocument.Parse(witnessJson);
         string baseRoute = doc.RootElement.GetProperty("route").GetString() ?? "";
+
+        LevelSpec ring = RingStageBuilder.Build();
+        Check(ring.Floor.Count + ring.Obstacles.Count == 151 && ring.Obstacles.Count == 43
+            && ring.Foods.Count == 5 && ring.MechCenters.Count == 2,
+            $"RingStageBuilder: floor+obs={ring.Floor.Count + ring.Obstacles.Count} " +
+            $"obstacles={ring.Obstacles.Count} foods={ring.Foods.Count} mech={ring.MechCenters.Count}");
+        Check(ring.Spawn.Equals(new Cell(12, 15)) && ring.Goal.Equals(new Cell(30, 15)),
+            "RingStageBuilder: spawn/goal 与 L7 一致");
+        var ringState = new RuleState();
+        ringState.Setup(ring);
+        Check(RouteReplay.Verify(ringState, baseRoute, true, -1, -1, out _),
+            "RingStageBuilder: L7 witness 在运行时模板上重放通过");
+
         var options = new CommitmentSynthOptions
         {
             Attempts = 6,
@@ -2074,6 +2089,22 @@ public partial class CoreTests : Node
             $"band={result.Certificate.Band} FC1={result.Certificate.MaxForcedCut} " +
             $"policy={result.Certificate.PolicyExcluded}/{result.Certificate.PolicyMeasured} " +
             $"gap={result.Certificate.TruncationEconomyGap} D={result.Certificate.DFinal:F1}");
+
+        CommitmentSynthResult runtime = CommitmentSynthesizer.Generate(777, new CommitmentSynthOptions
+        {
+            Attempts = 1,
+            IncludeBaseCandidate = true,
+            ScreenBudget = 2_000_000,
+            PolicySolveBudget = 1_000_000,
+            MultiplicityNodeBudget = 300_000,
+        });
+        Check(runtime.Success && runtime.Certificate != null,
+            $"Synth: 运行时 RingStageBuilder 路径成功（{runtime.Reason}）");
+        if (runtime.Success)
+        {
+            GD.Print($"[SynthRuntime] steps={runtime.Steps} band={runtime.Certificate.Band} " +
+                $"FC1={runtime.Certificate.MaxForcedCut}");
+        }
     }
 
     /// <summary>S2 原型批次：多 seed 下承诺优先生成的成功率与 band 分布。</summary>
@@ -2101,7 +2132,7 @@ public partial class CoreTests : Node
 
         int ok = 0;
         int expert = 0;
-        const int seeds = 8;
+        const int seeds = 30;
         for (int seed = 1; seed <= seeds; seed++)
         {
             CommitmentSynthResult result = CommitmentSynthesizer.GenerateFromBase(
@@ -2120,6 +2151,57 @@ public partial class CoreTests : Node
         GD.Print($"[SynthBatch] success={ok}/{seeds} expert={expert}");
         Check(ok >= 1, $"SynthBatch: 至少 1 个 seed 成功（{ok}/{seeds}）");
         Check(expert >= 1, $"SynthBatch: 至少 1 个 expert（{expert}/{seeds}）");
+    }
+
+    /// <summary>GeneratorModel.Commitment 接入 GenerationJob 的端到端验证。</summary>
+    private void TestCommitmentGenerationModel()
+    {
+        var cfg = new GeneratorConfig
+        {
+            Seed = 4244,
+            Difficulty = "expert",
+            GeneratorModel = GeneratorModel.Commitment,
+            Candidates = 1,
+            SearchAttempts = 1,
+        };
+        GenerationResult result = RouteFirstGenerator.GenerateCore(cfg);
+        Check(result.Success, $"CommitmentModel: 生成成功（{result.Reason}）");
+        if (!result.Success)
+        {
+            return;
+        }
+        Check(result.GenerationMode == "commitment", $"CommitmentModel: mode={result.GenerationMode}");
+        Check(result.Certificate != null,
+            "CommitmentModel: certificate 存在");
+        Check(result.Certificate.Band is "normal" or "hard" or "expert" or "expert+",
+            $"CommitmentModel: band={result.Certificate.Band}");
+        GD.Print($"[CommitmentModel] steps={result.Solution.Steps} " +
+            $"band={result.Certificate.Band} FC1={result.Certificate.MaxForcedCut} " +
+            $"score={result.Score?.Difficulty}");
+    }
+
+    private void TestCommitmentStageTemplates()
+    {
+        foreach (string id in new[] { "L5", "L6", "L7" })
+        {
+            CommitmentStageTemplate stage = CommitmentStageLibrary.GetById(id);
+            var options = new CommitmentSynthOptions
+            {
+                Attempts = 1,
+                IncludeBaseCandidate = true,
+                ScreenBudget = 2_000_000,
+                PolicySolveBudget = 2_000_000,
+                MultiplicityNodeBudget = 300_000,
+                MinForcedCut = stage.MinForcedCut,
+            };
+            CommitmentSynthResult result = CommitmentSynthesizer.GenerateFromBase(
+                stage.Spec, stage.RouteHint, 1, options);
+            GD.Print($"[StageTemplate] {id} success={result.Success} reason={result.Reason} " +
+                $"steps={result.Steps} band={result.Certificate?.Band} " +
+                $"fc1={result.Certificate?.MaxForcedCut} " +
+                $"policy={result.Certificate?.PolicyExcluded}/{result.Certificate?.PolicyMeasured}");
+            Check(result.Success, $"StageTemplate: {id} identity 成功（{result.Reason}）");
+        }
     }
 
     /// <summary>V6 锚点：L1–L7 目标分 0/10/30/30/50/50/70，且 D_raw 严格递增。</summary>

@@ -190,6 +190,7 @@ public sealed class GenerationJob
         {
             GeneratorModel.Physarum => PhysarumGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             GeneratorModel.TemplateField => InteractionPlanner.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
+            GeneratorModel.Commitment => CommitmentSynthesizer.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             _ => RouteFirstGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
         };
         double attemptMs = (Stopwatch.GetTimestamp() - attemptStarted) * (1000.0 / Stopwatch.Frequency);
@@ -402,14 +403,25 @@ public sealed class GenerationJob
         }
 
         best.Attempts = _totalAttempts;
-        best.TargetSteps = _targetSteps;
-        best.TargetDelta = delta;
-        best.TargetMiss = miss;
+        if (best.GenerationMode == "commitment")
+        {
+            best.TargetSteps = 0;
+            best.TargetDelta = 0;
+            best.TargetMiss = false;
+            best.Score.TargetSteps = 0;
+            best.Score.TargetMiss = false;
+        }
+        else
+        {
+            best.TargetSteps = _targetSteps;
+            best.TargetDelta = delta;
+            best.TargetMiss = miss;
+            best.Score.TargetSteps = _targetSteps;
+            best.Score.TargetMiss = miss;
+        }
         best.ArchiveCells = _archive.Count;
         best.BudgetAborted = aborted;
         best.WorkUnits = _units;
-        best.Score.TargetSteps = _targetSteps;
-        best.Score.TargetMiss = miss;
         best.Spec.BudgetUnits = (int)Math.Round(_units, MidpointRounding.AwayFromZero);
         if (best.Metrics != null)
         {
@@ -430,11 +442,15 @@ public sealed class GenerationJob
                 : _cfg.GeneratorModel switch
                 {
                     GeneratorModel.TemplateField => "structured",
+                    GeneratorModel.Commitment => "commitment",
                     _ => "noise",
                 };
         }
         AttachInteractionFeatures(best);
-        RouteFirstGenerator.ApplyBranchScore(best, _cfg.Seed);
+        if (best.GenerationMode != "commitment")
+        {
+            RouteFirstGenerator.ApplyBranchScore(best, _cfg.Seed);
+        }
         ApplyFairness(best, fairness);
         AttachV6Certificate(best);
         _result = best;
@@ -447,7 +463,8 @@ public sealed class GenerationJob
     private static void AttachV6Certificate(GenerationResult result)
     {
         if (result == null || !result.Success || result.Spec == null
-            || result.Solution == null || string.IsNullOrEmpty(result.Solution.Route))
+            || result.Solution == null || string.IsNullOrEmpty(result.Solution.Route)
+            || result.Certificate != null)
         {
             return;
         }

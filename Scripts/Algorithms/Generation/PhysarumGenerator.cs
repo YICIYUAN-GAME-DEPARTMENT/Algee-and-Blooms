@@ -15,6 +15,8 @@ public enum GeneratorModel
     TemplateField,
     /// <summary>v4 Portfolio：按档位比例在结构化模板与噪波负型之间确定性调度。</summary>
     Portfolio,
+    /// <summary>v6 承诺优先：环岛舞台 + FC1/门时序 + Π_simple 证书筛选。</summary>
+    Commitment,
 }
 
 /// <summary>

@@ -95,6 +95,7 @@ public partial class GenerationService : RefCounted
             "physarum" or "branch" => GeneratorModel.Physarum,
             "template" or "field" or "interaction" => GeneratorModel.TemplateField,
             "portfolio" or "auto" or "hybrid" => GeneratorModel.Portfolio,
+            "commitment" or "ring" => GeneratorModel.Commitment,
             _ => GeneratorModel.RouteFirst,
         };
         _effectiveModel = _generatorModel == GeneratorModel.Portfolio
@@ -115,6 +116,7 @@ public partial class GenerationService : RefCounted
         {
             GeneratorModel.Physarum => "physarum",
             GeneratorModel.TemplateField => "template",
+            GeneratorModel.Commitment => "commitment",
             _ => "route_first",
         };
     }

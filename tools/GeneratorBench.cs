@@ -66,6 +66,7 @@ public partial class GeneratorBench : Node
             "template" or "structured" => GeneratorModel.TemplateField,
             "physarum" or "flow" => GeneratorModel.Physarum,
             "portfolio" or "hybrid" or "auto" => GeneratorModel.Portfolio,
+            "commitment" or "ring" => GeneratorModel.Commitment,
             _ => GeneratorModel.RouteFirst,
         };
 
