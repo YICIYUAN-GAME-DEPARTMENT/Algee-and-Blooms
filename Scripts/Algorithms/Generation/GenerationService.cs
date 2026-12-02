@@ -23,8 +23,8 @@ namespace Growth.Algorithms.Generation;
 /// </summary>
 public partial class GenerationService : RefCounted
 {
-    // v15：收敛每次尝试的 S/E 求解次数并提前退出（性能修正）；缓存需重新生成。
-    public const int GeneratorVersion = 15;
+    // v17：hard/expert 统一走 L7 承诺质量分支，existence 缓存需重新生成。
+    public const int GeneratorVersion = 17;
     private const string DefaultCacheDir = "user://generated";
 
     private GenerationCache _cache;
@@ -43,6 +43,13 @@ public partial class GenerationService : RefCounted
     private bool _fromCache;
     private string _resultJson = "";
     private string _error = "";
+
+    // v6.1 P3：生成只保证存在性，规范路线由后台服务补齐。
+    private readonly CanonicalRouteSolver _routeSolver = new();
+    private bool _routeActive;
+    private bool _routeApplied;
+    private long _routeSeed;
+    private string _routeCacheTier = "";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -96,6 +103,7 @@ public partial class GenerationService : RefCounted
             "template" or "field" or "interaction" => GeneratorModel.TemplateField,
             "portfolio" or "auto" or "hybrid" => GeneratorModel.Portfolio,
             "commitment" or "ring" => GeneratorModel.Commitment,
+            "existence" or "existence_family" or "family" => GeneratorModel.Existence,
             _ => GeneratorModel.RouteFirst,
         };
         _effectiveModel = _generatorModel == GeneratorModel.Portfolio
@@ -117,6 +125,7 @@ public partial class GenerationService : RefCounted
             GeneratorModel.Physarum => "physarum",
             GeneratorModel.TemplateField => "template",
             GeneratorModel.Commitment => "commitment",
+            GeneratorModel.Existence => "existence",
             _ => "route_first",
         };
     }
@@ -132,6 +141,9 @@ public partial class GenerationService : RefCounted
     {
         // 同一服务只保留一个后台任务：先等旧线程在安全点退出，避免两套阶段/取消标记互相覆盖。
         StopWorker();
+        _routeSolver.Stop();
+        _routeActive = false;
+        _routeApplied = false;
         _seed = seed;
         _tier = string.IsNullOrEmpty(tier) ? "normal" : tier;
         _budgetTier = string.IsNullOrEmpty(budgetTier) ? "background" : budgetTier;
@@ -158,6 +170,7 @@ public partial class GenerationService : RefCounted
             _resultJson = cached;
             _done = true;
             _fromCache = true;
+            TryStartRouteFromCached(cached);
             return true;
         }
 
@@ -170,7 +183,17 @@ public partial class GenerationService : RefCounted
             GenerationSource = _source,
             LevelIndex = _levelIndex,
             // 模板模式多给候选：后台生成不占主线程，用更多候选换质量（加载屏有小游戏等待）。
-            Candidates = _effectiveModel == GeneratorModel.TemplateField ? 6 : 4,
+            // commitment 每个候选内部已含多次合成 + 证书，服务层只取 1 个候选，避免加载超时。
+            Candidates = _effectiveModel switch
+            {
+                GeneratorModel.TemplateField => 6,
+                GeneratorModel.Commitment => 1,
+                GeneratorModel.Existence => 1,
+                _ => 4,
+            },
+            SearchAttempts = _effectiveModel is GeneratorModel.Commitment or GeneratorModel.Existence
+                ? 1
+                : 10,
         };
         GenerationBudget budget = GenerationBudget.For(GenerationBudget.ParseTier(_budgetTier));
         _job = new GenerationJob(cfg, budget);
@@ -263,12 +286,114 @@ public partial class GenerationService : RefCounted
         {
             _cache.Put(_seed, CacheTier(), GeneratorVersion, _resultJson);
         }
+        // v6.1 P3：生成阶段没有路线（存在性优先）时，进入关卡前就开始后台求解。
+        if (result != null && result.Success && result.Spec != null
+            && string.IsNullOrEmpty(result.Solution?.Route))
+        {
+            StartRouteSolve(result.Spec.ToJson());
+        }
         if (result == null || !result.Success)
         {
             _error = string.IsNullOrEmpty(_error) ? (result?.Reason ?? "生成失败") : _error;
         }
         _done = true;
         return true;
+    }
+
+    private void StartRouteSolve(string specJson)
+    {
+        _routeSeed = _seed;
+        _routeCacheTier = CacheTier();
+        _routeActive = true;
+        _routeApplied = false;
+        _routeSolver.Begin(specJson);
+    }
+
+    private void TryStartRouteFromCached(string cachedJson)
+    {
+        try
+        {
+            CachedGeneration cached =
+                JsonSerializer.Deserialize<CachedGeneration>(cachedJson, JsonOptions);
+            if (cached != null && cached.RouteStatus == "pending"
+                && !string.IsNullOrEmpty(cached.SpecJson))
+            {
+                _routeSeed = cached.Seed;
+                _routeCacheTier = CacheTier();
+                _routeActive = true;
+                _routeApplied = false;
+                _routeSolver.Begin(cached.SpecJson);
+            }
+        }
+        catch (JsonException)
+        {
+            // 缓存损坏：按无后台路线处理，不阻塞进入关卡。
+        }
+    }
+
+    /// <summary>
+    /// GDScript 轮询：返回后台规范路线状态 JSON（status / route / steps / score / reason）。
+    /// 完成时把结果写回内存结果与缓存（route_status=found/unknown）。
+    /// </summary>
+    public string PollRoute()
+    {
+        if (!_routeActive)
+        {
+            return JsonSerializer.Serialize(
+                new System.Collections.Generic.Dictionary<string, object>
+                {
+                    ["status"] = "none",
+                    ["done"] = true,
+                },
+                JsonOptions);
+        }
+        if (_routeSolver.Done && !_routeApplied)
+        {
+            ApplyRouteResult();
+        }
+        var payload = new System.Collections.Generic.Dictionary<string, object>
+        {
+            ["status"] = _routeSolver.Status,
+            ["done"] = _routeSolver.Done,
+            ["route"] = _routeSolver.Route,
+            ["steps"] = _routeSolver.Steps,
+            ["score"] = _routeSolver.Score,
+            ["reason"] = _routeSolver.Reason,
+            ["elapsed_ms"] = _routeSolver.ElapsedMs,
+            ["applied"] = _routeApplied,
+        };
+        return JsonSerializer.Serialize(payload, JsonOptions);
+    }
+
+    private void ApplyRouteResult()
+    {
+        _routeApplied = true;
+        if (string.IsNullOrEmpty(_resultJson))
+        {
+            return;
+        }
+        try
+        {
+            CachedGeneration cached =
+                JsonSerializer.Deserialize<CachedGeneration>(_resultJson, JsonOptions);
+            if (cached == null)
+            {
+                return;
+            }
+            cached.RouteStatus = _routeSolver.Status;
+            if (_routeSolver.Status == "found")
+            {
+                cached.Route = _routeSolver.Route;
+                cached.Steps = _routeSolver.Steps;
+                cached.Score = _routeSolver.Score;
+            }
+            _resultJson = JsonSerializer.Serialize(cached, JsonOptions);
+            _cache?.Put(_routeSeed, _routeCacheTier, GeneratorVersion, _resultJson);
+        }
+        catch (JsonException)
+        {
+            // 结果 JSON 异常时保留原值；HUD 会按 unknown 处理。
+        }
     }
 
     /// <summary>同步生成（首关兜底 / 工具）：等后台任务跑完后直接取结果。</summary>
@@ -316,6 +441,7 @@ public partial class GenerationService : RefCounted
             ["budget_aborted"] = _job?.BudgetAborted ?? false,
             ["obstacle_model"] = ModelKey(),
             ["generator_model"] = GenKey(),
+            ["route_status"] = _routeActive ? _routeSolver.Status : "none",
             ["error"] = _error,
         };
         return JsonSerializer.Serialize(status, JsonOptions);
@@ -347,6 +473,7 @@ public partial class GenerationService : RefCounted
             ["target_steps"] = _job?.TargetSteps ?? 0,
             ["budget_aborted"] = _job?.BudgetAborted ?? false,
             ["generator_model"] = GenKey(),
+            ["route_status"] = _routeActive ? _routeSolver.Status : "none",
             ["error"] = _error,
         };
         return JsonSerializer.Serialize(progress, JsonOptions);
@@ -400,6 +527,14 @@ public partial class GenerationService : RefCounted
             Attempts = result?.Attempts ?? 0,
             WorkUnits = result?.WorkUnits ?? 0.0,
             Reason = result?.Reason ?? "",
+            ExistenceStatus = result?.ExistenceStatus ?? "",
+            RouteStatus = !string.IsNullOrEmpty(result?.Solution?.Route)
+                ? "found"
+                : (string.IsNullOrEmpty(result?.RouteStatus)
+                    ? (result != null && result.Success ? "pending" : "unknown")
+                    : result.RouteStatus),
+            Tmax = result?.Tmax ?? 0,
+            ExistenceSteps = result?.ExistenceSteps ?? -1,
         };
         return JsonSerializer.Serialize(cached, JsonOptions);
     }
@@ -437,4 +572,12 @@ public sealed class CachedGeneration
     public int Attempts { get; set; }
     public double WorkUnits { get; set; }
     public string Reason { get; set; } = "";
+    /// <summary>v6.1 存在性状态：solvable / unsolvable / unknown。</summary>
+    public string ExistenceStatus { get; set; } = "";
+    /// <summary>v6.1 路线状态：pending / found / unknown。</summary>
+    public string RouteStatus { get; set; } = "";
+    /// <summary>v6.1 存在性判定使用的步数上界。</summary>
+    public int Tmax { get; set; }
+    /// <summary>存在性见证步数（仅诊断）。</summary>
+    public int ExistenceSteps { get; set; } = -1;
 }

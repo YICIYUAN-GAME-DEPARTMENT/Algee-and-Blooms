@@ -69,6 +69,14 @@ public sealed class GenerationResult
     public bool BudgetAborted { get; set; }
     /// <summary>实际消耗的工作单元（构建次数 × 面积折算）。</summary>
     public double WorkUnits { get; set; }
+    /// <summary>v6.1 存在性状态：solvable / unsolvable / unknown；空 = 旧生成结果。</summary>
+    public string ExistenceStatus { get; set; } = "";
+    /// <summary>v6.1 路线状态：pending / found / unknown；空 = 由路线是否为空推导。</summary>
+    public string RouteStatus { get; set; } = "";
+    /// <summary>v6.1 存在性判定使用的步数上界。</summary>
+    public int Tmax { get; set; }
+    /// <summary>存在性见证步数（仅诊断，不保证最短）。</summary>
+    public int ExistenceSteps { get; set; } = -1;
 }
 
 /// <summary>

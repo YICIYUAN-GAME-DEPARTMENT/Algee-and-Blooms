@@ -1,3 +1,5 @@
+using System;
+
 namespace Growth.Algorithms.Search;
 
 /// <summary>
@@ -19,4 +21,10 @@ public sealed class SearchOptions
 
     /// <summary>CountGoalStates 的代价上限；int.MaxValue = 不限制。</summary>
     public int MaxCost = int.MaxValue;
+
+    /// <summary>忽略生成任务的全局取消 / 时间片（后台解路线使用，避免被生成任务误杀）。</summary>
+    public bool IgnoreTrace;
+
+    /// <summary>外部取消回调（每 1024 次展开检查一次）；null = 不检查。</summary>
+    public Func<bool> Cancelled;
 }

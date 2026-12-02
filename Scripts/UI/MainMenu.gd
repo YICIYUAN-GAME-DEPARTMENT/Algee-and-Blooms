@@ -25,7 +25,10 @@ func _on_start() -> void:
 
 ## 随机关卡：难度 / 种子等选项在结算与暂停界面按需选择。
 func _on_random() -> void:
-	GameManager.start_generated_mode()
+	GameManager.start_generated_mode(
+			GameManager.generated_tier,
+			GameManager.generated_obstacle_model,
+			GameManager.generated_generator_model)
 
 
 func _open_settings() -> void:

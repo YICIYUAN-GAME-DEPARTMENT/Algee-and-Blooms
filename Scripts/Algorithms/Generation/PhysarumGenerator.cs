@@ -17,6 +17,8 @@ public enum GeneratorModel
     Portfolio,
     /// <summary>v6 承诺优先：环岛舞台 + FC1/门时序 + Π_simple 证书筛选。</summary>
     Commitment,
+    /// <summary>v6.1 存在性优先：七族结构采样，只过 Exists(L, Tmax)，路线由后台补齐。</summary>
+    Existence,
 }
 
 /// <summary>

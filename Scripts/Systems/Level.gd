@@ -161,6 +161,8 @@ const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
 
 ## 随机关卡（S7）：GameManager 注入 LevelSpec 后，运行时重建地板/实体；手编关卡恒为 false。
 var generated_active := false
+## v6.1 P3：生成已放行但规范路线仍在后台求解（Hint 暂不可用）。
+var _generated_route_pending := false
 
 @onready var _ground: TileMapLayer = $World/Ground
 @onready var _obstacles: TileMapLayer = $World/Obstacles
@@ -208,6 +210,12 @@ func _ready() -> void:
 		_hud.set_generated_seed(GameManager.generated_seed)
 		_hud.set_tags(GameManager.generated_tags)
 		_fit_camera_to_generated_board()
+		_hud.set_level_title("随机关卡")
+		if GameManager.generated_route_status == "pending":
+			_generated_route_pending = true
+			_hud.set_hint_available(false)
+			_hud.set_level_title("随机关卡 · 解计算中…")
+			set_process(true)
 	else:
 		_hud.set_level_title("第 %d 关 · %s" % [level_id, level_name])
 		_hud.set_tags([])
@@ -232,6 +240,42 @@ func _ready() -> void:
 			var msg := state.check_deadlock()
 			if not msg.is_empty():
 				_fail(msg)
+
+
+## v6.1 P3：生成只保证存在性时，后台求解路线；pending 期间每帧轮询一次。
+func _process(_delta: float) -> void:
+	if not _generated_route_pending:
+		set_process(false)
+		return
+	var update: Dictionary = GameManager.poll_generated_route()
+	if update.is_empty():
+		return
+	var status := str(update.get("status", ""))
+	if status == "found":
+		_generated_route_pending = false
+		set_process(false)
+		_hud.set_level_title("随机关卡")
+		_hud.set_hint_available(true)
+		_refresh_generated_difficulty()
+		if not _rating_attempt.is_empty():
+			_rating_attempt["route"] = GameManager.generated_route
+			_rating_attempt["route_status"] = "found"
+	elif status == "unknown":
+		_generated_route_pending = false
+		set_process(false)
+		_hud.set_level_title("随机关卡 · 解算失败")
+		_hud.set_hint_available(false)
+		if not _rating_attempt.is_empty():
+			_rating_attempt["route_status"] = "unknown"
+
+
+func _refresh_generated_difficulty() -> void:
+	if not generated_active:
+		return
+	_hud.set_difficulty(GameManager.generated_score, GameManager.generated_steps,
+			GameManager.generated_model_label(), GameManager.generated_generator_label(),
+			GameManager.generated_score_tier_label(), GameManager.generated_generation_mode,
+			GameManager.generated_tier)
 
 
 # ── 实体收集（递归，任意层级都行）────────────────────────────────
@@ -856,7 +900,7 @@ func _play_story(story_path: String) -> void:
 func _on_story_done(_completed: bool) -> void:
 	if is_instance_valid(_hud):
 		_hud.set_dialogue_active(false)
-		if not finished:
+		if not finished and not _generated_route_pending:
 			_hud.set_hint_available(true)
 
 
@@ -939,6 +983,7 @@ func _begin_rating_attempt() -> void:
 
 	var spec: Dictionary = {}
 	var canonical_route := ""
+	var route_status := "found"
 	var target_steps := 0
 	var algorithm_score := 0
 	var generation_mode := "handmade"
@@ -958,6 +1003,7 @@ func _begin_rating_attempt() -> void:
 				_generated_spec_snapshot = spec
 		target_steps = int(spec.get("target_steps", 0))
 		canonical_route = GameManager.generated_route
+		route_status = GameManager.generated_route_status
 		algorithm_score = GameManager.generated_score
 		generation_mode = GameManager.generated_generation_mode
 		template_id = GameManager.generated_template_id
@@ -990,6 +1036,7 @@ func _begin_rating_attempt() -> void:
 		"attempt_index": _rating_attempt_index,
 		"spec": spec,
 		"route": canonical_route,
+		"route_status": route_status,
 		"player_route": "",
 		"steps": 0,
 		"target_steps": target_steps,

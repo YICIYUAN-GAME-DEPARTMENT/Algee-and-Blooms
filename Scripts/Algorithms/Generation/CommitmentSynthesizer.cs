@@ -61,10 +61,16 @@ public static class CommitmentSynthesizer
 {
     private const ulong SeedSalt = 0xC0FFEE123456789UL;
 
-    /// <summary>按 seed 从多模板库选择舞台，再生成承诺候选。</summary>
-    public static CommitmentSynthResult Generate(long seed, CommitmentSynthOptions options = null)
+    /// <summary>
+    /// 按 seed 从多模板库选择舞台，再生成承诺候选。
+    /// stageId 非空时强制使用指定舞台（hard/expert 质量分支用）。
+    /// </summary>
+    public static CommitmentSynthResult Generate(
+        long seed, CommitmentSynthOptions options = null, string stageId = "")
     {
-        CommitmentStageTemplate stage = CommitmentStageLibrary.Get(seed);
+        CommitmentStageTemplate stage = string.IsNullOrEmpty(stageId)
+            ? CommitmentStageLibrary.Get(seed)
+            : CommitmentStageLibrary.GetById(stageId);
         CommitmentSynthOptions effective = (options ?? new CommitmentSynthOptions()).Clone();
         effective.MinForcedCut = stage.MinForcedCut;
         CommitmentSynthResult result = GenerateFromBase(
@@ -97,15 +103,18 @@ public static class CommitmentSynthesizer
             + (ulong)attempt * 0xBF58476D1CE4E5B9UL
             + 0x7F4A7C15UL;
         long synthSeed = unchecked((long)rawSeed);
+        // hard/expert 都走 L7 环岛：当前 L6 舞台 D≈36 仍是 normal，达不到 hard+；
+        // 先用已验证 FC1=23 的 L7 保证质量，L6 舞台后续单独强化。
+        string stageId = "L7";
         CommitmentSynthResult synth = Generate(synthSeed, new CommitmentSynthOptions
         {
-            Attempts = 8,
+            Attempts = 3,
             IncludeBaseCandidate = false,
             ScreenBudget = 1_500_000,
             PolicySolveBudget = 800_000,
             MultiplicityNodeBudget = 250_000,
             PreserveBodyParams = true,
-        });
+        }, stageId);
         if (!synth.Success || synth.Spec == null || synth.Certificate == null)
         {
             return new RouteFirstGenerator.AttemptResult(false, null, synth.Reason, 1.0);
@@ -141,7 +150,7 @@ public static class CommitmentSynthesizer
             Metrics = metrics,
             Reason = synth.Reason,
             GenerationMode = "commitment",
-            TemplateId = "ring_stage",
+            TemplateId = synth.Spec.Name,
             Attempts = 1,
             // commitment 模型不按 v4 目标步数判定；50 步是环岛承诺结构的一部分。
             TargetSteps = 0,
@@ -176,7 +185,7 @@ public static class CommitmentSynthesizer
         {
             LevelSpec spec = CloneSpec(baseStage);
             spec.Seed = seed + i;
-            spec.Name = "CommitmentRing";
+            spec.Name = baseStage.Name;
             spec.Tier = baseStage.Tier;
             spec.GenerationSource = "commitment";
             spec.TargetSteps = 0;

@@ -272,6 +272,183 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     /// <summary>
+    /// v6.1 存在性门：只判定是否存在 ≤ Tmax 步的解。
+    /// 最佳优先（f = g + 静态最短路）早停；不保存路线父指针、不重建路线；
+    /// 预算耗尽返回 unknown（生成时按拒绝处理）。
+    /// 状态转移复用与 A* / 精确 BFS 相同的 TryAdvance / AliveAfterMove，保证规则口径一致。
+    /// </summary>
+    public ExistenceResult SolveExistence(RuleState state, ExistenceOptions options)
+    {
+        options ??= new ExistenceOptions();
+        ulong t0 = Time.GetTicksMsec();
+        var result = new ExistenceResult();
+        int tmax = options.Tmax;
+        int budget = Math.Max(1, options.NodeBudget);
+
+        if (state == null)
+        {
+            result.Reason = "缺少规则状态";
+            return FinishExistence(result, t0);
+        }
+
+        Setup(state);
+        _enableShield = state.EnableShield && options.EnableShield;
+        _maxCutCells = -1;
+
+        if (tmax < 0)
+        {
+            result.Reason = "Tmax 非法";
+            return FinishExistence(result, t0);
+        }
+        if (_foodCells.Count > 31)
+        {
+            result.Reason = "食物超过 31 个，当前位图模型不支持";
+            return FinishExistence(result, t0);
+        }
+        if (_coverCells.Count > 63)
+        {
+            result.Reason = "机关覆盖格超过 63，当前位图模型不支持";
+            return FinishExistence(result, t0);
+        }
+        if (_spawn.Equals(_goal))
+        {
+            result.Status = ExistenceResult.Solvable;
+            result.Steps = 0;
+            result.States = 1;
+            result.Reason = "起点即终点";
+            return FinishExistence(result, t0);
+        }
+        if (tmax == 0)
+        {
+            result.Status = ExistenceResult.Unsolvable;
+            result.States = 1;
+            result.Reason = "Tmax 为 0，无法到达终点";
+            return FinishExistence(result, t0);
+        }
+        if (!NecessaryPass(tmax))
+        {
+            result.Status = ExistenceResult.Unsolvable;
+            result.Reason = "静态闭包失败";
+            return FinishExistence(result, t0);
+        }
+
+        int root = InitTrail(_spawn);
+        if (!AliveAfterMove(root, 0, _initialMaxLen, 0, 0))
+        {
+            result.Status = ExistenceResult.Unsolvable;
+            result.States = 1;
+            result.Reason = "开局死局";
+            return FinishExistence(result, t0);
+        }
+
+        var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
+        var states = new List<SearchState> { start };
+        var costs = new List<int> { 0 };
+        var keys = new List<StateKey> { Key(start) };
+        var closed = new List<bool> { false };
+        var bestCost = new Dictionary<StateKey, int> { [Key(start)] = 0 };
+        var queue = new PriorityQueue<int, (int F, int Seq)>();
+        int seq = 0;
+        int startH = Heuristic(_spawn);
+        if (startH > tmax)
+        {
+            result.Status = ExistenceResult.Unsolvable;
+            result.States = 1;
+            result.Reason = "Tmax 不足";
+            return FinishExistence(result, t0);
+        }
+        queue.Enqueue(0, (startH, seq++));
+        int expanded = 0;
+
+        while (queue.Count > 0)
+        {
+            if (expanded >= budget)
+            {
+                result.Status = ExistenceResult.Unknown;
+                result.States = states.Count;
+                result.Expanded = expanded;
+                result.Reason = "超出节点预算";
+                return FinishExistence(result, t0);
+            }
+            if ((++expanded & 0x3FF) == 0 && GenerationTrace.Expired)
+            {
+                result.Status = ExistenceResult.Unknown;
+                result.States = states.Count;
+                result.Expanded = expanded;
+                result.Reason = "超出单次尝试时间片";
+                return FinishExistence(result, t0);
+            }
+
+            int idx = queue.Dequeue();
+            if (idx < 0 || idx >= states.Count || closed[idx])
+            {
+                continue;
+            }
+            SearchState s = states[idx];
+            int cost = costs[idx];
+            StateKey key = keys[idx];
+            if (!bestCost.TryGetValue(key, out int bestKnown) || bestKnown != cost)
+            {
+                continue;
+            }
+            closed[idx] = true;
+
+            if (_tnCell[s.TrailId].Equals(_goal))
+            {
+                result.Status = ExistenceResult.Solvable;
+                result.Steps = cost;
+                result.States = states.Count;
+                result.Expanded = expanded;
+                result.Reason = "存在性见证";
+                return FinishExistence(result, t0);
+            }
+
+            for (int di = 0; di < Directions.Length; di++)
+            {
+                if (!TryAdvance(s, di, -1, out SearchState ns))
+                {
+                    continue;
+                }
+                int nCost = cost + 1;
+                if (nCost > tmax)
+                {
+                    continue;
+                }
+                Cell nHead = _tnCell[ns.TrailId];
+                int h = Heuristic(nHead);
+                // f = 已走步数 + 静态最短路（可采纳下界）；f > Tmax 的分支不可能在限内到达。
+                if (nCost + h > tmax)
+                {
+                    continue;
+                }
+                StateKey nKey = Key(ns);
+                if (bestCost.TryGetValue(nKey, out int existing) && existing <= nCost)
+                {
+                    continue;
+                }
+                bestCost[nKey] = nCost;
+                states.Add(ns);
+                costs.Add(nCost);
+                keys.Add(nKey);
+                closed.Add(false);
+                queue.Enqueue(states.Count - 1, (nCost + h, seq++));
+            }
+        }
+
+        result.Status = ExistenceResult.Unsolvable;
+        result.States = states.Count;
+        result.Expanded = expanded;
+        result.Reason = "Tmax 内状态耗尽";
+        return FinishExistence(result, t0);
+    }
+
+    private static ExistenceResult FinishExistence(ExistenceResult result, ulong t0)
+    {
+        result.ElapsedMs = (long)(Time.GetTicksMsec() - t0);
+        return result;
+    }
+
+    /// <summary>
     /// A* + incumbent（v6 §5.1）。h = 静态最短路（忽略身体 / 机关 / 长度），保证可采纳。
     /// 预算耗尽只返回 UNKNOWN + best_upper/lower_bound/gap；不谎报无解。
     /// </summary>
@@ -398,19 +575,35 @@ public partial class ExactBfsSolver : RefCounted
                 }
                 return Finish(report, t0);
             }
-            if ((++expanded & 0x3FF) == 0 && GenerationTrace.Expired)
+            if ((++expanded & 0x3FF) == 0)
             {
-                if (counting)
+                if (options.Cancelled?.Invoke() ?? false)
                 {
-                    FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, false);
-                    report.Reason = "超出单次尝试时间片（终点状态计数下界）";
+                    if (counting)
+                    {
+                        FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, false);
+                    }
+                    else
+                    {
+                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                    }
+                    report.Reason = "已取消";
+                    return Finish(report, t0);
                 }
-                else
+                if (!options.IgnoreTrace && GenerationTrace.Expired)
                 {
-                    CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
-                    report.Reason = "超出单次尝试时间片";
+                    if (counting)
+                    {
+                        FinishCounting(report, queue, states, costs, keys, closed, bestCost, expanded, false);
+                        report.Reason = "超出单次尝试时间片（终点状态计数下界）";
+                    }
+                    else
+                    {
+                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                        report.Reason = "超出单次尝试时间片";
+                    }
+                    return Finish(report, t0);
                 }
-                return Finish(report, t0);
             }
 
             int idx = queue.Dequeue();
@@ -999,8 +1192,11 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     // ── 静态必要条件 ──────────────────────────────────────────
-    /// <summary>最宽松障碍集（只算 cover_step=0 的初始机关格）都吃不到 E -> 必然无解。</summary>
-    private bool NecessaryPass()
+    /// <summary>
+    /// 最宽松障碍集（只算 cover_step=0 的初始机关格）都吃不到 E -> 必然无解。
+    /// tmax 额外约束最短步数（存在性门使用；默认不限）。
+    /// </summary>
+    private bool NecessaryPass(int tmax = int.MaxValue)
     {
         var blocked = new HashSet<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
@@ -1028,7 +1224,7 @@ public partial class ExactBfsSolver : RefCounted
                 }
             }
         }
-        return dist.TryGetValue(_goal, out int goalDist) && goalDist <= l - 1;
+        return dist.TryGetValue(_goal, out int goalDist) && goalDist <= Math.Min(l - 1, tmax);
     }
 
     private Dictionary<Cell, int> BfsStatic(Cell from, HashSet<Cell> extra)

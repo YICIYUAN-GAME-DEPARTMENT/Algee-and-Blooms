@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using Godot;
 using Growth.Algorithms;
 using Growth.Algorithms.Generation;
+using Growth.Algorithms.Scoring;
+using Growth.Algorithms.Search;
 
 namespace Growth.Tools;
 
@@ -22,6 +24,10 @@ namespace Growth.Tools;
 ///   bench_gv{N}.json   逐 seed 确定性数据（键序固定、无时间戳，可 diff）
 ///   summary_gv{N}.json 汇总统计（含耗时，允许浮动）
 /// `--seeds` 为**每个 tier** 的 seed 数；默认 3 tier × 60 = 180。
+/// v6.1 存在性-only 模式：
+///   godot --headless --path . res://tools/GeneratorBench.tscn -- \
+///     --mode=existence --seeds=100 --families=OpenPath,FoodChain,ObstacleDetour,MechPulse
+/// 输出 existence_gv{N}.json / existence_summary_gv{N}.json。
 /// </summary>
 public partial class GeneratorBench : Node
 {
@@ -70,6 +76,13 @@ public partial class GeneratorBench : Node
             _ => GeneratorModel.RouteFirst,
         };
 
+        string mode = GetString(args, "mode", "generate");
+        if (mode is "existence" or "exists" or "existence_only")
+        {
+            RunExistenceBench(args, seedsPerTier, outDir, genver);
+            return;
+        }
+
         if (tiers.Length == 0)
         {
             GD.PushError("GeneratorBench: --tiers 为空");
@@ -100,6 +113,9 @@ public partial class GeneratorBench : Node
         int budgetAborted = 0;
         var reasonCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var sourceCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var routeSet = new HashSet<string>(StringComparer.Ordinal);
+        var stepSet = new HashSet<int>();
+        var specSet = new HashSet<string>(StringComparer.Ordinal);
         var endpointAgg = new Dictionary<string, EndpointAgg>(StringComparer.Ordinal);
         foreach (string tag in TagNames)
         {
@@ -265,6 +281,9 @@ public partial class GeneratorBench : Node
                         }
                     }
                     stepValues.Add(result.Solution.Steps);
+                    routeSet.Add(result.Solution.Route);
+                    stepSet.Add(result.Solution.Steps);
+                    specSet.Add(Sha256(specJson));
                     if (!endpointAgg.TryGetValue(tier, out EndpointAgg agg))
                     {
                         agg = new EndpointAgg();
@@ -342,6 +361,12 @@ public partial class GeneratorBench : Node
             ["tag_coverage"] = TagCoverageJson(tagCounts, ok),
             ["fail_reasons"] = ReasonJson(reasonCounts),
             ["source_counts"] = SizeHistJson(sourceCounts),
+            ["diversity"] = new JsonObject
+            {
+                ["unique_routes"] = routeSet.Count,
+                ["unique_steps"] = stepSet.Count,
+                ["unique_specs"] = specSet.Count,
+            },
             ["endpoint_stats"] = EndpointStatsJson(endpointAgg),
             ["determinism_checked"] = checkDeterminism,
             ["budget_tier"] = budgetName,
@@ -355,6 +380,7 @@ public partial class GeneratorBench : Node
         WriteJson(summaryPath, summary);
 
         GD.Print($"[GeneratorBench] n={seedRows.Count} ok={ok} fail={failed} determinism={determinismOk}");
+        GD.Print($"[GeneratorBench] diversity routes={routeSet.Count} steps={stepSet.Count} specs={specSet.Count}");
         GD.Print($"[GeneratorBench] ms avg={avg:F2} p50={Percentile(sortedTimings, 0.50):F2} " +
                  $"p95={Percentile(sortedTimings, 0.95):F2} max={(sortedTimings.Count > 0 ? sortedTimings[^1] : 0):F2}");
         if (allScores.Count > 0)
@@ -377,6 +403,254 @@ public partial class GeneratorBench : Node
         }
         GD.Print($"[GeneratorBench] out={benchPath}");
 
+        GetTree().Quit(failed == 0 && determinismOk ? 0 : 1);
+    }
+
+    /// <summary>
+    /// v6.1 P0/P1 存在性-only 跑批：逐族逐 seed 生成结构，只过 Exists(L, Tmax)，
+    /// 不求解路线、不计算证书 / 多重解 / band。
+    /// </summary>
+    private void RunExistenceBench(
+        Dictionary<string, string> args, int seedsPerFamily, string outDir, int genver)
+    {
+        string familyArg = GetString(
+            args, "families",
+            "OpenPath,FoodChain,ObstacleDetour,MechPulse,FoodGate,LongBodyGate,RingForcedCut");
+        bool checkDeterminism = GetInt(args, "determinism", 1) != 0;
+        int budget = GetInt(args, "exist_budget", 2_000_000);
+        bool scoreRoutes = GetInt(args, "score", 0) != 0;
+        int scoreBudget = GetInt(args, "score_budget", 4_000_000);
+        var families = new List<ExistenceFamily>();
+        foreach (string raw in familyArg.Split(',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!ExistenceFamilyGenerator.TryParseFamily(raw, out ExistenceFamily family))
+            {
+                GD.PushError($"GeneratorBench: 未知生成族 {raw}");
+                GetTree().Quit(1);
+                return;
+            }
+            if (!ExistenceFamilyGenerator.IsImplemented(family))
+            {
+                GD.PushError($"GeneratorBench: 族 {family} 尚未实现（P2）");
+                GetTree().Quit(1);
+                return;
+            }
+            families.Add(family);
+        }
+        if (families.Count == 0)
+        {
+            GD.PushError("GeneratorBench: --families 为空");
+            GetTree().Quit(1);
+            return;
+        }
+
+        var rows = new JsonArray();
+        var timings = new List<double>();
+        var existTimings = new List<double>();
+        var stepsByFamily = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var bandsByFamily = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        int ok = 0;
+        int failed = 0;
+        bool determinismOk = true;
+        foreach (ExistenceFamily family in families)
+        {
+            int familyOk = 0;
+            var steps = new List<int>();
+            var bands = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (long seed = 1; seed <= seedsPerFamily; seed++)
+            {
+                var watch = Stopwatch.StartNew();
+                FamilyGenerationResult result = ExistenceFamilyGenerator.Generate(
+                    family, seed, new FamilyGenerationOptions { NodeBudget = budget });
+                watch.Stop();
+                timings.Add(watch.Elapsed.TotalMilliseconds);
+
+                var row = new JsonObject
+                {
+                    ["family"] = family.ToString(),
+                    ["seed"] = seed,
+                    ["ms"] = Round3(watch.Elapsed.TotalMilliseconds),
+                };
+                if (!result.Success)
+                {
+                    row["status"] = "gen_fail";
+                    row["attempts"] = result.Attempts;
+                    row["tmax"] = result.Tmax;
+                    row["reason"] = result.Reason;
+                    if (result.LastSpec != null)
+                    {
+                        row["last_spec_json"] = result.LastSpec.ToJson();
+                    }
+                    failed++;
+                    rows.Add(row);
+                    continue;
+                }
+
+                string specJson = result.Spec.ToJson();
+                bool same = true;
+                if (checkDeterminism)
+                {
+                    FamilyGenerationResult second = ExistenceFamilyGenerator.Generate(
+                        family, seed, new FamilyGenerationOptions { NodeBudget = budget });
+                    same = second.Success && second.Spec.ToJson() == specJson;
+                }
+                determinismOk &= same;
+
+                row["status"] = "ok";
+                row["tmax"] = result.Tmax;
+                row["existence_status"] = result.Existence?.Status ?? "unknown";
+                row["steps"] = result.Existence?.Steps ?? -1;
+                row["exist_ms"] = result.Existence?.ElapsedMs ?? 0;
+                row["exist_states"] = result.Existence?.States ?? 0;
+                row["exist_expanded"] = result.Existence?.Expanded ?? 0;
+                row["attempts"] = result.Attempts;
+                row["width"] = result.Spec.Width;
+                row["height"] = result.Spec.Height;
+                row["v"] = result.Spec.Floor.Count;
+                row["foods"] = result.Spec.Foods.Count;
+                row["obstacles"] = result.Spec.Obstacles.Count;
+                row["mechs"] = result.Spec.MechCenters.Count;
+                row["param_signature"] = result.Spec.ParamSignature;
+                row["spec_sha256"] = Sha256(specJson);
+                row["deterministic"] = same;
+                if (scoreRoutes)
+                {
+                    var solveState = new RuleState();
+                    solveState.Setup(result.Spec);
+                    SearchReport solved = new ExactBfsSolver().SolveAStarReport(
+                        solveState, scoreBudget, new SearchOptions());
+                    string band = "unsolved";
+                    double dFinal = 0;
+                    int fc1 = 0;
+                    int te2 = 0;
+                    if (solved.Status == "SOLVABLE" && !string.IsNullOrEmpty(solved.Route))
+                    {
+                        V6Certificate cert = V6Scorer.Build(result.Spec, solved.Route,
+                            new V6ScoringOptions
+                            {
+                                EnableMultiplicity = true,
+                                MultiplicityNodeBudget = 120_000,
+                                MultiplicityMaxCount = 1_000,
+                                EnableShieldNecessity = false,
+                                EnablePolicies = false,
+                            });
+                        band = cert.Band;
+                        dFinal = cert.DFinal;
+                        fc1 = cert.MaxForcedCut;
+                        te2 = cert.TruncationEconomyGap;
+                    }
+                    row["band"] = band;
+                    row["d_final"] = Round3(dFinal);
+                    row["fc1"] = fc1;
+                    row["te2"] = te2;
+                    row["solve_steps"] = solved.Steps;
+                    row["route"] = solved.Route;
+                    row["spec_json"] = specJson;
+                    bands[band] = bands.TryGetValue(band, out int bn) ? bn + 1 : 1;
+                }
+                existTimings.Add(result.Existence?.ElapsedMs ?? 0);
+                steps.Add(result.Existence?.Steps ?? 0);
+                ok++;
+                familyOk++;
+                rows.Add(row);
+            }
+            steps.Sort();
+            stepsByFamily[family.ToString()] = steps;
+            bandsByFamily[family.ToString()] = bands;
+            string bandText = bands.Count > 0
+                ? " bands=[" + string.Join(" ",
+                    bands.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .Select(kv => $"{kv.Key}:{kv.Value}")) + "]"
+                : "";
+            GD.Print($"[ExistenceBench] family={family} seeds={seedsPerFamily} " +
+                $"ok={familyOk} fail={seedsPerFamily - familyOk}{bandText}");
+        }
+
+        var sorted = new List<double>(timings);
+        sorted.Sort();
+        var sortedExist = new List<double>(existTimings);
+        sortedExist.Sort();
+        var perFamily = new JsonObject();
+        foreach (ExistenceFamily family in families)
+        {
+            List<int> steps = stepsByFamily[family.ToString()];
+            var bands = bandsByFamily.TryGetValue(family.ToString(), out Dictionary<string, int> b)
+                ? b : new Dictionary<string, int>();
+            var bandJson = new JsonObject();
+            int hardPlus = 0;
+            foreach (KeyValuePair<string, int> kv in bands.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                bandJson[kv.Key] = kv.Value;
+                if (kv.Key is "hard" or "expert" or "expert+")
+                {
+                    hardPlus += kv.Value;
+                }
+            }
+            perFamily[family.ToString()] = new JsonObject
+            {
+                ["n"] = steps.Count,
+                ["steps_min"] = steps.Count > 0 ? steps[0] : 0,
+                ["steps_mean"] = steps.Count > 0 ? Round3(steps.Average()) : 0,
+                ["steps_max"] = steps.Count > 0 ? steps[^1] : 0,
+                ["bands"] = bandJson,
+                ["hard_plus_ratio"] = bands.Count > 0 ? Round3(hardPlus / (double)steps.Count) : 0,
+            };
+        }
+
+        var bench = new JsonObject
+        {
+            ["meta"] = new JsonObject
+            {
+                ["mode"] = "existence",
+                ["generator_version"] = genver,
+                ["seeds_per_family"] = seedsPerFamily,
+                ["families"] = ToJsonArray(families.Select(f => f.ToString())),
+                ["exist_budget"] = budget,
+                ["determinism_checked"] = checkDeterminism,
+                ["scored"] = scoreRoutes,
+            },
+            ["seeds"] = rows,
+        };
+        var summary = new JsonObject
+        {
+            ["mode"] = "existence",
+            ["generator_version"] = genver,
+            ["seeds_per_family"] = seedsPerFamily,
+            ["families"] = ToJsonArray(families.Select(f => f.ToString())),
+            ["n"] = rows.Count,
+            ["ok"] = ok,
+            ["fail"] = failed,
+            ["determinism_ok"] = determinismOk,
+            ["ms"] = new JsonObject
+            {
+                ["avg"] = Round3(Mean(sorted)),
+                ["p50"] = Round3(Percentile(sorted, 0.50)),
+                ["p95"] = Round3(Percentile(sorted, 0.95)),
+                ["max"] = Round3(sorted.Count > 0 ? sorted[^1] : 0),
+            },
+            ["exist_ms"] = new JsonObject
+            {
+                ["avg"] = Round3(Mean(sortedExist)),
+                ["p50"] = Round3(Percentile(sortedExist, 0.50)),
+                ["p95"] = Round3(Percentile(sortedExist, 0.95)),
+                ["max"] = Round3(sortedExist.Count > 0 ? sortedExist[^1] : 0),
+            },
+            ["per_family"] = perFamily,
+            ["determinism_checked"] = checkDeterminism,
+            ["scored"] = scoreRoutes,
+        };
+
+        string benchPath = outDir.TrimEnd('/') + $"/existence_gv{genver}.json";
+        string summaryPath = outDir.TrimEnd('/') + $"/existence_summary_gv{genver}.json";
+        WriteJson(benchPath, bench);
+        WriteJson(summaryPath, summary);
+
+        GD.Print($"[ExistenceBench] n={rows.Count} ok={ok} fail={failed} determinism={determinismOk}");
+        GD.Print($"[ExistenceBench] ms avg={Mean(sorted):F2} p95={Percentile(sorted, 0.95):F2}");
+        GD.Print($"[ExistenceBench] exist_ms avg={Mean(sortedExist):F2} " +
+            $"p95={Percentile(sortedExist, 0.95):F2}");
+        GD.Print($"[ExistenceBench] out={benchPath}");
         GetTree().Quit(failed == 0 && determinismOk ? 0 : 1);
     }
 

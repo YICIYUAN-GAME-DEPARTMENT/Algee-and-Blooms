@@ -149,6 +149,7 @@
 | [docs/planning/随机关卡算法v4-整体改造方案.md](docs/planning/随机关卡算法v4-整体改造方案.md) | 随机关卡生成 / 评分 / 验证整体改造：双引擎（结构图 + 噪波负型）、设计公平门、节点抽象、纯路线高难（**规划稿，非权威**） |
 | [docs/planning/随机关卡算法v5-DMC开发方案.md](docs/planning/随机关卡算法v5-DMC开发方案.md) | DMC（动态迷宫编译器）：动态母题、参数域解耦、时间表合成、证明携带、band-first 评分与集成方案（**规划稿，非权威**） |
 | [docs/planning/随机关卡算法v6-时序强制承诺.md](docs/planning/随机关卡算法v6-时序强制承诺.md) | 时序强制承诺：强制/战术区分、shield 反事实、多重解、A\* incumbent、承诺优先生成与 L1–L7 校准（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v6.1-存在性优先生成方案.md](docs/planning/随机关卡算法v6.1-存在性优先生成方案.md) | v6 完成度审计 + 存在性优先生成：只验证有解、后台求实际解、七关特征与 L1–L7 生成族（**规划稿，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/) | v3 生成 / 评分 / 自由模式 / 开发索引 / 评分训练集 / 状态机等历史规划稿（**已过时**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |

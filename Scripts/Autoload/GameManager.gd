@@ -42,6 +42,10 @@ var generated_seed := 0
 var generated_tier := "normal"
 var generated_spec_json := ""
 var generated_route := ""
+## v6.1 P3：pending = 生成已放行但规范路线仍在后台求解。
+var generated_route_status := "found"
+var generated_existence_status := ""
+var generated_tmax := 0
 var generated_score := 0
 var generated_score_tier := ""
 var generated_steps := 0
@@ -62,6 +66,8 @@ var generated_generation_mode := "route_first"
 var generated_template_id := "route_first"
 var generated_requested_mode := "template"
 
+## 人工验收：--generated-play --seed=<n> 复现指定种子。
+var _cli_seed := 0
 var _generation: RefCounted = null
 var _loading_seed := 0
 var _loading_tier := "normal"
@@ -71,9 +77,31 @@ var _loading_apply_floor := false
 func _ready() -> void:
 	_load_balance()
 	state = State.MENU
-	if "--generated-smoke" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	for arg in args:
+		if arg.begins_with("--generator="):
+			generated_generator_model = arg.trim_prefix("--generator=")
+		elif arg.begins_with("--model="):
+			generated_obstacle_model = arg.trim_prefix("--model=")
+		elif arg.begins_with("--tier="):
+			generated_tier = arg.trim_prefix("--tier=")
+		elif arg.begins_with("--seed="):
+			_cli_seed = int(arg.trim_prefix("--seed="))
+	if "--generated-smoke" in args:
 		automation_run = true
 		call_deferred("_run_generated_smoke")
+	elif "--generated-play" in args:
+		call_deferred("_auto_start_generated_play")
+
+
+## 直接进入随机关卡（人工验收入口）：godot --path . -- --generated-play --generator=commitment --tier=expert
+func _auto_start_generated_play() -> void:
+	await get_tree().process_frame
+	if _cli_seed > 0:
+		start_generated_level(_cli_seed, generated_tier, true,
+				generated_obstacle_model, generated_generator_model)
+		return
+	start_generated_mode(generated_tier, generated_obstacle_model, generated_generator_model)
 
 
 func _load_balance() -> void:
@@ -180,6 +208,45 @@ func generated_data_acceptable(data: Dictionary, tier: String, apply_floor: bool
 	return _generated_acceptable(data, tier, apply_floor)
 
 
+## v6.1 P3：轮询后台规范路线；状态变化时更新 GameManager 缓存字段。
+## 返回 {} 表示无变化；status=found/unknown 表示本次刚完成。
+func poll_generated_route() -> Dictionary:
+	if not generated_mode or _generation == null:
+		return {}
+	var raw: String = str(_generation.call("PollRoute"))
+	if raw.is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = parsed
+	var status := str(data.get("status", "none"))
+	if status == "none":
+		if generated_route_status == "pending":
+			generated_route_status = "unknown"
+			return {"status": "unknown", "reason": "后台解未启动"}
+		return {}
+	if status == generated_route_status:
+		return {}
+	if status == "found":
+		generated_route_status = "found"
+		generated_route = str(data.get("route", ""))
+		generated_steps = int(data.get("steps", generated_steps))
+		var score := int(data.get("score", 0))
+		if score > 0:
+			generated_score = score
+			generated_score_tier = _score_tier(generated_score)
+		print("[Generated] route found steps=%d score=%d elapsed=%dms" % [
+			generated_steps, generated_score, int(data.get("elapsed_ms", 0))])
+		return data
+	if status == "unknown":
+		generated_route_status = "unknown"
+		generated_route = ""
+		print("[Generated] route unknown: %s" % str(data.get("reason", "")))
+		return data
+	return {}
+
+
 ## 应用一次成功生成结果并进入关卡；失败返回 false（不切场景）。
 func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	if not _generated_ok(data):
@@ -189,6 +256,13 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	generated_serial += 1
 	generated_spec_json = str(data.get("spec_json", ""))
 	generated_route = str(data.get("route", ""))
+	generated_route_status = str(data.get("route_status", "found"))
+	if not generated_route.is_empty():
+		generated_route_status = "found"
+	elif generated_route_status.is_empty():
+		generated_route_status = "unknown"
+	generated_existence_status = str(data.get("existence_status", ""))
+	generated_tmax = int(data.get("tmax", 0))
 	generated_score = int(data.get("score", 0))
 	generated_score_tier = str(data.get("score_tier", ""))
 	if generated_score_tier.is_empty():
@@ -242,7 +316,12 @@ func generated_generator_label() -> String:
 		if not generated_template_id.is_empty():
 			return "模板机关 %s" % generated_template_id
 		return "模板机关"
-	return {"physarum": "黏菌枝干", "template": "模板机关"}.get(generated_generator_model, "经典路线")
+	if generated_generation_mode == "commitment":
+		return "承诺生成 %s" % generated_template_id
+	if generated_generation_mode == "existence":
+		return "存在性族 %s" % generated_template_id
+	return {"commitment": "承诺生成", "physarum": "黏菌枝干", "template": "模板机关"}.get(
+			generated_generator_model, "经典路线")
 
 
 ## 原始分刻度 → 难度档（与 C# BranchScoreSchemes 保持一致）。
@@ -269,6 +348,10 @@ func _score_floor(tier: String) -> int:
 func _generated_acceptable(data: Dictionary, tier: String, apply_floor: bool) -> bool:
 	if not _generated_ok(data):
 		return false
+	# commitment / existence 不走 v4 分数下限（前者用 v6 band，后者路线尚未计算）。
+	if str(data.get("generator_model", "")) in ["commitment", "existence"] \
+			or str(data.get("generation_mode", "")) in ["commitment", "existence"]:
+		return true
 	if not apply_floor:
 		return true
 	var score := int(data.get("score", 0))
@@ -342,6 +425,16 @@ func _run_generated_smoke() -> void:
 			push_error("[Smoke] 第 %d 关加载超时或未生成 LevelState" % index)
 			get_tree().quit(1)
 			return
+		# v6.1 存在性模型：等后台规范路线补齐（pending → found/unknown）。
+		var route_deadline := Time.get_ticks_msec() + 15000
+		while generated_route_status == "pending" and Time.get_ticks_msec() < route_deadline:
+			await get_tree().process_frame
+			poll_generated_route()
+		if generated_route_status != "found" or generated_route.is_empty():
+			push_error("[Smoke] 后台规范路线未就绪（status=%s）" % generated_route_status)
+			get_tree().quit(1)
+			return
+
 		var accepted_all := true
 		for ch in generated_route:
 			var dir := Vector2i.ZERO
@@ -371,6 +464,9 @@ func _run_generated_smoke() -> void:
 func back_to_level_select() -> void:
 	generated_mode = false
 	generated_spec_json = ""
+	generated_route = ""
+	generated_route_status = "found"
+	generated_existence_status = ""
 	generated_features = {}
 	generated_certificate = {}
 	_pending_exit_result = "exit"
@@ -381,6 +477,9 @@ func back_to_level_select() -> void:
 func back_to_main_menu() -> void:
 	generated_mode = false
 	generated_spec_json = ""
+	generated_route = ""
+	generated_route_status = "found"
+	generated_existence_status = ""
 	generated_features = {}
 	generated_certificate = {}
 	_pending_exit_result = "exit"

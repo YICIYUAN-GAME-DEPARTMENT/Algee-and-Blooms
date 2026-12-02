@@ -54,6 +54,11 @@ public sealed class GenerationJob
                 ? GeneratorModel.TemplateField
                 : GeneratorModel.RouteFirst;
         }
+        // 存在性优先没有路线，设计公平门 / v4 目标步数都不适用。
+        if (_cfg.GeneratorModel == GeneratorModel.Existence)
+        {
+            _cfg.EnableFairnessGate = false;
+        }
         GenerationTrace.Clear();
         _candidates = Math.Max(
             _budget.MaxCandidates > 0 ? Math.Min(cfg.Candidates, _budget.MaxCandidates) : cfg.Candidates,
@@ -191,6 +196,7 @@ public sealed class GenerationJob
             GeneratorModel.Physarum => PhysarumGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             GeneratorModel.TemplateField => InteractionPlanner.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             GeneratorModel.Commitment => CommitmentSynthesizer.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
+            GeneratorModel.Existence => ExistenceFamilyGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             _ => RouteFirstGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
         };
         double attemptMs = (Stopwatch.GetTimestamp() - attemptStarted) * (1000.0 / Stopwatch.Frequency);
@@ -229,6 +235,12 @@ public sealed class GenerationJob
 
         _archive.Add(attempt.Candidate);
         _successes++;
+        if (attempt.Candidate.GenerationMode == "existence")
+        {
+            // 存在性候选没有路线 / 目标步数；直接结束本候选。
+            NextCandidate();
+            return;
+        }
         int delta = Math.Abs(attempt.Candidate.Solution.Steps - _targetSteps);
         if (delta <= MapElitesArchive.TargetTolerance || _successes >= _searchAttempts)
         {
@@ -403,7 +415,7 @@ public sealed class GenerationJob
         }
 
         best.Attempts = _totalAttempts;
-        if (best.GenerationMode == "commitment")
+        if (best.GenerationMode is "commitment" or "existence")
         {
             best.TargetSteps = 0;
             best.TargetDelta = 0;
@@ -443,11 +455,12 @@ public sealed class GenerationJob
                 {
                     GeneratorModel.TemplateField => "structured",
                     GeneratorModel.Commitment => "commitment",
+                    GeneratorModel.Existence => "existence",
                     _ => "noise",
                 };
         }
         AttachInteractionFeatures(best);
-        if (best.GenerationMode != "commitment")
+        if (best.GenerationMode is not ("commitment" or "existence"))
         {
             RouteFirstGenerator.ApplyBranchScore(best, _cfg.Seed);
         }
@@ -579,7 +592,8 @@ public sealed class GenerationJob
     /// <summary>为最终关卡附加评分 v3 交互特征（H / Deception / Cuts / Contention / L_tight）。</summary>
     private static void AttachInteractionFeatures(GenerationResult result)
     {
-        if (result?.Spec == null || result.Solution == null)
+        if (result?.Spec == null || result.Solution == null
+            || string.IsNullOrEmpty(result.Solution.Route))
         {
             return;
         }
