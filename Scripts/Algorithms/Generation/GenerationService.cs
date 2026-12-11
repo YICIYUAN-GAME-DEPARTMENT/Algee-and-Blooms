@@ -23,8 +23,8 @@ namespace Growth.Algorithms.Generation;
 /// </summary>
 public partial class GenerationService : RefCounted
 {
-    // v17：hard/expert 统一走 L7 承诺质量分支，existence 缓存需重新生成。
-    public const int GeneratorVersion = 17;
+    // v21：展示档位优先跟随 V6 band（hard/expert 不再被 D 阈值降档）。
+    public const int GeneratorVersion = 21;
     private const string DefaultCacheDir = "user://generated";
 
     private GenerationCache _cache;
@@ -479,6 +479,17 @@ public partial class GenerationService : RefCounted
         return JsonSerializer.Serialize(progress, JsonOptions);
     }
 
+    /// <summary>V6 band 优先于 v4 分数档：hard / expert 证书不被 D 阈值降档显示。</summary>
+    private static string BandTier(GenerationResult result)
+    {
+        return result?.Certificate?.Band switch
+        {
+            "hard" => "hard",
+            "expert" or "expert+" => "expert",
+            _ => null,
+        };
+    }
+
     private string Serialize(long seed, string tier, GenerationResult result, bool aborted)
     {
         var features = new System.Collections.Generic.Dictionary<string, double>();
@@ -515,8 +526,8 @@ public partial class GenerationService : RefCounted
             GenerationSource = result?.Spec?.GenerationSource ?? "",
             Steps = result?.Solution?.Steps ?? 0,
             Score = result?.Score?.Difficulty ?? 0,
-            ScoreTier = result?.Score != null
-                ? BranchScoreSchemes.TierForScore(result.Score.Difficulty) : "",
+            ScoreTier = BandTier(result) ?? (result?.Score != null
+                ? BranchScoreSchemes.TierForScore(result.Score.Difficulty) : ""),
             Certificate = result?.Certificate,
             Tags = result?.Spec?.Tags != null ? new System.Collections.Generic.List<string>(result.Spec.Tags) : new(),
             Features = features,

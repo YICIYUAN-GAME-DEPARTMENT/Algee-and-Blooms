@@ -59,8 +59,8 @@ var generated_base_tier := "normal"
 ## 每次成功应用生成结果 +1（供 headless smoke 等待异步加载完成）。
 var generated_serial := 0
 var generated_obstacle_model := "poisson"
-## 默认使用 v3 模板机关生成器；route_first 仅作模板失败时的降级实现
-var generated_generator_model := "template"
+## 默认存在性优先：normal 走七族 + 后台补路线；hard/expert 走承诺环岛质量分支。
+var generated_generator_model := "existence"
 ## 生成模式（v3）：template / free / route_first；requested 是 p_free 策略请求值
 var generated_generation_mode := "route_first"
 var generated_template_id := "route_first"
@@ -142,8 +142,8 @@ func restart_level() -> void:
 
 # ── 随机关卡（S7）─────────────────────────────────────────────
 ## 主菜单入口：按所选难度/障碍模型/生成模型起步，接力继续沿难度阶梯升档。
-## 默认走 v3 模板机关生成器（template）；旧路线生成仅作为模板失败时的内部降级。
-func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "template") -> void:
+## 默认走存在性优先生成器（existence）；template / physarum 仍可通过参数或命令行指定。
+func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "existence") -> void:
 	generated_base_tier = tier if tier in ["easy", "normal", "hard", "expert"] else "normal"
 	if not model.is_empty():
 		generated_obstacle_model = model
@@ -272,7 +272,8 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	generated_generator_model = str(data.get("generator_model", generated_generator_model))
 	generated_generation_mode = str(data.get("generation_mode", "route_first"))
 	generated_template_id = str(data.get("template_id", "route_first"))
-	generated_requested_mode = _requested_mode_for(generated_tier, generated_seed, generated_index)
+	generated_requested_mode = "existence" if generated_generator_model == "existence" \
+			else _requested_mode_for(generated_tier, generated_seed, generated_index)
 	generated_tags = data.get("tags", [])
 	if typeof(generated_tags) != TYPE_ARRAY:
 		generated_tags = []

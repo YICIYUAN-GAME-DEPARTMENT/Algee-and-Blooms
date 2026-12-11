@@ -70,7 +70,7 @@ func _start_flow() -> void:
 	var base_seed := int(ctx.get("seed", 0))
 	service.call("SetLevelIndex", int(ctx.get("index", 0)))
 	service.call("SetObstacleModel", str(ctx.get("obstacle_model", "poisson")))
-	service.call("SetGeneratorModel", str(ctx.get("generator_model", "template")))
+	service.call("SetGeneratorModel", str(ctx.get("generator_model", "existence")))
 
 	for retry in range(retries + 1):
 		if _done:

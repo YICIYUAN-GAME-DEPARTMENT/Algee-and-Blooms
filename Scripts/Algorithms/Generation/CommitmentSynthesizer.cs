@@ -70,7 +70,7 @@ public static class CommitmentSynthesizer
     {
         CommitmentStageTemplate stage = string.IsNullOrEmpty(stageId)
             ? CommitmentStageLibrary.Get(seed)
-            : CommitmentStageLibrary.GetById(stageId);
+            : CommitmentStageLibrary.GetVariant(stageId, seed);
         CommitmentSynthOptions effective = (options ?? new CommitmentSynthOptions()).Clone();
         effective.MinForcedCut = stage.MinForcedCut;
         CommitmentSynthResult result = GenerateFromBase(
@@ -103,18 +103,27 @@ public static class CommitmentSynthesizer
             + (ulong)attempt * 0xBF58476D1CE4E5B9UL
             + 0x7F4A7C15UL;
         long synthSeed = unchecked((long)rawSeed);
-        // hard/expert 都走 L7 环岛：当前 L6 舞台 D≈36 仍是 normal，达不到 hard+；
-        // 先用已验证 FC1=23 的 L7 保证质量，L6 舞台后续单独强化。
-        string stageId = "L7";
-        CommitmentSynthResult synth = Generate(synthSeed, new CommitmentSynthOptions
+        CommitmentSynthOptions options = BuildQualityOptions();
+        // hard 优先 L6 长身体门舞台；达不到 hard 再回退 L7 环岛。
+        // expert 直接 L7 环岛（FC1≥16 + 门 -> expert）。
+        CommitmentSynthResult synth;
+        if (cfg.Difficulty == "expert")
         {
-            Attempts = 3,
-            IncludeBaseCandidate = false,
-            ScreenBudget = 1_500_000,
-            PolicySolveBudget = 800_000,
-            MultiplicityNodeBudget = 250_000,
-            PreserveBodyParams = true,
-        }, stageId);
+            synth = Generate(synthSeed, options, "L7");
+        }
+        else
+        {
+            synth = Generate(synthSeed, options, "L6");
+            if (!IsHardPlus(synth))
+            {
+                CommitmentSynthResult l7 = Generate(synthSeed, options, "L7");
+                if (IsHardPlus(l7) || (l7.Certificate != null && synth.Certificate != null
+                    && l7.Certificate.DFinal > synth.Certificate.DFinal))
+                {
+                    synth = l7;
+                }
+            }
+        }
         if (!synth.Success || synth.Spec == null || synth.Certificate == null)
         {
             return new RouteFirstGenerator.AttemptResult(false, null, synth.Reason, 1.0);
@@ -166,6 +175,31 @@ public static class CommitmentSynthesizer
             },
         };
         return new RouteFirstGenerator.AttemptResult(true, result, "", 1.0);
+    }
+
+    private static CommitmentSynthOptions BuildQualityOptions()
+    {
+        return new CommitmentSynthOptions
+        {
+            Attempts = 3,
+            IncludeBaseCandidate = false,
+            ScreenBudget = 1_500_000,
+            // 与 V6 舞台测试同档：L6 多重解预算 300k（估计值），
+            // 精确计数到 40 个最优终点会按 band 规则降为 normal。
+            PolicySolveBudget = 2_000_000,
+            MultiplicityNodeBudget = 300_000,
+            PreserveBodyParams = true,
+            IntervalDeltaMin = -2,
+            IntervalDeltaMax = 2,
+            MechDeltaMin = -2,
+            MechDeltaMax = 2,
+        };
+    }
+
+    private static bool IsHardPlus(CommitmentSynthResult synth)
+    {
+        return synth != null && synth.Success && synth.Certificate != null
+            && synth.Certificate.Band is "hard" or "expert" or "expert+";
     }
 
     public static CommitmentSynthResult GenerateFromBase(

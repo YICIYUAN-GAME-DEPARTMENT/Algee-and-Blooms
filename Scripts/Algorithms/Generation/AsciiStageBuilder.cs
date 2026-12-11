@@ -47,6 +47,8 @@ public static class AsciiStageBuilder
                 switch (line[col])
                 {
                     case '#':
+                        // 与手编关卡一致：障碍格也计入 Floor（可走判定由 Obstacles 否决）。
+                        spec.Floor.Add(cell);
                         spec.Obstacles.Add(cell);
                         break;
                     case 'S':
@@ -66,6 +68,7 @@ public static class AsciiStageBuilder
                         mechCenters.Add(cell);
                         break;
                     case 'X':
+                        spec.Floor.Add(cell);
                         spec.Obstacles.Add(cell);
                         mechCenters.Add(cell);
                         break;

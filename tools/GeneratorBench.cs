@@ -82,6 +82,11 @@ public partial class GeneratorBench : Node
             RunExistenceBench(args, seedsPerTier, outDir, genver);
             return;
         }
+        if (mode is "commitment" or "commit")
+        {
+            RunCommitmentBench(args, seedsPerTier, outDir, genver);
+            return;
+        }
 
         if (tiers.Length == 0)
         {
@@ -652,6 +657,144 @@ public partial class GeneratorBench : Node
             $"p95={Percentile(sortedExist, 0.95):F2}");
         GD.Print($"[ExistenceBench] out={benchPath}");
         GetTree().Quit(failed == 0 && determinismOk ? 0 : 1);
+    }
+
+    /// <summary>
+    /// 承诺舞台质量跑批：--mode=commitment --stage=L6|L7。
+    /// 直接输出证书证据（band / FC1 / gate / policy / multiplicity），用于诊断为什么没到 hard。
+    /// </summary>
+    private void RunCommitmentBench(
+        Dictionary<string, string> args, int seeds, string outDir, int genver)
+    {
+        string stage = GetString(args, "stage", "L6").ToUpperInvariant();
+        bool checkDeterminism = GetInt(args, "determinism", 1) != 0;
+        var rows = new JsonArray();
+        var timings = new List<double>();
+        var bands = new Dictionary<string, int>(StringComparer.Ordinal);
+        int ok = 0;
+        int failed = 0;
+        bool determinismOk = true;
+        for (long seed = 1; seed <= seeds; seed++)
+        {
+            var watch = Stopwatch.StartNew();
+            CommitmentSynthResult synth = CommitmentSynthesizer.Generate(
+                seed, QualityCommitmentOptions(), stage);
+            watch.Stop();
+            timings.Add(watch.Elapsed.TotalMilliseconds);
+
+            var row = new JsonObject
+            {
+                ["seed"] = seed,
+                ["stage"] = stage,
+                ["ms"] = Round3(watch.Elapsed.TotalMilliseconds),
+            };
+            if (!synth.Success || synth.Certificate == null || synth.Spec == null)
+            {
+                row["status"] = "fail";
+                row["reason"] = synth.Reason;
+                failed++;
+                rows.Add(row);
+                continue;
+            }
+
+            V6Certificate cert = synth.Certificate;
+            row["status"] = "ok";
+            row["band"] = cert.Band;
+            row["d_final"] = Round3(cert.DFinal);
+            row["fc1"] = cert.MaxForcedCut;
+            row["gates"] = cert.GateCount;
+            row["gate_margin"] = cert.MinGateMargin;
+            row["policy_excluded"] = cert.PolicyExcluded;
+            row["policy_measured"] = cert.PolicyMeasured;
+            row["multiplicity"] = cert.MultiplicityOptimal;
+            row["mult_estimated"] = cert.MultiplicityEstimated;
+            row["te2"] = cert.TruncationEconomyGap;
+            row["steps"] = synth.Steps;
+            row["spec"] = synth.Spec.Name;
+            row["witness"] = CommitmentStageLibrary.GetVariant(stage, seed).WitnessUsed;
+
+            bool same = true;
+            if (checkDeterminism)
+            {
+                CommitmentSynthResult again = CommitmentSynthesizer.Generate(
+                    seed, QualityCommitmentOptions(), stage);
+                same = again.Success && again.Spec != null
+                    && again.Spec.ToJson() == synth.Spec.ToJson();
+            }
+            row["deterministic"] = same;
+            determinismOk &= same;
+            bands[cert.Band] = bands.TryGetValue(cert.Band, out int n) ? n + 1 : 1;
+            ok++;
+            rows.Add(row);
+            GD.Print($"[CommitmentBench] seed={seed} stage={stage} band={cert.Band} " +
+                $"D={cert.DFinal:F1} FC1={cert.MaxForcedCut} gates={cert.GateCount}/{cert.MinGateMargin} " +
+                $"policy={cert.PolicyExcluded}/{cert.PolicyMeasured} mult={cert.MultiplicityOptimal} " +
+                $"ms={watch.Elapsed.TotalMilliseconds:F0}");
+        }
+
+        var sorted = new List<double>(timings);
+        sorted.Sort();
+        var bandJson = new JsonObject();
+        foreach (KeyValuePair<string, int> kv in bands.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            bandJson[kv.Key] = kv.Value;
+        }
+        var bench = new JsonObject
+        {
+            ["meta"] = new JsonObject
+            {
+                ["mode"] = "commitment",
+                ["stage"] = stage,
+                ["seeds"] = seeds,
+                ["generator_version"] = genver,
+                ["determinism_checked"] = checkDeterminism,
+            },
+            ["seeds"] = rows,
+        };
+        var summary = new JsonObject
+        {
+            ["mode"] = "commitment",
+            ["stage"] = stage,
+            ["n"] = rows.Count,
+            ["ok"] = ok,
+            ["fail"] = failed,
+            ["determinism_ok"] = determinismOk,
+            ["bands"] = bandJson,
+            ["ms"] = new JsonObject
+            {
+                ["avg"] = Round3(Mean(sorted)),
+                ["p95"] = Round3(Percentile(sorted, 0.95)),
+                ["max"] = Round3(sorted.Count > 0 ? sorted[^1] : 0),
+            },
+        };
+        string benchPath = outDir.TrimEnd('/') + $"/commitment_{stage.ToLowerInvariant()}_gv{genver}.json";
+        string summaryPath = outDir.TrimEnd('/')
+            + $"/commitment_{stage.ToLowerInvariant()}_summary_gv{genver}.json";
+        WriteJson(benchPath, bench);
+        WriteJson(summaryPath, summary);
+        GD.Print($"[CommitmentBench] stage={stage} n={rows.Count} ok={ok} fail={failed} " +
+            $"determinism={determinismOk} bands=[{string.Join(" ",
+                bands.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => $"{kv.Key}:{kv.Value}"))}]");
+        GD.Print($"[CommitmentBench] ms avg={Mean(sorted):F2} p95={Percentile(sorted, 0.95):F2}");
+        GetTree().Quit(failed == 0 && determinismOk ? 0 : 1);
+    }
+
+    private static CommitmentSynthOptions QualityCommitmentOptions()
+    {
+        return new CommitmentSynthOptions
+        {
+            Attempts = 3,
+            IncludeBaseCandidate = false,
+            ScreenBudget = 1_500_000,
+            PolicySolveBudget = 2_000_000,
+            MultiplicityNodeBudget = 300_000,
+            PreserveBodyParams = true,
+            IntervalDeltaMin = -2,
+            IntervalDeltaMax = 2,
+            MechDeltaMin = -2,
+            MechDeltaMax = 2,
+        };
     }
 
     private sealed class EndpointDiag
