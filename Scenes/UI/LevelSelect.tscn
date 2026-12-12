@@ -35,7 +35,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.96, 1, 0.91, 0.12)
+color = Color(0.055, 0.135, 0.095, 0.56)
 
 [node name="Frame" type="PanelContainer" parent="." unique_id=268063328]
 layout_mode = 1
@@ -44,39 +44,55 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -505.0
-offset_top = -304.0
-offset_right = 505.0
-offset_bottom = 304.0
+offset_left = -740.0
+offset_top = -444.0
+offset_right = 740.0
+offset_bottom = 444.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_type_variation = &"GardenPanel"
 
 [node name="Margin" type="MarginContainer" parent="Frame" unique_id=1430646110]
 layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
 
 [node name="Layout" type="VBoxContainer" parent="Frame/Margin" unique_id=1176828330]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 22
 
 [node name="Header" type="HBoxContainer" parent="Frame/Margin/Layout" unique_id=894887668]
 layout_mode = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 24
 
 [node name="Title" type="Label" parent="Frame/Margin/Layout/Header" unique_id=2010795768]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.176, 0.369, 0.255, 1)
-theme_override_font_sizes/font_size = 42
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 56
 text = "选择关卡"
 
-[node name="BackButton" type="Button" parent="Frame/Margin/Layout/Header" unique_id=882637967]
-custom_minimum_size = Vector2(166, 52)
+[node name="ProgressPill" type="PanelContainer" parent="Frame/Margin/Layout/Header" unique_id=2010795790]
 layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"StatPill"
+
+[node name="ProgressLabel" type="Label" parent="Frame/Margin/Layout/Header/ProgressPill" unique_id=2010795791]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 24
+text = "已通关 0 / 0"
+
+[node name="Spacer" type="Control" parent="Frame/Margin/Layout/Header" unique_id=2010795792]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BackButton" type="Button" parent="Frame/Margin/Layout/Header" unique_id=882637967]
+custom_minimum_size = Vector2(236, 72)
+layout_mode = 2
+size_flags_vertical = 4
 text = "返回主菜单"
 script = ExtResource("4_button")
 
@@ -91,22 +107,24 @@ horizontal_scroll_mode = 0
 [node name="CardMargin" type="MarginContainer" parent="Frame/Margin/Layout/Scroll" unique_id=698367786]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
-[node name="List" type="VBoxContainer" parent="Frame/Margin/Layout/Scroll/CardMargin" unique_id=1537397723]
+[node name="List" type="GridContainer" parent="Frame/Margin/Layout/Scroll/CardMargin" unique_id=1537397723]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 20
+columns = 2
 
 [node name="EmptyState" type="Label" parent="Frame/Margin/Layout" unique_id=1538850052]
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.302, 0.471, 0.349, 0.82)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 33
 text = "暂无关卡"
 horizontal_alignment = 1
 vertical_alignment = 1

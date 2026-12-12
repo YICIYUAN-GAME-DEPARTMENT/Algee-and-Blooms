@@ -12,7 +12,9 @@
   - 资源导入（改动脚本/svg 后必跑，验证解析）：`godot --headless --path . --import`
   - 带参数：`godot --headless --path . res://tools/X.tscn -- --tres-only`
   - 关卡可解性/路线：`godot --headless --path . res://tools/LevelSolver.tscn`
+  - Motif / 环岛生成跑批：`godot --headless --path . res://tools/GeneratorBench.tscn -- --mode=abstract --generator=motif --seeds=100 --tiers=normal,hard,expert`（hard/expert 走 L6/L7 锚点，单 seed 约 2–3s）
   - 临时验证兜底：`--quit-after 120`
+- **长跑批防坑（300+ seeds）**：工具脚本会反复 `new RuleState()` / `new ExactBfsSolver()`；这两个 C# `RefCounted` 脚本必须在主线程先 `GD.Load` / `preload` 并保持引用，否则原生脚本缓存可能被回收，触发 `script.is_null()` 崩溃。`tools/GeneratorBench.cs` 与 `tools/AcceptancePanel.gd` 已内置；新工具照做。
 - 控制台里 PowerShell profile 加载报错是**噪声**；关注 Godot 的 `SCRIPT ERROR / Parse Error / ERROR` 即可。
 
 ## 2. 资产生成两步法（svg → .tres）

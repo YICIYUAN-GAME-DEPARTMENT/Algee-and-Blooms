@@ -11,6 +11,18 @@ public enum GeneratorModel
     RouteFirst,
     /// <summary>黏菌枝干：先算模糊枝干网络，选最粗枝干做假主干，真解落在次粗枝干。</summary>
     Physarum,
+    /// <summary>机关优先 + 模板（v3）：先放机关场，再选 S/E 与见证路线。</summary>
+    TemplateField,
+    /// <summary>v4 Portfolio：按档位比例在结构化模板与噪波负型之间确定性调度。</summary>
+    Portfolio,
+    /// <summary>v6 承诺优先：环岛舞台 + FC1/门时序 + Π_simple 证书筛选。</summary>
+    Commitment,
+    /// <summary>v6.1 存在性优先：七族结构采样，只过 Exists(L, Tmax)，路线由后台补齐。</summary>
+    Existence,
+    /// <summary>v6.2 基元组合：目的骨架 + 随机填充 + 求解 + 签名匹配。</summary>
+    MotifRoute,
+    /// <summary>身体×花海演化生成：多拓扑演化收紧 + 反事实护盾/截断门控 + 后台预取。</summary>
+    FlowerEvolution,
 }
 
 /// <summary>
@@ -200,6 +212,8 @@ public static class PhysarumGenerator
         {
             Success = true,
             Spec = spec,
+            GenerationMode = "physarum",
+            TemplateId = "physarum",
             Solution = new LevelSolution
             {
                 Status = "SOLVABLE",

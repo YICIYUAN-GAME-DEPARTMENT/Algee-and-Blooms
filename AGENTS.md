@@ -29,7 +29,7 @@
 | 一句话玩法 | 尾部钉在起点、身体像管道铺到哪探到哪；每走 N 步花丛（机关）集体扩张堵路，赶在合拢前踩到蓝花（终点） |
 | 核心体验 | 扩张可达范围 ↔ 花丛随步数收紧；每一步都是路线规划与折返截断的取舍 |
 | 引擎 / 语言 | Godot **4.7 stable**（.NET/mono，导出与 CI）+ **GDScript**（表现层）/ **C#**（规则与算法，单一权威，项目内 `Scripts/Algorithms/`）；不支持 Web 导出 |
-| 画面 / 平台 | 1280×720，`canvas_items` 拉伸，Forward+（Windows 渲染设备 d3d12）；目标 Windows 桌面 |
+| 画面 / 平台 | 设计基准 1920×1080（窗口化启动 1280×720），`canvas_items` 拉伸，Forward+（Windows 渲染设备 d3d12）；目标 Windows 桌面 |
 | 架构 | 5 个 Autoload（GameManager / EventManager / SaveManager / ButtonAudio / SfxManager）+ `Level.gd`（表现）/ `LevelState.gd`（薄适配）/ `Scripts/Algorithms/`（C# 规则 + 搜索 + 生成，单一权威）/ `GridSystem`（场景网格数据）+ 实体预制 + 关卡场景直编 |
 | 测试 | 全部引擎内 headless：`tests/core/`（C# 断言场景）+ `tests/fixtures/`（黄金路线 / 锚点 / 基准快照） |
 | 项目阶段 | GameJam 已完成，进入正式上线准备；已确认 GDScript 表现层 + C# 规则单一权威并同步权威文档；里程碑见 [正式上线待办](docs/planning/正式上线待办.md)（**规划稿，非权威**） |
@@ -62,11 +62,12 @@
 | 导入美术 / 音频、LFS、资产登记 | [开发文档](docs/开发文档.md) §3 + 技能 [resource-mgmt](docs/agents/skills/resource-mgmt.md) |
 | 引入外部代码 / 插件 / 素材 / 字体，或方案不确定 | 技能 [research-first](docs/agents/skills/research-first.md)（先调研 + 许可证判定，再确认） |
 | 跑 `tools/`、headless 生成 / 迁移 / 验证、瓦片贴图 | 技能 [godot-tooling](docs/agents/skills/godot-tooling.md)（**先读，防坑**） |
+| 生成器 / Motif 结构验收、L1–L7 校准、跑批报告 | `tools/AcceptancePanel.tscn`（F6 面板）或 `tools/GeneratorBench.tscn --mode=abstract` |
 | 跨模块 / 架构改动、不确定"该怎么做" | 技能 [architect](docs/agents/skills/architect.md) + [架构说明](docs/architecture/架构说明.md) + 开发文档 §2.3 扩展点 |
-| C# 规则 / 算法 / 求解器 / 生成器 / 评分 | [正式上线待办](docs/planning/正式上线待办.md) + [架构说明](docs/architecture/架构说明.md) §1.1 + [coding-rules.md](docs/agents/rules/coding-rules.md) |
+| C# 规则 / 算法 / 求解器 / 生成器 / 评分 | [随机关卡算法 v4](docs/planning/随机关卡算法v4-整体改造方案.md) + [正式上线待办](docs/planning/正式上线待办.md) + [架构说明](docs/architecture/架构说明.md) §1.1 + [coding-rules.md](docs/agents/rules/coding-rules.md) |
 | PR 前回归 / 疑难 bug / 导出验证 | 功能需求 §8 验收（C-通用 / C-Lnn）+ 技能 [qa](docs/agents/skills/qa.md) |
 | 写提交信息草稿 | [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §2 + 开发文档 §7 |
-| 正式上线 / 生成器 / 求解器等规划 | [正式上线待办](docs/planning/正式上线待办.md)（规划稿；权威口径仍以两本主文档为准） |
+| 正式上线 / 生成器 / 求解器等规划 | [正式上线待办](docs/planning/正式上线待办.md) + [随机关卡算法 v4](docs/planning/随机关卡算法v4-整体改造方案.md)（规划稿；权威口径仍以两本主文档为准） |
 | 定位某条规则的设计原文 | 本文件 §4「文档索引映射」 |
 
 ---
@@ -146,7 +147,12 @@
 | [docs/development/环境搭建指南.md](docs/development/环境搭建指南.md) | 新成员环境配置、Godot / Git LFS 安装 |
 | [docs/development/关卡制作指南.md](docs/development/关卡制作指南.md) | 设计者：新建 / 摆放 / 校验关卡 |
 | [docs/planning/正式上线待办.md](docs/planning/正式上线待办.md) | 正式上线路线、算法核心与 P0/P1/P2 待办（**规划稿，非权威**） |
-| [docs/planning/生成器算法规划.md](docs/planning/生成器算法规划.md) | 评分 v2 量化指标与锚点、目标分布、事后标签分类、参数可行域、生成管线与分档预算、S1–S7 里程碑（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v4-整体改造方案.md](docs/planning/随机关卡算法v4-整体改造方案.md) | 随机关卡生成 / 评分 / 验证整体改造：双引擎（结构图 + 噪波负型）、设计公平门、节点抽象、纯路线高难（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v5-DMC开发方案.md](docs/planning/随机关卡算法v5-DMC开发方案.md) | DMC（动态迷宫编译器）：动态母题、参数域解耦、时间表合成、证明携带、band-first 评分与集成方案（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v6-时序强制承诺.md](docs/planning/随机关卡算法v6-时序强制承诺.md) | 时序强制承诺：强制/战术区分、shield 反事实、多重解、A\* incumbent、承诺优先生成与 L1–L7 校准（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v6.1-存在性优先生成方案.md](docs/planning/随机关卡算法v6.1-存在性优先生成方案.md) | v6 完成度审计 + 存在性优先生成：只验证有解、后台求实际解、七关特征与 L1–L7 生成族（**规划稿，非权威**） |
+| [docs/planning/随机关卡算法v6.2-目的基元与抽象多重解.md](docs/planning/随机关卡算法v6.2-目的基元与抽象多重解.md) | 目的基元与抽象多重解：奇偶/时间模型、目的节点 DAG、`m_abstract`/`m_causal`、任意关求解、评分与 P0–P5（**规划稿，非权威**） |
+| [docs/planning/过时/](docs/planning/过时/) | v3 生成 / 评分 / 自由模式 / 开发索引 / 评分训练集 / 状态机等历史规划稿（**已过时**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
 | [docs/agents/skills/](docs/agents/skills/) | 8 个技能（见 §3） |
@@ -167,7 +173,11 @@
 | 关卡 | `Scenes/Levels/Level_<nn>_<名>.tscn` | **每关一个场景，直编**；`LevelTemplate.tscn` 为模板 |
 | 工具 | `tools/` | headless 生成 / 迁移 / 校验 / 求解器（`LevelSolver`），不参与游戏运行 |
 | 算法与规则 | `Scripts/Algorithms/`（C#） | 规则唯一实现 / 网格模型 / 搜索 / 生成 / 评分；不访问节点 / 场景 / 信号 |
+| Motif 2.0 组合 | `Scripts/Algorithms/Generation/Motifs/` + `MotifComposer.cs` | 8 类结构 gadget、端口 / 前后置、ProtectedFill、FillValidator；hard / expert **当前临时**复用 L6 / L7 锚点（待参数化环岛 gadget 替换）；只产出舞台，节点仍由重放提取 |
+| 验收面板 | `tools/AcceptancePanel.tscn` + `AcceptanceRunner.cs` | 编辑器内 F6 可操作：Motif 跑批 / L1–L7 校准 / 报告保存 / 指定 seed 试玩 |
+| 算法分析（v6.2） | `Scripts/Algorithms/Analysis/` | 目的节点 DAG / 拓扑层 / 抽象多重解 / `SolutionAnalysis`；纯数据，不访问节点 |
 | 测试 | `tests/` | 引擎内 headless：`tests/core/` C# 断言场景 + `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
+| Web 演示 | `webapp/` | L1–L7 独立 HTML5 复刻 Demo（分享试玩；规则为 C# 镜像，非权威）；数据由 `webapp/tools/export_levels.mjs` 从场景导出；Godot 经 `.gdignore` 跳过；素材副本不走 LFS |
 | 美术 / 音频 | `Art/` / `Audio/` / `UI/` | 正式资源 + 占位；登记见开发文档 §3.9 |
 
 ---
@@ -260,3 +270,8 @@
 | 2026-11-24 | 技术栈同步（正式上线）：确认 GDScript 引擎层 + Rust 算法核心、GUT 9.7.1 测试；补 native/ 模块、路由、角色与纪律 | 架构组 |
 | 2026-11-24 | 架构再定稿：规则单一权威迁入 C#（项目内 `Scripts/Algorithms/`），`LevelState.gd` 退化为适配层；取消独立 `.Core`/`.Cli` 与 xUnit，测试全部改为引擎内 headless（C# 断言场景 + GUT） | 架构组 |
 | 2026-11-25 | 文档同步现状：仓库未引入 GUT（无 `addons/gut/`），测试统一为 `tests/core/` C# 断言场景 + `tests/fixtures/`；修正 §4.4 规则层表述（`LevelState.gd` 为适配层，规则在 C#）；生成器样本关移至 `WIP/` | 架构组 |
+| 2026-11-26 | 新增随机关卡算法 v4 整体改造方案；v3 生成 / 评分 / 自由模式 / 训练集 / 状态机等规划稿移入 `docs/planning/过时/`；同步规划稿索引 | 架构组 |
+| 2026-11-27 | 新增随机关卡算法 v5 DMC 开发方案（动态母题 / 参数域解耦 / 时间表合成 / 证明携带评分）；同步 §4.3 规划稿索引 | 架构组 |
+| 2026-11-28 | 新增随机关卡算法 v6 时序强制承诺方案（强制/战术区分、shield 反事实、多重解、A\* incumbent、承诺优先生成）；同步 §4.3 规划稿索引 | 架构组 |
+| 2026-12-12 | hard / expert 环岛锚点家族落地（临时方案；L6 witness + TE1 / L7 FC1 + 路线外装饰），gv26 三档 300 seeds band 100% 命中；验收面板与自然度口径同步 | 架构组 |
+| 2026-12-12 | 修正验收指标：结构 hash 去 seed / 名称、新增核心结构 hash、参数签名去盐；hard / expert 锚点实现标记为临时，目标改为参数化环岛 gadget | 架构组 |

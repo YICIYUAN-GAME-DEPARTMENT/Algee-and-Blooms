@@ -13,6 +13,7 @@ public sealed class GenerationCache
 {
     private readonly string _dir;
     private readonly int _maxEntries;
+    private readonly object _lock = new();
 
     public GenerationCache(string dir, int maxEntries)
     {
@@ -28,36 +29,42 @@ public sealed class GenerationCache
     {
         get
         {
-            if (!Directory.Exists(_dir))
+            lock (_lock)
             {
-                return 0;
+                if (!Directory.Exists(_dir))
+                {
+                    return 0;
+                }
+                return Directory.GetFiles(_dir, "*.json").Length;
             }
-            return Directory.GetFiles(_dir, "*.json").Length;
         }
     }
 
     public bool TryGet(long seed, string tier, int generatorVersion, out string json)
     {
-        string path = PathFor(seed, tier, generatorVersion);
-        if (!File.Exists(path))
+        lock (_lock)
         {
-            json = "";
-            return false;
-        }
-        try
-        {
-            json = File.ReadAllText(path, Encoding.UTF8);
-            if (string.IsNullOrEmpty(json))
+            string path = PathFor(seed, tier, generatorVersion);
+            if (!File.Exists(path))
             {
+                json = "";
                 return false;
             }
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-            return true;
-        }
-        catch (IOException)
-        {
-            json = "";
-            return false;
+            try
+            {
+                json = File.ReadAllText(path, Encoding.UTF8);
+                if (string.IsNullOrEmpty(json))
+                {
+                    return false;
+                }
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                return true;
+            }
+            catch (IOException)
+            {
+                json = "";
+                return false;
+            }
         }
     }
 
@@ -67,28 +74,53 @@ public sealed class GenerationCache
         {
             return;
         }
-        Directory.CreateDirectory(_dir);
-        string path = PathFor(seed, tier, generatorVersion);
-        File.WriteAllText(path, json, new UTF8Encoding(false));
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-        Trim();
+        lock (_lock)
+        {
+            Directory.CreateDirectory(_dir);
+            string path = PathFor(seed, tier, generatorVersion);
+            string tmp = path + ".tmp." + Environment.CurrentManagedThreadId;
+            try
+            {
+                File.WriteAllText(tmp, json, new UTF8Encoding(false));
+                File.Move(tmp, path, overwrite: true);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                Trim();
+            }
+            finally
+            {
+                if (File.Exists(tmp))
+                {
+                    try
+                    {
+                        File.Delete(tmp);
+                    }
+                    catch (IOException)
+                    {
+                        // 忽略临时文件清理失败。
+                    }
+                }
+            }
+        }
     }
 
     public void Clear()
     {
-        if (!Directory.Exists(_dir))
+        lock (_lock)
         {
-            return;
-        }
-        foreach (string file in Directory.GetFiles(_dir, "*.json"))
-        {
-            try
+            if (!Directory.Exists(_dir))
             {
-                File.Delete(file);
+                return;
             }
-            catch (IOException)
+            foreach (string file in Directory.GetFiles(_dir, "*.json"))
             {
-                // 缓存删除失败不影响游戏。
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (IOException)
+                {
+                    // 缓存删除失败不影响游戏。
+                }
             }
         }
     }

@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://obhxh567kwyv"]
+
+[ext_resource type="Script" uid="uid://b6c0dw7xgs2rn" path="res://tools/PlaytestGenerated.gd" id="1_playtest"]
+
+[node name="PlaytestGenerated" type="Node" unique_id=850953731]
+script = ExtResource("1_playtest")
+tier = "hard"
+seed_value = 7
