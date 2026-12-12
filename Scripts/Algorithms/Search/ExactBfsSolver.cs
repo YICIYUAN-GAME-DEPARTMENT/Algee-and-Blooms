@@ -27,7 +27,7 @@ public partial class ExactBfsSolver : RefCounted
     {
         public int TrailId;
         public int FoodMask;
-        public int ShieldedMask;
+        public ulong ShieldedMask;
         public int G;
         public int Phase;
         public int MaxLen = 3;
@@ -45,11 +45,11 @@ public partial class ExactBfsSolver : RefCounted
     {
         private readonly int _trailId;
         private readonly int _foodMask;
-        private readonly int _shieldedMask;
+        private readonly ulong _shieldedMask;
         private readonly int _g;
         private readonly int _phase;
 
-        public StateKey(int trailId, int foodMask, int shieldedMask, int g, int phase)
+        public StateKey(int trailId, int foodMask, ulong shieldedMask, int g, int phase)
         {
             _trailId = trailId;
             _foodMask = foodMask;
@@ -76,7 +76,8 @@ public partial class ExactBfsSolver : RefCounted
                 int h = (int)2166136261;
                 h = (h ^ _trailId) * 16777619;
                 h = (h ^ _foodMask) * 16777619;
-                h = (h ^ _shieldedMask) * 16777619;
+                h = (h ^ (int)_shieldedMask) * 16777619;
+                h = (h ^ (int)(_shieldedMask >> 32)) * 16777619;
                 h = (h ^ _g) * 16777619;
                 h = (h ^ _phase) * 16777619;
                 return h;
@@ -105,7 +106,7 @@ public partial class ExactBfsSolver : RefCounted
     private readonly List<int> _tnDepth = new();
     private readonly Dictionary<long, int> _tnMap = new();
 
-    private readonly Dictionary<(int G, int Shielded), Connectivity> _connCache = new();
+    private readonly Dictionary<(int G, ulong Shielded), Connectivity> _connCache = new();
 
     /// <summary>
     /// 要求胜利时必须已吃指定食物（按 InitialFoodList / LevelSpec.Foods 下标）；-1 = 不要求。
@@ -138,7 +139,7 @@ public partial class ExactBfsSolver : RefCounted
         var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
 
         // 开局死局检查（与游戏 _ready 末尾一致）
-        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0))
+        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
         {
             return Result("UNSOLVABLE", 0, "开局死局");
         }
@@ -221,11 +222,11 @@ public partial class ExactBfsSolver : RefCounted
 
                 int phase = (s.Phase + 1) % _interval;
                 int ng = s.G;
-                int nShield = s.ShieldedMask;
+                ulong nShield = s.ShieldedMask;
                 if (phase == 0)
                 {
                     ng = Math.Min(ng + 1, _gMax);
-                    nShield = 0;
+                    nShield = 0UL;
                     if (_enableShield)
                     {
                         int cur = nt;
@@ -234,7 +235,7 @@ public partial class ExactBfsSolver : RefCounted
                             Cell c = _tnCell[cur];
                             if (_coverIndex.TryGetValue(c, out int ci) && _coverStep[c] <= ng)
                             {
-                                nShield |= 1 << ci;
+                                nShield |= 1UL << ci;
                             }
                             cur = _tnParent[cur];
                         }
@@ -333,7 +334,7 @@ public partial class ExactBfsSolver : RefCounted
         }
 
         int root = InitTrail(_spawn);
-        if (!AliveAfterMove(root, 0, _initialMaxLen, 0, 0))
+        if (!AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
         {
             result.Status = ExistenceResult.Unsolvable;
             result.States = 1;
@@ -469,6 +470,13 @@ public partial class ExactBfsSolver : RefCounted
         options ??= new SearchOptions();
         var report = new SearchReport();
 
+        if (options.Cancelled?.Invoke() ?? false)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "已取消";
+            return Finish(report, t0);
+        }
+
         Setup(state);
         _enableShield = state.EnableShield && options.EnableShield;
         _maxCutCells = options.MaxCutCells;
@@ -518,7 +526,7 @@ public partial class ExactBfsSolver : RefCounted
         var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
         StateKey startKey = Key(start);
 
-        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0))
+        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
         {
             report.Status = "UNSOLVABLE";
             report.Exhaustive = true;
@@ -929,11 +937,11 @@ public partial class ExactBfsSolver : RefCounted
 
         int phase = (s.Phase + 1) % _interval;
         int ng = s.G;
-        int nShield = s.ShieldedMask;
+        ulong nShield = s.ShieldedMask;
         if (phase == 0)
         {
             ng = Math.Min(ng + 1, _gMax);
-            nShield = 0;
+            nShield = 0UL;
             if (_enableShield)
             {
                 int cur = nt;
@@ -942,7 +950,7 @@ public partial class ExactBfsSolver : RefCounted
                     Cell c = _tnCell[cur];
                     if (_coverIndex.TryGetValue(c, out int ci) && _coverStep[c] <= ng)
                     {
-                        nShield |= 1 << ci;
+                        nShield |= 1UL << ci;
                     }
                     cur = _tnParent[cur];
                 }
@@ -1056,7 +1064,7 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     // ── 可走性 / 死局 ────────────────────────────────────────
-    private bool Blocked(Cell c, int g, int shieldedMask)
+    private bool Blocked(Cell c, int g, ulong shieldedMask)
     {
         if (!_grid.InBounds(c))
         {
@@ -1079,7 +1087,7 @@ public partial class ExactBfsSolver : RefCounted
         {
             return false;
         }
-        if (_coverIndex.TryGetValue(c, out int idx) && (shieldedMask & (1 << idx)) != 0)
+        if (_coverIndex.TryGetValue(c, out int idx) && (shieldedMask & (1UL << idx)) != 0)
         {
             return false;
         }
@@ -1087,7 +1095,7 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     /// <summary>与 RuleState.CheckDeadlock 同口径，但用搜索态自己的障碍集。</summary>
-    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, int shieldedMask)
+    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, ulong shieldedMask)
     {
         Connectivity conn = EnsureConnectivity(g, shieldedMask);
         Cell h = _tnCell[trailId];
@@ -1133,7 +1141,7 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     /// <summary>缓存每个 (g, shieldedMask) 的：能到 E 的格集合、从 S 出发的距离。</summary>
-    private Connectivity EnsureConnectivity(int g, int shieldedMask)
+    private Connectivity EnsureConnectivity(int g, ulong shieldedMask)
     {
         var key = (g, shieldedMask);
         if (_connCache.TryGetValue(key, out Connectivity cached))
@@ -1149,7 +1157,7 @@ public partial class ExactBfsSolver : RefCounted
         return rec;
     }
 
-    private HashSet<Cell> BfsRegion(Cell from, int g, int shieldedMask)
+    private HashSet<Cell> BfsRegion(Cell from, int g, ulong shieldedMask)
     {
         var seen = new HashSet<Cell> { from };
         var queue = new Queue<Cell>();
@@ -1170,7 +1178,7 @@ public partial class ExactBfsSolver : RefCounted
         return seen;
     }
 
-    private Dictionary<Cell, int> BfsDist(Cell from, int g, int shieldedMask)
+    private Dictionary<Cell, int> BfsDist(Cell from, int g, ulong shieldedMask)
     {
         var dist = new Dictionary<Cell, int> { [from] = 0 };
         var queue = new Queue<Cell>();

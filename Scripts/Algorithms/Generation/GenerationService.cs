@@ -2,6 +2,7 @@ using System;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Godot;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Scoring;
 
 namespace Growth.Algorithms.Generation;
@@ -23,9 +24,14 @@ namespace Growth.Algorithms.Generation;
 /// </summary>
 public partial class GenerationService : RefCounted
 {
-    // v21：展示档位优先跟随 V6 band（hard/expert 不再被 D 阈值降档）。
-    public const int GeneratorVersion = 21;
+    // v30：反刷分演化（4 路贪心代理 + 紧参数上限 + 14 关真机校准分）；旧缓存失效。
+    public const int GeneratorVersion = 30;
     private const string DefaultCacheDir = "user://generated";
+
+    private sealed class PrefetchToken
+    {
+        public volatile bool Cancelled;
+    }
 
     private GenerationCache _cache;
     private GenerationJob _job;
@@ -43,6 +49,19 @@ public partial class GenerationService : RefCounted
     private bool _fromCache;
     private string _resultJson = "";
     private string _error = "";
+
+    // Plan B：游玩当前关时以最低优先级后台预取下一关，完成后写缓存并支持加载屏智能承接。
+    private System.Threading.Thread _prefetchWorker;
+    private PrefetchToken _prefetchToken;
+    private volatile bool _prefetchCancel;
+    private volatile bool _prefetchDone;
+    private long _prefetchSeed;
+    private string _prefetchTier = "";
+    private string _prefetchCacheTier = "";
+    private string _prefetchResultJson = "";
+    private string _prefetchError = "";
+    private volatile bool _prefetchAdopted;
+    private readonly object _prefetchLock = new();
 
     // v6.1 P3：生成只保证存在性，规范路线由后台服务补齐。
     private readonly CanonicalRouteSolver _routeSolver = new();
@@ -94,7 +113,7 @@ public partial class GenerationService : RefCounted
         };
     }
 
-    /// <summary>切换生成模型（route_first / physarum / template / portfolio）。</summary>
+    /// <summary>切换生成模型（route_first / physarum / template / portfolio / evolution）。</summary>
     public string SetGeneratorModel(string model)
     {
         _generatorModel = model switch
@@ -104,6 +123,8 @@ public partial class GenerationService : RefCounted
             "portfolio" or "auto" or "hybrid" => GeneratorModel.Portfolio,
             "commitment" or "ring" => GeneratorModel.Commitment,
             "existence" or "existence_family" or "family" => GeneratorModel.Existence,
+            "motif" or "motif_route" or "purpose" => GeneratorModel.MotifRoute,
+            "evolution" or "flower" or "evo" => GeneratorModel.FlowerEvolution,
             _ => GeneratorModel.RouteFirst,
         };
         _effectiveModel = _generatorModel == GeneratorModel.Portfolio
@@ -120,26 +141,306 @@ public partial class GenerationService : RefCounted
 
     private string GenKey()
     {
-        return _effectiveModel switch
+        return GenKeyFor(_effectiveModel);
+    }
+
+    private static string GenKeyFor(GeneratorModel model)
+    {
+        return model switch
         {
             GeneratorModel.Physarum => "physarum",
             GeneratorModel.TemplateField => "template",
             GeneratorModel.Commitment => "commitment",
             GeneratorModel.Existence => "existence",
+            GeneratorModel.MotifRoute => "motif",
+            GeneratorModel.FlowerEvolution => "evolution",
             _ => "route_first",
         };
     }
 
+    private (GeneratorModel EffectiveModel, string Source) ResolveModel(long seed, int levelIndex, string tier)
+    {
+        if (_generatorModel != GeneratorModel.Portfolio)
+        {
+            return (_generatorModel, "");
+        }
+        GenerationSource source = GenerationPortfolio.Choose(seed, levelIndex, tier);
+        string sourceKey = GenerationPortfolio.Key(source);
+        GeneratorModel effective = source == GenerationSource.Structured
+            ? GeneratorModel.TemplateField
+            : GeneratorModel.RouteFirst;
+        return (effective, sourceKey);
+    }
+
+    private string CacheTierFor(string tier, GeneratorModel effectiveModel, string source)
+    {
+        string safeTier = string.IsNullOrEmpty(tier) ? "normal" : tier;
+        string suffix = string.IsNullOrEmpty(source) ? "" : "-" + source;
+        return safeTier + "-" + ModelKey() + "-" + GenKeyFor(effectiveModel) + suffix;
+    }
+
     private string CacheTier()
     {
-        string source = string.IsNullOrEmpty(_source) ? "" : "-" + _source;
-        return _tier + "-" + ModelKey() + "-" + GenKey() + source;
+        return CacheTierFor(_tier, _effectiveModel, _source);
+    }
+
+    /// <summary>
+    /// Plan B 后台预取：低优先级后台线程预生成下一关并落盘缓存；
+    /// 已命中缓存立即返回 true，已启动或正在进行中返回 false。
+    /// </summary>
+    public bool Prefetch(long seed, string tier, int levelIndex)
+    {
+        string safeTier = string.IsNullOrEmpty(tier) ? "normal" : tier;
+        (GeneratorModel effectiveModel, string source) = ResolveModel(seed, levelIndex, safeTier);
+        string cacheTier = CacheTierFor(safeTier, effectiveModel, source);
+        if (_cache != null && _cache.TryGet(seed, cacheTier, GeneratorVersion, out _))
+        {
+            return true;
+        }
+        lock (_prefetchLock)
+        {
+            if (_prefetchWorker != null
+                && _prefetchWorker.IsAlive
+                && _prefetchSeed == seed
+                && _prefetchCacheTier == cacheTier
+                && !_prefetchCancel)
+            {
+                return false;
+            }
+        }
+
+        StopPrefetch();
+
+        ObstacleModel obstacleModel = _obstacleModel;
+        string obstacleModelKey = ModelKey();
+        string generatorModelKey = GenKeyFor(effectiveModel);
+        GenerationCache cache = _cache;
+        var token = new PrefetchToken();
+
+        lock (_prefetchLock)
+        {
+            _prefetchToken = token;
+            _prefetchCancel = false;
+            _prefetchDone = false;
+            _prefetchSeed = seed;
+            _prefetchTier = safeTier;
+            _prefetchCacheTier = cacheTier;
+            _prefetchResultJson = "";
+            _prefetchError = "";
+            _prefetchAdopted = false;
+            _prefetchWorker = new System.Threading.Thread(() => RunPrefetchWorker(
+                seed, safeTier, levelIndex, cacheTier, obstacleModel, effectiveModel,
+                source, obstacleModelKey, generatorModelKey, cache, token))
+            {
+                IsBackground = true,
+                Name = "AlgeePrefetch",
+                Priority = System.Threading.ThreadPriority.Lowest,
+            };
+            _prefetchWorker.Start();
+        }
+        return false;
+    }
+
+    /// <summary>中止后台预取并等待线程安全退出，重置预取状态。</summary>
+    public void StopPrefetch()
+    {
+        System.Threading.Thread worker;
+        lock (_prefetchLock)
+        {
+            _prefetchCancel = true;
+            if (_prefetchToken != null)
+            {
+                _prefetchToken.Cancelled = true;
+            }
+            worker = _prefetchWorker;
+        }
+        if (worker != null && worker.IsAlive)
+        {
+            worker.Join(5000);
+        }
+        lock (_prefetchLock)
+        {
+            if (_prefetchWorker == worker)
+            {
+                _prefetchWorker = null;
+                _prefetchToken = null;
+            }
+            _prefetchAdopted = false;
+            _prefetchDone = false;
+            _prefetchSeed = 0;
+            _prefetchTier = "";
+            _prefetchCacheTier = "";
+            _prefetchResultJson = "";
+            _prefetchError = "";
+        }
+    }
+
+    /// <summary>查询后台预取状态 JSON（active / done / seed / tier / cached）。</summary>
+    public string PrefetchStatusJson()
+    {
+        bool active;
+        bool done;
+        long seed;
+        string tier;
+        string cacheTier;
+        bool adopted;
+        string error;
+        lock (_prefetchLock)
+        {
+            done = _prefetchDone;
+            active = !done && _prefetchWorker != null && _prefetchWorker.IsAlive;
+            seed = _prefetchSeed;
+            tier = _prefetchTier;
+            cacheTier = _prefetchCacheTier;
+            adopted = _prefetchAdopted;
+            error = _prefetchError;
+        }
+        bool cached = !string.IsNullOrEmpty(cacheTier)
+            && _cache != null
+            && _cache.TryGet(seed, cacheTier, GeneratorVersion, out _);
+        var status = new System.Collections.Generic.Dictionary<string, object>
+        {
+            ["active"] = active,
+            ["done"] = done,
+            ["seed"] = seed,
+            ["tier"] = tier,
+            ["cached"] = cached,
+            ["adopted"] = adopted,
+            ["error"] = error,
+        };
+        return JsonSerializer.Serialize(status, JsonOptions);
+    }
+
+    private void RunPrefetchWorker(
+        long seed,
+        string tier,
+        int levelIndex,
+        string cacheTier,
+        ObstacleModel obstacleModel,
+        GeneratorModel effectiveModel,
+        string source,
+        string obstacleModelKey,
+        string generatorModelKey,
+        GenerationCache cache,
+        PrefetchToken token)
+    {
+        try
+        {
+            GenerationResult result;
+            bool aborted = false;
+            if (effectiveModel == GeneratorModel.FlowerEvolution)
+            {
+                var options = new FlowerEvolutionOptions
+                {
+                    Mode = EvolutionBudgetMode.Deep,
+                };
+                FlowerEvolutionResult evo = FlowerEvolutionGenerator.Generate(
+                    seed, tier, options, () => token.Cancelled || _prefetchCancel);
+                if (token.Cancelled || _prefetchCancel)
+                {
+                    return;
+                }
+                result = FlowerEvolutionGenerator.BuildGenerationResult(evo, seed, tier);
+                if (result != null && result.Success && result.Spec != null)
+                {
+                    result.Spec.LevelId = levelIndex;
+                    if (string.IsNullOrEmpty(result.Spec.GenerationSource))
+                    {
+                        result.Spec.GenerationSource = "evolution";
+                    }
+                }
+            }
+            else
+            {
+                var cfg = new GeneratorConfig
+                {
+                    Seed = seed,
+                    Difficulty = tier,
+                    ObstacleModel = obstacleModel,
+                    GeneratorModel = effectiveModel,
+                    GenerationSource = source,
+                    LevelIndex = levelIndex,
+                    Candidates = effectiveModel switch
+                    {
+                        GeneratorModel.TemplateField => 4,
+                        GeneratorModel.Commitment => 1,
+                        GeneratorModel.Existence => 1,
+                        GeneratorModel.MotifRoute => 2,
+                        _ => 4,
+                    },
+                    SearchAttempts = effectiveModel is GeneratorModel.Commitment
+                        or GeneratorModel.Existence or GeneratorModel.MotifRoute
+                        ? 1
+                        : 10,
+                };
+                GenerationBudget budget = GenerationBudget.For(GenerationBudgetTier.Background);
+                var job = new GenerationJob(cfg, budget);
+                while (!job.Done)
+                {
+                    if (token.Cancelled || _prefetchCancel)
+                    {
+                        return;
+                    }
+                    job.Advance(20.0);
+                }
+                result = job.Result;
+                aborted = job.BudgetAborted;
+            }
+
+            if (token.Cancelled || _prefetchCancel)
+            {
+                return;
+            }
+            if (result != null && result.Success)
+            {
+                string json = Serialize(seed, tier, result, aborted, obstacleModelKey, generatorModelKey);
+                cache?.Put(seed, cacheTier, GeneratorVersion, json);
+                lock (_prefetchLock)
+                {
+                    if (_prefetchToken == token)
+                    {
+                        _prefetchResultJson = json;
+                    }
+                }
+            }
+            else
+            {
+                lock (_prefetchLock)
+                {
+                    if (_prefetchToken == token)
+                    {
+                        _prefetchError = result?.Reason ?? "后台预生成失败";
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // 不在后台线程调用 Godot API（如 GD.PushWarning）；仅记录错误字符串。
+            lock (_prefetchLock)
+            {
+                if (_prefetchToken == token)
+                {
+                    _prefetchError = "后台预生成异常：" + ex.Message;
+                }
+            }
+        }
+        finally
+        {
+            lock (_prefetchLock)
+            {
+                if (_prefetchToken == token)
+                {
+                    _prefetchDone = true;
+                }
+            }
+        }
     }
 
     /// <summary>开始一次生成；缓存命中时立即完成并返回 true。</summary>
     public bool Begin(long seed, string tier, string budgetTier)
     {
-        // 同一服务只保留一个后台任务：先等旧线程在安全点退出，避免两套阶段/取消标记互相覆盖。
+        // 同一服务只保留一个前台任务：先等旧前台线程在安全点退出，避免两套阶段/取消标记互相覆盖。
         StopWorker();
         _routeSolver.Stop();
         _routeActive = false;
@@ -152,20 +453,13 @@ public partial class GenerationService : RefCounted
         _fromCache = false;
         _resultJson = "";
         _error = "";
+        _prefetchAdopted = false;
 
         // v4 Portfolio：先按 hash(seed, index) 定来源，再决定实际生成引擎（缓存键包含来源）。
-        _effectiveModel = _generatorModel;
-        _source = "";
-        if (_generatorModel == GeneratorModel.Portfolio)
-        {
-            GenerationSource source = GenerationPortfolio.Choose(_seed, _levelIndex, _tier);
-            _source = GenerationPortfolio.Key(source);
-            _effectiveModel = source == GenerationSource.Structured
-                ? GeneratorModel.TemplateField
-                : GeneratorModel.RouteFirst;
-        }
+        (_effectiveModel, _source) = ResolveModel(_seed, _levelIndex, _tier);
+        string cacheTier = CacheTier();
 
-        if (_cache != null && _cache.TryGet(_seed, CacheTier(), GeneratorVersion, out string cached))
+        if (_cache != null && _cache.TryGet(_seed, cacheTier, GeneratorVersion, out string cached))
         {
             _resultJson = cached;
             _done = true;
@@ -174,6 +468,53 @@ public partial class GenerationService : RefCounted
             return true;
         }
 
+        // Plan B 智能承接：若后台预取正在生成相同的 (seed, cacheTier)，直接接管，避免重复计算。
+        bool adopted = false;
+        lock (_prefetchLock)
+        {
+            if (_prefetchWorker != null
+                && _prefetchSeed == _seed
+                && _prefetchCacheTier == cacheTier
+                && !_prefetchCancel)
+            {
+                if (_prefetchWorker.IsAlive)
+                {
+                    _prefetchAdopted = true;
+                    adopted = true;
+                    try
+                    {
+                        _prefetchWorker.Priority = System.Threading.ThreadPriority.BelowNormal;
+                    }
+                    catch (Exception)
+                    {
+                        // 线程可能刚好结束，忽略优先级提升异常。
+                    }
+                }
+                else if (!string.IsNullOrEmpty(_prefetchResultJson))
+                {
+                    _resultJson = _prefetchResultJson;
+                    _done = true;
+                    _fromCache = true;
+                    _prefetchWorker = null;
+                    _prefetchToken = null;
+                    TryStartRouteFromCached(_resultJson);
+                    return true;
+                }
+            }
+        }
+        if (adopted)
+        {
+            return false;
+        }
+
+        // 种子/档位不匹配：先停掉后台预取，把全部 CPU 留给前台加载。
+        StopPrefetch();
+        StartForegroundJob();
+        return false;
+    }
+
+    private void StartForegroundJob()
+    {
         var cfg = new GeneratorConfig
         {
             Seed = _seed,
@@ -183,15 +524,19 @@ public partial class GenerationService : RefCounted
             GenerationSource = _source,
             LevelIndex = _levelIndex,
             // 模板模式多给候选：后台生成不占主线程，用更多候选换质量（加载屏有小游戏等待）。
-            // commitment 每个候选内部已含多次合成 + 证书，服务层只取 1 个候选，避免加载超时。
+            // commitment / existence / evolution 每个候选内部已含完整搜索，服务层只取 1 个候选。
             Candidates = _effectiveModel switch
             {
                 GeneratorModel.TemplateField => 6,
                 GeneratorModel.Commitment => 1,
                 GeneratorModel.Existence => 1,
+                GeneratorModel.MotifRoute => 2,
+                GeneratorModel.FlowerEvolution => 1,
                 _ => 4,
             },
-            SearchAttempts = _effectiveModel is GeneratorModel.Commitment or GeneratorModel.Existence
+            SearchAttempts = _effectiveModel is GeneratorModel.Commitment
+                or GeneratorModel.Existence or GeneratorModel.MotifRoute
+                or GeneratorModel.FlowerEvolution
                 ? 1
                 : 10,
         };
@@ -206,7 +551,6 @@ public partial class GenerationService : RefCounted
             Priority = System.Threading.ThreadPriority.BelowNormal,
         };
         _worker.Start();
-        return false;
     }
 
     /// <summary>轮询后台生成是否完成；frameBudgetMs 仅为兼容旧调用，主线程不做生成计算。</summary>
@@ -216,6 +560,19 @@ public partial class GenerationService : RefCounted
         if (_done)
         {
             return true;
+        }
+        if (_prefetchAdopted)
+        {
+            System.Threading.Thread pWorker;
+            lock (_prefetchLock)
+            {
+                pWorker = _prefetchWorker;
+            }
+            if (pWorker != null && pWorker.IsAlive)
+            {
+                return false;
+            }
+            return FinalizeAdoptedPrefetch();
         }
         if (_job == null)
         {
@@ -230,12 +587,71 @@ public partial class GenerationService : RefCounted
         return FinalizeJob();
     }
 
+    private bool FinalizeAdoptedPrefetch()
+    {
+        System.Threading.Thread worker;
+        lock (_prefetchLock)
+        {
+            worker = _prefetchWorker;
+        }
+        if (worker != null)
+        {
+            worker.Join();
+        }
+        string json;
+        bool cancelled;
+        lock (_prefetchLock)
+        {
+            cancelled = _prefetchCancel;
+            json = _prefetchResultJson;
+            if (_prefetchWorker == worker)
+            {
+                _prefetchWorker = null;
+                _prefetchToken = null;
+            }
+            _prefetchAdopted = false;
+        }
+        if (cancelled)
+        {
+            _done = true;
+            _error = "已取消";
+            return true;
+        }
+        if (string.IsNullOrEmpty(json)
+            && _cache != null
+            && _cache.TryGet(_seed, CacheTier(), GeneratorVersion, out string cached))
+        {
+            json = cached;
+        }
+        if (!string.IsNullOrEmpty(json))
+        {
+            _resultJson = json;
+            TryStartRouteFromCached(json);
+            _done = true;
+            return true;
+        }
+        // 承接的预生成未产出有效结果：回退到前台任务继续生成。
+        StartForegroundJob();
+        return false;
+    }
+
     /// <summary>离开加载屏时中止后台生成；下一次 Begin 会等待旧线程退出。</summary>
     public void Cancel()
     {
         if (_done)
         {
             return;
+        }
+        if (_prefetchAdopted)
+        {
+            lock (_prefetchLock)
+            {
+                _prefetchCancel = true;
+                if (_prefetchToken != null)
+                {
+                    _prefetchToken.Cancelled = true;
+                }
+            }
         }
         GenerationTrace.RequestCancel();
     }
@@ -361,6 +777,7 @@ public partial class GenerationService : RefCounted
             ["reason"] = _routeSolver.Reason,
             ["elapsed_ms"] = _routeSolver.ElapsedMs,
             ["applied"] = _routeApplied,
+            ["analysis"] = _routeSolver.AnalysisJson,
         };
         return JsonSerializer.Serialize(payload, JsonOptions);
     }
@@ -386,13 +803,54 @@ public partial class GenerationService : RefCounted
                 cached.Route = _routeSolver.Route;
                 cached.Steps = _routeSolver.Steps;
                 cached.Score = _routeSolver.Score;
+                cached.SolutionAnalysis = TryParseAnalysis(_routeSolver.AnalysisJson);
             }
             _resultJson = JsonSerializer.Serialize(cached, JsonOptions);
             _cache?.Put(_routeSeed, _routeCacheTier, GeneratorVersion, _resultJson);
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // 结果 JSON 异常时保留原值；HUD 会按 unknown 处理。
+            GD.PushWarning("GenerationService.ApplyRouteResult JSON 失败：" + ex.Message);
+            // 保底：去掉分析快照后再写一次，至少保证路线 / 步数 / route_status 落盘。
+            try
+            {
+                CachedGeneration cached = JsonSerializer.Deserialize<CachedGeneration>(
+                    _resultJson, JsonOptions);
+                if (cached != null)
+                {
+                    cached.RouteStatus = _routeSolver.Status;
+                    if (_routeSolver.Status == "found")
+                    {
+                        cached.Route = _routeSolver.Route;
+                        cached.Steps = _routeSolver.Steps;
+                        cached.Score = _routeSolver.Score;
+                    }
+                    cached.SolutionAnalysis = null;
+                    _resultJson = JsonSerializer.Serialize(cached, JsonOptions);
+                    _cache?.Put(_routeSeed, _routeCacheTier, GeneratorVersion, _resultJson);
+                }
+            }
+            catch (Exception inner)
+            {
+                GD.PushWarning("GenerationService.ApplyRouteResult 保底失败：" + inner.Message);
+            }
+        }
+    }
+
+    private static SolutionAnalysis TryParseAnalysis(string json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return null;
+        }
+        try
+        {
+            return SolutionAnalysis.FromJson(json);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning("GenerationService: SolutionAnalysis 解析失败（" + ex.Message + "）");
+            return null;
         }
     }
 
@@ -402,12 +860,28 @@ public partial class GenerationService : RefCounted
         Begin(seed, tier, budgetTier);
         if (!_done)
         {
+            if (_prefetchAdopted)
+            {
+                System.Threading.Thread pWorker;
+                lock (_prefetchLock)
+                {
+                    pWorker = _prefetchWorker;
+                }
+                pWorker?.Join();
+                if (FinalizeAdoptedPrefetch())
+                {
+                    return _resultJson;
+                }
+            }
             if (_worker != null)
             {
                 _worker.Join();
                 _worker = null;
             }
-            FinalizeJob();
+            if (!_done)
+            {
+                FinalizeJob();
+            }
         }
         return _resultJson;
     }
@@ -450,14 +924,21 @@ public partial class GenerationService : RefCounted
     /// <summary>加载屏进度：百分比 / 当前阶段 / 尝试次数（分帧推进时每帧读取）。</summary>
     public string ProgressJson()
     {
-        double percent = _done ? 1.0 : (_job?.ProgressFraction ?? 0.0);
+        double percent;
         string phase;
         if (_done)
         {
+            percent = 1.0;
             phase = _fromCache ? "缓存命中" : (_error.Length > 0 ? "生成失败" : "完成");
+        }
+        else if (_prefetchAdopted)
+        {
+            percent = 0.75;
+            phase = "承接后台预生成";
         }
         else
         {
+            percent = _job?.ProgressFraction ?? 0.0;
             phase = _job?.Phase ?? "生成候选";
         }
         var progress = new System.Collections.Generic.Dictionary<string, object>
@@ -492,6 +973,12 @@ public partial class GenerationService : RefCounted
 
     private string Serialize(long seed, string tier, GenerationResult result, bool aborted)
     {
+        return Serialize(seed, tier, result, aborted, ModelKey(), GenKey());
+    }
+
+    private string Serialize(long seed, string tier, GenerationResult result, bool aborted,
+        string obstacleModelKey, string generatorModelKey)
+    {
         var features = new System.Collections.Generic.Dictionary<string, double>();
         if (result?.Metrics != null)
         {
@@ -505,18 +992,26 @@ public partial class GenerationService : RefCounted
                 {
                     features[kv.Key] = kv.Value;
                 }
-                else if (kv.Key.StartsWith("fair_", System.StringComparison.Ordinal))
+                else if (kv.Key.StartsWith("fair_", System.StringComparison.Ordinal)
+                    || kv.Key.StartsWith("evo_", System.StringComparison.Ordinal))
                 {
                     features[kv.Key] = kv.Value;
                 }
             }
         }
+        bool isEvolution = result?.GenerationMode == "evolution"
+            || generatorModelKey == "evolution";
+        string scoreTier = result?.Score != null
+            ? (isEvolution
+                ? BranchScoreSchemes.TierForScore(result.Score.Difficulty)
+                : (BandTier(result) ?? BranchScoreSchemes.TierForScore(result.Score.Difficulty)))
+            : (isEvolution ? "" : (BandTier(result) ?? ""));
         var cached = new CachedGeneration
         {
             Seed = seed,
             Tier = tier,
-            ObstacleModel = ModelKey(),
-            GeneratorModel = GenKey(),
+            ObstacleModel = obstacleModelKey,
+            GeneratorModel = generatorModelKey,
             GeneratorVersion = GeneratorVersion,
             Success = result != null && result.Success,
             SpecJson = result?.Spec?.ToJson() ?? "",
@@ -526,9 +1021,9 @@ public partial class GenerationService : RefCounted
             GenerationSource = result?.Spec?.GenerationSource ?? "",
             Steps = result?.Solution?.Steps ?? 0,
             Score = result?.Score?.Difficulty ?? 0,
-            ScoreTier = BandTier(result) ?? (result?.Score != null
-                ? BranchScoreSchemes.TierForScore(result.Score.Difficulty) : ""),
+            ScoreTier = scoreTier,
             Certificate = result?.Certificate,
+            SolutionAnalysis = result?.Analysis ?? result?.Certificate?.Analysis,
             Tags = result?.Spec?.Tags != null ? new System.Collections.Generic.List<string>(result.Spec.Tags) : new(),
             Features = features,
             TargetSteps = result?.TargetSteps ?? 0,
@@ -573,6 +1068,8 @@ public sealed class CachedGeneration
     public string ScoreTier { get; set; } = "";
     /// <summary>V6 承诺证书（最终结果；与展示分分开）。</summary>
     public Scoring.V6Certificate Certificate { get; set; }
+    /// <summary>v6.2 目的节点分析（路线找到后补齐；可为空）。</summary>
+    public SolutionAnalysis SolutionAnalysis { get; set; }
     public System.Collections.Generic.List<string> Tags { get; set; } = new();
     /// <summary>评分 v3 交互特征（H / Deception / Cuts / Contention / L_tight 等）。</summary>
     public System.Collections.Generic.Dictionary<string, double> Features { get; set; } = new();

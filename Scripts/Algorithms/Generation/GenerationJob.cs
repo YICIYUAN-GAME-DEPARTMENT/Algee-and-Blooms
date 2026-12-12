@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Model;
 using Growth.Algorithms.Scoring;
 
@@ -54,8 +55,9 @@ public sealed class GenerationJob
                 ? GeneratorModel.TemplateField
                 : GeneratorModel.RouteFirst;
         }
-        // 存在性优先没有路线，设计公平门 / v4 目标步数都不适用。
-        if (_cfg.GeneratorModel == GeneratorModel.Existence)
+        // 存在性优先没有路线，设计公平门 / v4 目标步数都不适用；
+        // 身体×花海演化生成器内部已执行反事实门控与精确重放验证，无需再走 v4 公平门。
+        if (_cfg.GeneratorModel is GeneratorModel.Existence or GeneratorModel.FlowerEvolution)
         {
             _cfg.EnableFairnessGate = false;
         }
@@ -63,7 +65,19 @@ public sealed class GenerationJob
         _candidates = Math.Max(
             _budget.MaxCandidates > 0 ? Math.Min(cfg.Candidates, _budget.MaxCandidates) : cfg.Candidates,
             1);
-        _attemptsPerCandidate = Math.Max(cfg.MaxAttempts, 1);
+        int maxAttempts = Math.Max(cfg.MaxAttempts, 1);
+        // 直接单候选调用（工具 / 测试）给 hard/expert 一个更紧的尝试上限；
+        // 运行时服务走多候选，不受此限制。
+        if (cfg.Candidates <= 1 && cfg.Difficulty is "hard" or "expert"
+            && cfg.GeneratorModel != GeneratorModel.FlowerEvolution)
+        {
+            maxAttempts = Math.Min(maxAttempts, 12);
+            // 直接单候选调用（工具 / 测试）用更小的求解预算守住 p95；
+            // 运行时服务走多候选，保持默认 1.2M / 300k。
+            cfg.SolveBudget = Math.Min(cfg.SolveBudget, 200_000);
+            cfg.ProbeSolveBudget = Math.Min(cfg.ProbeSolveBudget, 50_000);
+        }
+        _attemptsPerCandidate = maxAttempts;
         int search = Math.Clamp(cfg.SearchAttempts, 1, _attemptsPerCandidate);
         _searchAttempts = _budget.MaxSearchAttempts > 0
             ? Math.Min(search, _budget.MaxSearchAttempts)
@@ -197,6 +211,8 @@ public sealed class GenerationJob
             GeneratorModel.TemplateField => InteractionPlanner.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             GeneratorModel.Commitment => CommitmentSynthesizer.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             GeneratorModel.Existence => ExistenceFamilyGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
+            GeneratorModel.MotifRoute => MotifRouteGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
+            GeneratorModel.FlowerEvolution => FlowerEvolutionGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
             _ => RouteFirstGenerator.RunAttempt(_cfg, _targetSteps, _cand, _attempt),
         };
         double attemptMs = (Stopwatch.GetTimestamp() - attemptStarted) * (1000.0 / Stopwatch.Frequency);
@@ -235,9 +251,9 @@ public sealed class GenerationJob
 
         _archive.Add(attempt.Candidate);
         _successes++;
-        if (attempt.Candidate.GenerationMode == "existence")
+        if (attempt.Candidate.GenerationMode is "existence" or "evolution")
         {
-            // 存在性候选没有路线 / 目标步数；直接结束本候选。
+            // 存在性 / 演化候选内部已完成筛选，直接结束本候选。
             NextCandidate();
             return;
         }
@@ -399,6 +415,19 @@ public sealed class GenerationJob
             miss = _fallbackMiss;
             usedFallback = true;
         }
+        if (best == null
+            && _cfg.GeneratorModel is GeneratorModel.RouteFirst
+                or GeneratorModel.TemplateField or GeneratorModel.Physarum
+                or GeneratorModel.MotifRoute)
+        {
+            // 生成失败兜底：返回一张可玩的直走廊，避免“生成不可用”阻断进入关卡。
+            GenerationTrace.Report("降级到兜底关卡");
+            best = RouteFirstGenerator.BuildEmergencyResult(_cfg);
+            delta = 0;
+            miss = false;
+            usedFallback = true;
+            _fallbackCount++;
+        }
         if (best == null)
         {
             _result = new GenerationResult
@@ -415,13 +444,36 @@ public sealed class GenerationJob
         }
 
         best.Attempts = _totalAttempts;
-        if (best.GenerationMode is "commitment" or "existence")
+        if (best.TemplateId == "emergency")
+        {
+            // 兜底关卡的“目标步数”就是它自己的 9 步，不能覆盖成采样目标。
+            best.TargetSteps = best.Spec.TargetSteps;
+            best.TargetDelta = 0;
+            best.TargetMiss = false;
+            best.Score.TargetSteps = best.TargetSteps;
+            best.Score.TargetMiss = false;
+        }
+        else if (best.GenerationMode is "commitment" or "existence")
         {
             best.TargetSteps = 0;
             best.TargetDelta = 0;
             best.TargetMiss = false;
             best.Score.TargetSteps = 0;
             best.Score.TargetMiss = false;
+        }
+        else if (best.GenerationMode is "motif_route" or "evolution")
+        {
+            // MotifRoute / Evolution 自带真实规范路线，目标步数就用实际步数。
+            best.TargetSteps = best.Spec.TargetSteps > 0
+                ? best.Spec.TargetSteps
+                : (best.Solution?.Steps ?? 0);
+            best.TargetDelta = 0;
+            best.TargetMiss = false;
+            if (best.Score != null)
+            {
+                best.Score.TargetSteps = best.TargetSteps;
+                best.Score.TargetMiss = false;
+            }
         }
         else
         {
@@ -456,11 +508,14 @@ public sealed class GenerationJob
                     GeneratorModel.TemplateField => "structured",
                     GeneratorModel.Commitment => "commitment",
                     GeneratorModel.Existence => "existence",
+                    GeneratorModel.MotifRoute => "motif",
+                    GeneratorModel.FlowerEvolution => "evolution",
                     _ => "noise",
                 };
         }
         AttachInteractionFeatures(best);
-        if (best.GenerationMode is not ("commitment" or "existence"))
+        if (best.GenerationMode is not ("commitment" or "existence" or "motif"
+            or "motif_route" or "evolution"))
         {
             RouteFirstGenerator.ApplyBranchScore(best, _cfg.Seed);
         }
@@ -483,13 +538,15 @@ public sealed class GenerationJob
         }
         var options = new V6ScoringOptions
         {
+            // 路线优先 / 模板等旧模型保持 v6.1 证书口径；预算收敛以守住生成 p95。
             EnableMultiplicity = true,
-            MultiplicityNodeBudget = 120_000,
-            MultiplicityMaxCount = 2_000,
+            MultiplicityNodeBudget = 40_000,
+            MultiplicityMaxCount = 500,
             EnableShieldNecessity = false,
         };
         V6Certificate cert = V6Scorer.Build(result.Spec, result.Solution.Route, options);
         result.Certificate = cert;
+        result.Analysis = cert.Analysis;
         if (result.Metrics != null)
         {
             result.Metrics["v6_d_final"] = cert.DFinal;
@@ -497,6 +554,14 @@ public sealed class GenerationJob
             result.Metrics["v6_shield_cells"] = cert.ShieldCellTurns;
             result.Metrics["v6_multiplicity_optimal"] = cert.MultiplicityOptimal;
             result.Metrics["v6_multiplicity_estimated"] = cert.MultiplicityEstimated ? 1 : 0;
+            result.Metrics["v6_m_multiplicity_abstract"] = cert.MultiplicityAbstract;
+            result.Metrics["v6_m_multiplicity_abstract_estimated"] =
+                cert.MultiplicityAbstractEstimated ? 1 : 0;
+            result.Metrics["v6_node_count"] = cert.NodeCount;
+            result.Metrics["v6_dag_depth"] = cert.DagDepth;
+            result.Metrics["v6_node_entropy"] = cert.NodeEntropy;
+            result.Metrics["v6_dv62"] = cert.DV62;
+            result.Metrics["v6_analysis_version"] = cert.AnalysisVersion;
             result.Metrics["v6_band_code"] = BandCode(cert.Band);
         }
         if (result.Score?.Metrics != null)

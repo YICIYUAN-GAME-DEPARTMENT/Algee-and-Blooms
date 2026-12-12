@@ -19,6 +19,10 @@ public enum GeneratorModel
     Commitment,
     /// <summary>v6.1 存在性优先：七族结构采样，只过 Exists(L, Tmax)，路线由后台补齐。</summary>
     Existence,
+    /// <summary>v6.2 基元组合：目的骨架 + 随机填充 + 求解 + 签名匹配。</summary>
+    MotifRoute,
+    /// <summary>身体×花海演化生成：多拓扑演化收紧 + 反事实护盾/截断门控 + 后台预取。</summary>
+    FlowerEvolution,
 }
 
 /// <summary>

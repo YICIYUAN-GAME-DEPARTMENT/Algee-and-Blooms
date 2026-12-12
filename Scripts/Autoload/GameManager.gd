@@ -59,8 +59,8 @@ var generated_base_tier := "normal"
 ## 每次成功应用生成结果 +1（供 headless smoke 等待异步加载完成）。
 var generated_serial := 0
 var generated_obstacle_model := "poisson"
-## 默认存在性优先：normal 走七族 + 后台补路线；hard/expert 走承诺环岛质量分支。
-var generated_generator_model := "existence"
+## 默认身体×花海演化生成器（evolution）；其余模型仍可通过参数或命令行 --generator=... 指定。
+var generated_generator_model := "evolution"
 ## 生成模式（v3）：template / free / route_first；requested 是 p_free 策略请求值
 var generated_generation_mode := "route_first"
 var generated_template_id := "route_first"
@@ -92,6 +92,10 @@ func _ready() -> void:
 		call_deferred("_run_generated_smoke")
 	elif "--generated-play" in args:
 		call_deferred("_auto_start_generated_play")
+
+
+func _exit_tree() -> void:
+	_stop_generated_prefetch()
 
 
 ## 直接进入随机关卡（人工验收入口）：godot --path . -- --generated-play --generator=commitment --tier=expert
@@ -142,8 +146,8 @@ func restart_level() -> void:
 
 # ── 随机关卡（S7）─────────────────────────────────────────────
 ## 主菜单入口：按所选难度/障碍模型/生成模型起步，接力继续沿难度阶梯升档。
-## 默认走存在性优先生成器（existence）；template / physarum 仍可通过参数或命令行指定。
-func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "existence") -> void:
+## 默认走身体×花海演化生成器（evolution）；其余模型仍可通过参数或命令行指定。
+func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "evolution") -> void:
 	generated_base_tier = tier if tier in ["easy", "normal", "hard", "expert"] else "normal"
 	if not model.is_empty():
 		generated_obstacle_model = model
@@ -272,7 +276,7 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	generated_generator_model = str(data.get("generator_model", generated_generator_model))
 	generated_generation_mode = str(data.get("generation_mode", "route_first"))
 	generated_template_id = str(data.get("template_id", "route_first"))
-	generated_requested_mode = "existence" if generated_generator_model == "existence" \
+	generated_requested_mode = generated_generator_model if generated_generator_model in ["existence", "evolution"] \
 			else _requested_mode_for(generated_tier, generated_seed, generated_index)
 	generated_tags = data.get("tags", [])
 	if typeof(generated_tags) != TYPE_ARRAY:
@@ -288,7 +292,24 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	current_level_scene = GENERATED_LEVEL_SCENE
 	state = State.PLAYING
 	change_scene(GENERATED_LEVEL_SCENE)
+	if not automation_run:
+		_prefetch_next_generated_level()
 	return true
+
+
+func _prefetch_next_generated_level() -> void:
+	_ensure_generation_service()
+	var next_index := generated_index + 1
+	var next_seed := generated_seed + 1
+	var next_tier := _tier_for_generated_index(next_index)
+	_generation.call("SetObstacleModel", generated_obstacle_model)
+	_generation.call("SetGeneratorModel", generated_generator_model)
+	_generation.call("Prefetch", next_seed, next_tier, next_index)
+
+
+func _stop_generated_prefetch() -> void:
+	if _generation != null:
+		_generation.call("StopPrefetch")
 
 
 ## 加载阶段彻底失败：回主菜单，不留下半成品状态。
@@ -321,7 +342,14 @@ func generated_generator_label() -> String:
 		return "承诺生成 %s" % generated_template_id
 	if generated_generation_mode == "existence":
 		return "存在性族 %s" % generated_template_id
-	return {"commitment": "承诺生成", "physarum": "黏菌枝干", "template": "模板机关"}.get(
+	if generated_generation_mode == "motif_route":
+		return "目的基元 %s" % generated_template_id
+	if generated_generation_mode == "evolution":
+		if not generated_template_id.is_empty():
+			return "花海演化 %s" % generated_template_id
+		return "花海演化"
+	return {"commitment": "承诺生成", "physarum": "黏菌枝干", "template": "模板机关",
+			"motif": "目的基元", "evolution": "花海演化"}.get(
 			generated_generator_model, "经典路线")
 
 
@@ -349,9 +377,9 @@ func _score_floor(tier: String) -> int:
 func _generated_acceptable(data: Dictionary, tier: String, apply_floor: bool) -> bool:
 	if not _generated_ok(data):
 		return false
-	# commitment / existence 不走 v4 分数下限（前者用 v6 band，后者路线尚未计算）。
-	if str(data.get("generator_model", "")) in ["commitment", "existence"] \
-			or str(data.get("generation_mode", "")) in ["commitment", "existence"]:
+	# commitment / existence / motif / evolution 不走 v4 分数下限（各自内部已做质量与门控筛选）。
+	if str(data.get("generator_model", "")) in ["commitment", "existence", "motif", "evolution"] \
+			or str(data.get("generation_mode", "")) in ["commitment", "existence", "motif_route", "evolution"]:
 		return true
 	if not apply_floor:
 		return true
@@ -463,6 +491,7 @@ func _run_generated_smoke() -> void:
 
 
 func back_to_level_select() -> void:
+	_stop_generated_prefetch()
 	generated_mode = false
 	generated_spec_json = ""
 	generated_route = ""
@@ -476,6 +505,7 @@ func back_to_level_select() -> void:
 
 
 func back_to_main_menu() -> void:
+	_stop_generated_prefetch()
 	generated_mode = false
 	generated_spec_json = ""
 	generated_route = ""
