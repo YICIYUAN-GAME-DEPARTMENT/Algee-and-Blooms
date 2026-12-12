@@ -35,8 +35,16 @@ $RECYCLE.BIN/
 !.vscode/launch.json
 !.vscode/tasks.json
 
-# ── Logs / temp ───────────────────────────────────────────────
+# ── .NET build artifacts ─────────────────────────────────────
+bin/
+obj/
+*.tmp.*
+
+# ── Logs / temp / generated reports ──────────────────────────
 *.log
 logs/
 tmp/
 data/ratings/
+tests/fixtures/acceptance/
+tests/fixtures/analysis/
+tests/fixtures/bench/abstract_*.json
