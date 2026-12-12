@@ -17,6 +17,11 @@ var vsync := true
 var master_volume := DEFAULT_MASTER
 var sfx_volume := DEFAULT_SFX
 
+## 0=unknown 1=granted 2=denied；只在 release 持久化，QA 由 Telemetry 临时覆盖。
+var telemetry_consent := 0
+var telemetry_consent_version := 0
+var telemetry_consent_at := ""
+
 var _default_events: Dictionary = {}
 
 
@@ -73,6 +78,13 @@ func set_master_volume(value: float) -> void:
 func set_sfx_volume(value: float) -> void:
 	sfx_volume = clampf(value, 0.0, 1.0)
 	_apply_audio()
+	_save_settings()
+
+
+func set_telemetry_consent(state: int, version: int) -> void:
+	telemetry_consent = state
+	telemetry_consent_version = version
+	telemetry_consent_at = Time.get_datetime_string_from_system(true) + "Z"
 	_save_settings()
 
 
@@ -166,10 +178,17 @@ func _load_settings() -> void:
 			var code := int(cfg.get_value("input", action, 0))
 			if code > 0:
 				_apply_action_key(action, code)
+	telemetry_consent = int(cfg.get_value("privacy", "telemetry_consent", 0))
+	telemetry_consent_version = int(cfg.get_value("privacy", "telemetry_consent_version", 0))
+	telemetry_consent_at = str(cfg.get_value("privacy", "telemetry_consent_at", ""))
 
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "schema_version", 1)
+	cfg.set_value("privacy", "telemetry_consent", telemetry_consent)
+	cfg.set_value("privacy", "telemetry_consent_version", telemetry_consent_version)
+	cfg.set_value("privacy", "telemetry_consent_at", telemetry_consent_at)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "vsync", vsync)
 	cfg.set_value("audio", "master", master_volume)

@@ -39,6 +39,14 @@ const KEY_DISPLAY_MAP := {
 @onready var _sfx_value: Label = $Center/Panel/Content/Tabs/Audio/SfxRow/SfxValue
 @onready var _key_hint: Label = $Center/Panel/Content/Tabs/Keys/KeyHint
 @onready var _reset_keys: Button = $Center/Panel/Content/Tabs/Keys/ResetKeys
+@onready var _privacy_toggle: CheckButton = $Center/Panel/Content/Tabs/Privacy/TelemetryRow/TelemetryToggle
+@onready var _privacy_hint: Label = $Center/Panel/Content/Tabs/Privacy/PrivacyHint
+@onready var _privacy_export: Button = $Center/Panel/Content/Tabs/Privacy/Actions/ExportDiagnostics
+@onready var _privacy_open: Button = $Center/Panel/Content/Tabs/Privacy/Actions/OpenDataDir
+@onready var _privacy_delete: Button = $Center/Panel/Content/Tabs/Privacy/Actions/DeleteData
+@onready var _privacy_version: Label = $Center/Panel/Content/Tabs/Privacy/VersionLabel
+@onready var _privacy_policy: Button = $Center/Panel/Content/Tabs/Privacy/PolicyButton
+@onready var _delete_confirm: ConfirmationDialog = $DeleteConfirm
 @onready var _back: Button = $Center/Panel/Content/Back
 
 var _key_buttons: Dictionary = {}
@@ -53,6 +61,7 @@ func _ready() -> void:
 	_tabs.set_tab_title(0, "画面")
 	_tabs.set_tab_title(1, "声音")
 	_tabs.set_tab_title(2, "键位")
+	_tabs.set_tab_title(3, "隐私")
 	_key_buttons = {
 		"move_up": $Center/Panel/Content/Tabs/Keys/KeyGrid/KeyMoveUp,
 		"move_down": $Center/Panel/Content/Tabs/Keys/KeyGrid/KeyMoveDown,
@@ -69,6 +78,12 @@ func _ready() -> void:
 	_master.value_changed.connect(_on_master_changed)
 	_sfx.value_changed.connect(_on_sfx_changed)
 	_reset_keys.pressed.connect(_on_reset_keys)
+	_privacy_toggle.toggled.connect(_on_privacy_toggled)
+	_privacy_export.pressed.connect(_on_privacy_export)
+	_privacy_open.pressed.connect(_on_privacy_open)
+	_privacy_delete.pressed.connect(_on_privacy_delete)
+	_privacy_policy.pressed.connect(_on_privacy_policy)
+	_delete_confirm.confirmed.connect(_on_delete_confirmed)
 	_back.pressed.connect(close)
 
 
@@ -100,6 +115,8 @@ func close() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if _delete_confirm.visible:
+		return
 	if not _listening_action.is_empty():
 		if event is InputEventKey and event.pressed and not event.echo:
 			_capture_key(event as InputEventKey)
@@ -121,6 +138,7 @@ func _refresh() -> void:
 	_update_volume_labels()
 	_key_hint.text = "点击按键后按下新键；Esc 取消。"
 	_refresh_key_labels()
+	_refresh_privacy()
 
 
 func _on_fullscreen_toggled(pressed: bool) -> void:
@@ -152,6 +170,63 @@ func _on_sfx_changed(value: float) -> void:
 func _update_volume_labels() -> void:
 	_master_value.text = "%d%%" % int(roundf(_master.value))
 	_sfx_value.text = "%d%%" % int(roundf(_sfx.value))
+
+
+# ── 隐私 / 遥测 ────────────────────────────────────────────────
+func _refresh_privacy() -> void:
+	var granted := Telemetry.consent == Telemetry.Consent.GRANTED
+	_privacy_toggle.set_pressed_no_signal(granted)
+	_privacy_toggle.disabled = BuildInfo.is_qa()
+	if BuildInfo.is_qa():
+		_privacy_hint.text = "QA 通道：运行期记录到本机，不写入玩家设置。"
+	elif granted:
+		_privacy_hint.text = "已开启：仅记录随机关卡布局与结果，保存在本机；可随时关闭并删除。"
+	elif Telemetry.consent == Telemetry.Consent.DENIED:
+		_privacy_hint.text = "已关闭：不会记录任何游玩数据。"
+	else:
+		_privacy_hint.text = "未选择：不会记录任何游玩数据。"
+	_privacy_version.text = "版本 " + BuildInfo.summary()
+
+
+func _on_privacy_toggled(pressed: bool) -> void:
+	if _refreshing:
+		return
+	Telemetry.set_consent(Telemetry.Consent.GRANTED if pressed else Telemetry.Consent.DENIED, "settings")
+	_refresh_privacy()
+
+
+func _on_privacy_export() -> void:
+	var path := Telemetry.export_bundle()
+	if path.is_empty():
+		_privacy_hint.text = "诊断包导出失败，请检查日志目录权限。"
+		return
+	var abs_path := ProjectSettings.globalize_path(path)
+	_privacy_hint.text = "诊断包已生成：" + abs_path
+	OS.shell_open(abs_path)
+
+
+func _on_privacy_open() -> void:
+	OS.shell_open(OS.get_user_data_dir())
+
+
+func _on_privacy_delete() -> void:
+	_delete_confirm.popup_centered()
+
+
+func _on_delete_confirmed() -> void:
+	Telemetry.delete_local_data()
+	_refresh_privacy()
+	_privacy_hint.text = "已删除本地遥测、诊断包与日志。"
+
+
+func _on_privacy_policy() -> void:
+	var path := OS.get_executable_path().get_base_dir().path_join("PRIVACY.txt")
+	if not FileAccess.file_exists(path):
+		path = ProjectSettings.globalize_path("res://packaging/PRIVACY.txt")
+	if FileAccess.file_exists(path):
+		OS.shell_open(path)
+	else:
+		_privacy_hint.text = "未找到 PRIVACY.txt。"
 
 
 # ── 键位 ───────────────────────────────────────────────────────

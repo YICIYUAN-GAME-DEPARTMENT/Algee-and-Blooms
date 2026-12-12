@@ -28,6 +28,9 @@ public partial class GenerationService : RefCounted
     public const int GeneratorVersion = 30;
     private const string DefaultCacheDir = "user://generated";
 
+    /// <summary>GDScript 侧读取生成器版本（BuildInfo / 遥测）。</summary>
+    public int GetGeneratorVersion() => GeneratorVersion;
+
     private sealed class PrefetchToken
     {
         public volatile bool Cancelled;
@@ -1022,6 +1025,7 @@ public partial class GenerationService : RefCounted
             Steps = result?.Solution?.Steps ?? 0,
             Score = result?.Score?.Difficulty ?? 0,
             ScoreTier = scoreTier,
+            ScoringVersion = result?.Score?.ScoringVersion ?? 0,
             Certificate = result?.Certificate,
             SolutionAnalysis = result?.Analysis ?? result?.Certificate?.Analysis,
             Tags = result?.Spec?.Tags != null ? new System.Collections.Generic.List<string>(result.Spec.Tags) : new(),
@@ -1066,6 +1070,7 @@ public sealed class CachedGeneration
     public int Steps { get; set; }
     public int Score { get; set; }
     public string ScoreTier { get; set; } = "";
+    public int ScoringVersion { get; set; }
     /// <summary>V6 承诺证书（最终结果；与展示分分开）。</summary>
     public Scoring.V6Certificate Certificate { get; set; }
     /// <summary>v6.2 目的节点分析（路线找到后补齐；可为空）。</summary>

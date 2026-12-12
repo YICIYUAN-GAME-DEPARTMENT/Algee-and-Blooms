@@ -37,6 +37,7 @@ const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
 @onready var _seed_btn: Button = $Root/SeedBtn
 @onready var _difficulty_label: Label = $Root/DifficultyLabel
 @onready var _tag_list: Label = $Root/TagList
+@onready var _qa_watermark: Label = $Root/QAWatermark
 @onready var _fail_banner: PanelContainer = $Root/FailBanner
 @onready var _fail_banner_label: Label = $Root/FailBanner/BannerRow/BannerText
 
@@ -106,9 +107,6 @@ const TIER_CHOICE_LABELS := ["简单", "普通", "困难", "专家"]
 var _grow_dots: Array[TextureRect] = []
 var _growth_interval: int = 6
 var _generated_seed := 0
-var _rating_algorithm_score := 0
-var _rating_generation_mode := ""
-var _rating_template_id := ""
 var _urgent_tween: Tween = null
 var _modal_tween: Tween = null
 var _fail_tween: Tween = null
@@ -124,6 +122,7 @@ func _ready() -> void:
 	_seed_btn.visible = false
 	_difficulty_label.visible = false
 	_tag_list.visible = false
+	_qa_watermark.visible = BuildInfo.is_qa()
 	_title_pill.visible = false
 	_overlay_restart.pressed.connect(_restart_level)
 	_overlay_back.pressed.connect(_exit_level)
@@ -269,6 +268,16 @@ func set_difficulty(score: int, steps: int, model: String = "", generator: Strin
 		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.988, 0.92, 1.0))
 
 
+## release 随机关卡：只显示玩家可理解的难度档，不暴露算法分/模型/标签。
+func set_player_difficulty(tier: String) -> void:
+	if tier.is_empty():
+		_difficulty_label.visible = false
+		return
+	_difficulty_label.text = "难度 " + str(TIER_LABELS.get(tier.to_lower(), tier))
+	_difficulty_label.visible = true
+	_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.988, 0.92, 1.0))
+
+
 ## 随机关卡：左上角纵向列出事后标签（每行一个）。
 func set_tags(tags: Array) -> void:
 	var lines: Array[String] = []
@@ -352,20 +361,14 @@ func set_hint_active(value: bool) -> void:
 	_hint_btn.theme_type_variation = &"IconButtonActive" if value else &"IconButton"
 
 
-func set_rating_context(algorithm_score: int, generation_mode: String, template_id: String) -> void:
-	_rating_algorithm_score = algorithm_score
-	_rating_generation_mode = generation_mode
-	_rating_template_id = template_id
-
-
-func set_rating_recorded(score: int, algorithm_score: int, generation_mode: String) -> void:
+func set_rating_recorded(score: int) -> void:
 	_rating_result.visible = true
 	if score < 0:
 		_rating_result.text = "已跳过"
-	elif algorithm_score > 0:
-		_rating_result.text = "已记录：你的 %d / 算法 %d / %s" % [score, algorithm_score, generation_mode]
-	else:
+	elif BuildInfo.is_qa():
 		_rating_result.text = "已记录：你的 %d" % score
+	else:
+		_rating_result.text = "已记录，谢谢！"
 
 
 func _on_hint_pressed() -> void:
@@ -382,10 +385,10 @@ func _setup_rating_options() -> void:
 
 
 func _reset_rating_panel() -> void:
-	# 评分收集仅针对随机关卡；手编主线关保持简洁的胜利结算体验。
-	_rating_card.visible = GameManager.generated_mode
+	# 评分卡只在随机关卡且已同意遥测时显示；release 不收集自由文本备注。
+	_rating_card.visible = GameManager.generated_mode and Telemetry.can_collect()
 	_rating_option.visible = true
-	_rating_note.visible = true
+	_rating_note.visible = BuildInfo.is_qa()
 	_rating_buttons.visible = true
 	_rating_result.visible = false
 	_rating_option.disabled = false

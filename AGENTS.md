@@ -30,7 +30,7 @@
 | 核心体验 | 扩张可达范围 ↔ 花丛随步数收紧；每一步都是路线规划与折返截断的取舍 |
 | 引擎 / 语言 | Godot **4.7 stable**（.NET/mono，导出与 CI）+ **GDScript**（表现层）/ **C#**（规则与算法，单一权威，项目内 `Scripts/Algorithms/`）；不支持 Web 导出 |
 | 画面 / 平台 | 设计基准 1920×1080（窗口化启动 1280×720），`canvas_items` 拉伸，Forward+（Windows 渲染设备 d3d12）；目标 Windows 桌面 |
-| 架构 | 5 个 Autoload（GameManager / EventManager / SaveManager / ButtonAudio / SfxManager）+ `Level.gd`（表现）/ `LevelState.gd`（薄适配）/ `Scripts/Algorithms/`（C# 规则 + 搜索 + 生成，单一权威）/ `GridSystem`（场景网格数据）+ 实体预制 + 关卡场景直编 |
+| 架构 | 9 个 Autoload（BuildInfo / UserData / GameManager / EventManager / SaveManager / SettingsManager / Telemetry / ButtonAudio / SfxManager）+ `Level.gd`（表现）/ `LevelState.gd`（薄适配）/ `Scripts/Algorithms/`（C# 规则 + 搜索 + 生成，单一权威）/ `GridSystem`（场景网格数据）+ 实体预制 + 关卡场景直编 |
 | 测试 | 全部引擎内 headless：`tests/core/`（C# 断言场景）+ `tests/fixtures/`（黄金路线 / 锚点 / 基准快照） |
 | 项目阶段 | GameJam 已完成，进入正式上线准备；已确认 GDScript 表现层 + C# 规则单一权威并同步权威文档；里程碑见 [正式上线待办](docs/planning/正式上线待办.md)（**规划稿，非权威**） |
 | 权威设计文档 | [docs/开发文档.md](docs/开发文档.md)（工程 / 架构 / 数据 / 命名，权威）<br>[docs/design/功能需求文档.md](docs/design/功能需求文档.md)（玩法 / 数值 / 验收，权威） |
@@ -60,6 +60,7 @@
 | 涉及玩法机制（走格 / 身长 / 截断 / 机关生长 / 食物 / 胜负 / BFS） | [功能需求文档](docs/design/功能需求文档.md) §4 + [开发文档](docs/开发文档.md) §5.3 + 技能 [game-design-context](docs/agents/skills/game-design-context.md) |
 | 调数值 / 调平衡 | 功能需求 §7（唯一权威清单）+ [开发文档](docs/开发文档.md) §5.5 + `Resources/Config/Balance.tres` |
 | 导入美术 / 音频、LFS、资产登记 | [开发文档](docs/开发文档.md) §3 + 技能 [resource-mgmt](docs/agents/skills/resource-mgmt.md) |
+| 生成 / 重绘游戏美术素材（立绘 / 精灵 / 瓦片 / 背景 / UI 皮肤） | [风格圣经与锚点索引](docs/art/风格圣经与锚点索引.md) + 对应锚点卡 + 技能 [art-generation](docs/agents/skills/art-generation.md) |
 | 引入外部代码 / 插件 / 素材 / 字体，或方案不确定 | 技能 [research-first](docs/agents/skills/research-first.md)（先调研 + 许可证判定，再确认） |
 | 跑 `tools/`、headless 生成 / 迁移 / 验证、瓦片贴图 | 技能 [godot-tooling](docs/agents/skills/godot-tooling.md)（**先读，防坑**） |
 | 生成器 / Motif 结构验收、L1–L7 校准、跑批报告 | `tools/AcceptancePanel.tscn`（F6 面板）或 `tools/GeneratorBench.tscn --mode=abstract` |
@@ -84,6 +85,7 @@
 | 场景开发 | `.tscn` 节点树、预制体、UI 布局；核心是关卡场景直编 | 主菜单 / 选关 / HUD / 关卡 / 实体预制 | [scene-dev.md](docs/agents/skills/scene-dev.md) |
 | 脚本开发 | GDScript 逻辑：规则 / 实体 / UI / 信号 / Autoload | 实现功能（FR / C-xx）、修 bug、写系统 | [script-dev.md](docs/agents/skills/script-dev.md) |
 | 资源管理 | 美术 / 音频导入、`Balance.tres`、LFS、资产登记 | 导入资源、调数值、大资源入库 | [resource-mgmt.md](docs/agents/skills/resource-mgmt.md)（配合全局 `godot-resource`） |
+| 美术生成与防漂移 | 路线 B 手绘墨线淡彩资产生成、锚点锁死、Prompt 模板与防漂移验收 | 生成立绘 / 小人 / 元素 / 瓦片 / 背景 / UI 皮肤 | [art-generation.md](docs/agents/skills/art-generation.md) |
 | 测试与质量 | 按验收标准回归、性能、规范审查、导出验证 | PR 前、里程碑前、疑难 bug | [qa.md](docs/agents/skills/qa.md) |
 | 工具链（横切） | headless 生成 / 迁移 / 验证、瓦片与场景注入防坑 | 涉及 `tools/`、瓦片贴图、场景脚本注入 | [godot-tooling.md](docs/agents/skills/godot-tooling.md) |
 | 规则与算法（C#） | 玩法规则唯一实现、搜索、生成、评分；`LevelState.gd` 仅作适配 | 求解器 / 生成器 / 规则变更 / 性能 | —（先读 [正式上线待办](docs/planning/正式上线待办.md) 与 [架构说明](docs/architecture/架构说明.md) §1.1） |
@@ -155,13 +157,14 @@
 | [docs/planning/过时/](docs/planning/过时/) | v3 生成 / 评分 / 自由模式 / 开发索引 / 评分训练集 / 状态机等历史规划稿（**已过时**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
-| [docs/agents/skills/](docs/agents/skills/) | 8 个技能（见 §3） |
+| [docs/agents/skills/](docs/agents/skills/) | 9 个技能（见 §3） |
+| [docs/art/风格圣经与锚点索引.md](docs/art/风格圣经与锚点索引.md) | 路线 B 正式美术风格圣经、权威色板、章节生态与人物/元素锚点卡索引 |
 
 ### 4.4 代码与内容模块
 
 | 模块 | 位置 | 职责 |
 | ---- | ---- | ---- |
-| Autoload | `Scripts/Autoload/` + `Scenes/UI/ButtonAudio.tscn` / `Scenes/Audio/SfxManager.tscn` | 顶层状态 / 信号总线 / 存档 / 按钮音 / 玩法音效 |
+| Autoload | `Scripts/Autoload/` + `Scenes/UI/ButtonAudio.tscn` / `Scenes/Audio/SfxManager.tscn` | 构建身份 / 用户目录迁移 / 顶层状态 / 信号总线 / 存档 / 设置与隐私同意 / 遥测 / 按钮音 / 玩法音效 |
 | 规则适配层 | `Scripts/Systems/LevelState.gd` | 转发 C# `RuleState` 并同步 trail / max_len / steps 等表现字段；规则唯一实现在 `Scripts/Algorithms/`，**改规则先改 C#** |
 | 表现层 | `Scripts/Systems/Level.gd` | 场景节点 / 动画 / HUD / 剧情 / 输入；只做表现同步，不另写一套规则 |
 | 网格数据 | `Scripts/Systems/GridSystem.gd` | 可走判定 / BFS（无物理碰撞） |

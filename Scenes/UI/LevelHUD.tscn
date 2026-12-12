@@ -376,6 +376,26 @@ text = "Esc"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="QAWatermark" type="Label" parent="Root" unique_id=216658127]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -230.0
+offset_top = 18.0
+offset_right = -28.0
+offset_bottom = 54.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.62, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.28, 0.19, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 24
+text = "QA BUILD"
+horizontal_alignment = 2
+vertical_alignment = 1
+
 [node name="TagList" type="Label" parent="Root" unique_id=216658126]
 visible = false
 layout_mode = 1

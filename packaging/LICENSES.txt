@@ -1,0 +1,23 @@
+Algee & Blooms — 第三方组件与许可证
+========================================
+
+1. 游戏本体（代码、场景、美术、音频）
+   MIT License
+   完整文本见本目录 LICENSE。
+
+2. Godot Engine 4.7.1
+   MIT License
+   完整文本见本目录 GODOT_LICENSE.txt。
+   https://godotengine.org/
+
+3. ZCOOL KuaiLe 字体
+   SIL Open Font License 1.1
+   完整文本见本目录 ZCOOLKuaiLe-OFL.txt。
+   版权归字体作者所有。
+
+4. .NET Runtime 8
+   MIT License
+   随 data_Growth_windows_x86_64 目录分发；版权归 .NET Foundation 及贡献者。
+   https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+如对许可证有疑问，请通过 PRIVACY.txt 中的联系方式联系数据控制者。

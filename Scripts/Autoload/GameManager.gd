@@ -48,6 +48,7 @@ var generated_existence_status := ""
 var generated_tmax := 0
 var generated_score := 0
 var generated_score_tier := ""
+var generated_scoring_version := 0
 var generated_steps := 0
 var generated_tags: Array = []
 ## 评分 v3 交互特征（H / Deception / Cuts / Contention / L_tight），写入评分记录
@@ -75,23 +76,50 @@ var _loading_apply_floor := false
 
 
 func _ready() -> void:
-	_load_balance()
-	state = State.MENU
 	var args := OS.get_cmdline_user_args()
 	for arg in args:
-		if arg.begins_with("--generator="):
-			generated_generator_model = arg.trim_prefix("--generator=")
-		elif arg.begins_with("--model="):
-			generated_obstacle_model = arg.trim_prefix("--model=")
-		elif arg.begins_with("--tier="):
-			generated_tier = arg.trim_prefix("--tier=")
-		elif arg.begins_with("--seed="):
-			_cli_seed = int(arg.trim_prefix("--seed="))
-	if "--generated-smoke" in args:
+		if arg == "--build-info":
+			_print_build_info()
+			get_tree().quit(0)
+			return
+		if arg.begins_with("--build-info-file="):
+			_write_build_info_file(arg.trim_prefix("--build-info-file="))
+			get_tree().quit(0)
+			return
+	_load_balance()
+	state = State.MENU
+	if BuildInfo.is_qa() or BuildInfo.is_dev():
+		for arg in args:
+			if arg.begins_with("--generator="):
+				generated_generator_model = arg.trim_prefix("--generator=")
+			elif arg.begins_with("--model="):
+				generated_obstacle_model = arg.trim_prefix("--model=")
+			elif arg.begins_with("--tier="):
+				generated_tier = arg.trim_prefix("--tier=")
+			elif arg.begins_with("--seed="):
+				_cli_seed = int(arg.trim_prefix("--seed="))
+	if "--generated-smoke" in args and (BuildInfo.is_qa() or BuildInfo.is_dev()):
 		automation_run = true
 		call_deferred("_run_generated_smoke")
-	elif "--generated-play" in args:
+	elif "--generated-play" in args and (BuildInfo.is_qa() or BuildInfo.is_dev()):
 		call_deferred("_auto_start_generated_play")
+
+
+func _print_build_info() -> void:
+	if BuildInfo.generator_version == 0:
+		_ensure_generation_service()
+	print(JSON.stringify(BuildInfo.as_dict()))
+
+
+func _write_build_info_file(path: String) -> void:
+	if BuildInfo.generator_version == 0:
+		_ensure_generation_service()
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("GameManager: 无法写 build-info 文件 %s" % path)
+		return
+	f.store_string(JSON.stringify(BuildInfo.as_dict()))
+	f.close()
 
 
 func _exit_tree() -> void:
@@ -205,6 +233,7 @@ func _ensure_generation_service() -> void:
 		return
 	_generation = load(GENERATION_SERVICE_SCRIPT).new()
 	_generation.call("SetupCache", "", 50)
+	BuildInfo.generator_version = int(_generation.call("GetGeneratorVersion"))
 
 
 ## 加载屏判定：结果是否可用（含档位分数下限）。
@@ -240,13 +269,15 @@ func poll_generated_route() -> Dictionary:
 		if score > 0:
 			generated_score = score
 			generated_score_tier = _score_tier(generated_score)
-		print("[Generated] route found steps=%d score=%d elapsed=%dms" % [
-			generated_steps, generated_score, int(data.get("elapsed_ms", 0))])
+		if BuildInfo.is_qa() or BuildInfo.is_dev():
+			print("[Generated] route found steps=%d score=%d elapsed=%dms" % [
+				generated_steps, generated_score, int(data.get("elapsed_ms", 0))])
 		return data
 	if status == "unknown":
 		generated_route_status = "unknown"
 		generated_route = ""
-		print("[Generated] route unknown: %s" % str(data.get("reason", "")))
+		if BuildInfo.is_qa() or BuildInfo.is_dev():
+			print("[Generated] route unknown: %s" % str(data.get("reason", "")))
 		return data
 	return {}
 
@@ -269,6 +300,7 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	generated_tmax = int(data.get("tmax", 0))
 	generated_score = int(data.get("score", 0))
 	generated_score_tier = str(data.get("score_tier", ""))
+	generated_scoring_version = int(data.get("scoring_version", 0))
 	if generated_score_tier.is_empty():
 		generated_score_tier = _score_tier(generated_score)
 	generated_steps = int(data.get("steps", 0))
@@ -285,10 +317,11 @@ func apply_generated_result(data: Dictionary, seed_value: int) -> bool:
 	generated_features = features if typeof(features) == TYPE_DICTIONARY else {}
 	var certificate: Variant = data.get("certificate", {})
 	generated_certificate = certificate if typeof(certificate) == TYPE_DICTIONARY else {}
-	print("[Generated] seed=%d tier=%s mode=%s/%s model=%s/%s score=%d(%s) steps=%d" % [
-		generated_seed, generated_tier, generated_generation_mode, generated_template_id,
-		generated_generator_model, generated_obstacle_model,
-		generated_score, generated_score_tier, generated_steps])
+	if BuildInfo.is_qa() or BuildInfo.is_dev():
+		print("[Generated] seed=%d tier=%s mode=%s/%s model=%s/%s score=%d(%s) steps=%d" % [
+			generated_seed, generated_tier, generated_generation_mode, generated_template_id,
+			generated_generator_model, generated_obstacle_model,
+			generated_score, generated_score_tier, generated_steps])
 	current_level_scene = GENERATED_LEVEL_SCENE
 	state = State.PLAYING
 	change_scene(GENERATED_LEVEL_SCENE)
@@ -386,8 +419,9 @@ func _generated_acceptable(data: Dictionary, tier: String, apply_floor: bool) ->
 	var score := int(data.get("score", 0))
 	var floor_score := _score_floor(tier)
 	if score < floor_score:
-		print("[Generated] rejected seed=%d score=%d < floor=%d (%s)" % [
-			int(data.get("seed", 0)), score, floor_score, tier])
+		if BuildInfo.is_qa() or BuildInfo.is_dev():
+			print("[Generated] rejected seed=%d score=%d < floor=%d (%s)" % [
+				int(data.get("seed", 0)), score, floor_score, tier])
 		return false
 	return true
 
@@ -499,6 +533,7 @@ func back_to_level_select() -> void:
 	generated_existence_status = ""
 	generated_features = {}
 	generated_certificate = {}
+	generated_scoring_version = 0
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(level_select_scene)
@@ -513,6 +548,7 @@ func back_to_main_menu() -> void:
 	generated_existence_status = ""
 	generated_features = {}
 	generated_certificate = {}
+	generated_scoring_version = 0
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(main_menu_scene)

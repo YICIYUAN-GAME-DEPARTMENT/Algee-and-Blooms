@@ -8,6 +8,7 @@ extends Control
 @onready var _settings: Button = $MenuFrame/Margin/Content/SettingsButton
 @onready var _quit: Button = $MenuFrame/Margin/Content/QuitButton
 @onready var _settings_overlay: Control = $SettingsOverlay
+@onready var _privacy: Control = $PrivacyConsent
 
 
 func _ready() -> void:
@@ -16,7 +17,11 @@ func _ready() -> void:
 	_settings.pressed.connect(_open_settings)
 	_quit.pressed.connect(_on_quit)
 	_settings_overlay.connect("closed", _on_settings_closed)
-	_start.grab_focus()
+	_privacy.connect("closed", _on_privacy_closed)
+	if BuildInfo.is_release() and Telemetry.consent == Telemetry.Consent.UNKNOWN:
+		_privacy.call("open")
+	else:
+		_start.grab_focus()
 
 
 func _on_start() -> void:
@@ -37,6 +42,10 @@ func _open_settings() -> void:
 
 func _on_settings_closed() -> void:
 	_settings.grab_focus()
+
+
+func _on_privacy_closed() -> void:
+	_start.grab_focus()
 
 
 func _on_quit() -> void:

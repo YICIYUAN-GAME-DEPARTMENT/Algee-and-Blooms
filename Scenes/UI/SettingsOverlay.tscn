@@ -274,6 +274,69 @@ size_flags_horizontal = 4
 text = "恢复默认键位"
 script = ExtResource("3_button")
 
+[node name="Privacy" type="VBoxContainer" parent="Center/Panel/Content/Tabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TelemetryRow" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Privacy"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="TelemetryLabel" type="Label" parent="Center/Panel/Content/Tabs/Privacy/TelemetryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "匿名游玩统计"
+vertical_alignment = 1
+
+[node name="TelemetryToggle" type="CheckButton" parent="Center/Panel/Content/Tabs/Privacy/TelemetryRow"]
+layout_mode = 2
+focus_mode = 0
+
+[node name="PrivacyHint" type="Label" parent="Center/Panel/Content/Tabs/Privacy"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 22
+text = "仅保存在本机，可在下方导出或删除；不上传服务器。"
+autowrap_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Privacy"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ExportDiagnostics" type="Button" parent="Center/Panel/Content/Tabs/Privacy/Actions"]
+custom_minimum_size = Vector2(230, 58)
+layout_mode = 2
+text = "导出诊断包"
+script = ExtResource("3_button")
+
+[node name="OpenDataDir" type="Button" parent="Center/Panel/Content/Tabs/Privacy/Actions"]
+custom_minimum_size = Vector2(200, 58)
+layout_mode = 2
+text = "打开数据目录"
+script = ExtResource("3_button")
+
+[node name="DeleteData" type="Button" parent="Center/Panel/Content/Tabs/Privacy/Actions"]
+custom_minimum_size = Vector2(200, 58)
+layout_mode = 2
+text = "删除本地数据"
+script = ExtResource("3_button")
+
+[node name="VersionLabel" type="Label" parent="Center/Panel/Content/Tabs/Privacy"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 20
+text = "版本"
+
+[node name="PolicyButton" type="Button" parent="Center/Panel/Content/Tabs/Privacy"]
+custom_minimum_size = Vector2(260, 58)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "查看隐私说明"
+script = ExtResource("3_button")
+
 [node name="Back" type="Button" parent="Center/Panel/Content"]
 custom_minimum_size = Vector2(280, 72)
 layout_mode = 2
@@ -281,3 +344,8 @@ size_flags_horizontal = 4
 theme_type_variation = &"PrimaryButton"
 text = "返回"
 script = ExtResource("3_button")
+[node name="DeleteConfirm" type="ConfirmationDialog" parent="."]
+title = "删除本地数据"
+dialog_text = "将删除本机的遥测事件、诊断包与日志；不会删除存档。此操作不可撤销。"
+ok_button_text = "删除"
+cancel_button_text = "取消"

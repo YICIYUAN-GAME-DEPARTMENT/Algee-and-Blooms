@@ -12,8 +12,7 @@
 /builds/
 webapp/dist/
 
-# ── Export presets (machine-local, may contain keys) ─────────
-export_presets.cfg
+# ── Export presets (build config; no secrets in this project) ─
 export.cfg
 
 # ── Editor user settings ─────────────────────────────────────
@@ -35,10 +34,19 @@ $RECYCLE.BIN/
 !.vscode/launch.json
 !.vscode/tasks.json
 
-# ── .NET build artifacts ─────────────────────────────────────
+# ── .NET / Python build artifacts ────────────────────────────
 bin/
 obj/
 *.tmp.*
+__pycache__/
+*.pyc
+
+# ── Build outputs / generated build info ─────────────────────
+/build/
+Scripts/Generated/
+*.pdb
+data/telemetry/
+packaging/*.zip
 
 # ── Logs / temp / generated reports ──────────────────────────
 *.log

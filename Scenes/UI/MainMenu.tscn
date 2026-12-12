@@ -5,6 +5,7 @@
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="3_theme"]
 [ext_resource type="Script" uid="uid://dqob88e71yqmj" path="res://Scripts/UI/JuicyButton.gd" id="4_button"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsOverlay.tscn" id="5_settings"]
+[ext_resource type="PackedScene" path="res://Scenes/UI/PrivacyConsent.tscn" id="6_privacy"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_jex3y"]
 
@@ -166,3 +167,5 @@ text = "退出"
 script = ExtResource("4_button")
 
 [node name="SettingsOverlay" parent="." instance=ExtResource("5_settings")]
+
+[node name="PrivacyConsent" parent="." instance=ExtResource("6_privacy")]
