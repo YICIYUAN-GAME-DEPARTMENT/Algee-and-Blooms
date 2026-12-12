@@ -83,6 +83,7 @@ public partial class CoreTests : Node
         await TestV6WitnessReplay();
         TestScoreAnchors();
         TestLargeSize();
+        TestV62All();
 
         GD.Print($"=== CoreTests: {_passed} passed, {_failed} failed ===");
         GetTree().Quit(_failed == 0 ? 0 : 1);
@@ -2053,7 +2054,7 @@ public partial class CoreTests : Node
         string baseRoute = doc.RootElement.GetProperty("route").GetString() ?? "";
 
         LevelSpec ring = RingStageBuilder.Build();
-        Check(ring.Floor.Count + ring.Obstacles.Count == 151 && ring.Obstacles.Count == 43
+        Check(ring.Floor.Count + ring.Obstacles.Count == 152 && ring.Obstacles.Count == 43
             && ring.Foods.Count == 5 && ring.MechCenters.Count == 2,
             $"RingStageBuilder: floor+obs={ring.Floor.Count + ring.Obstacles.Count} " +
             $"obstacles={ring.Obstacles.Count} foods={ring.Foods.Count} mech={ring.MechCenters.Count}");

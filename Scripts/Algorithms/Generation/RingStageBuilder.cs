@@ -82,6 +82,8 @@ public static class RingStageBuilder
                         mechCenters.Add(cell);
                         break;
                     case 'X':
+                        // 花簇中心：与手编关一致，保留 floor 再叠加 obstacle。
+                        spec.Floor.Add(cell);
                         spec.Obstacles.Add(cell);
                         mechCenters.Add(cell);
                         break;

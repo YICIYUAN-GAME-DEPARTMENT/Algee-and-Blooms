@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
 using Growth.Algorithms;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Generation;
 using Growth.Algorithms.Scoring;
 using Growth.Algorithms.Search;
@@ -32,6 +33,10 @@ namespace Growth.Tools;
 public partial class GeneratorBench : Node
 {
     private const int ScoringVersion = 2;
+    // 长跑批时保持 C# RefCounted 脚本资源存活，避免原生脚本缓存被回收后
+    // 在 new RuleState() / new ExactBfsSolver() 时触发 script.is_null()。
+    private static Script _ruleStateScript;
+    private static Script _exactSolverScript;
     private static readonly string[] TagNames =
     {
         "false_shortcut", "gate_sequence", "forced_truncation", "overshoot_return",
@@ -39,9 +44,46 @@ public partial class GeneratorBench : Node
         "tight_budget", "no_mechanism", "dense_maze",
     };
 
+    // 编辑器 F6 运行参数：没有命令行 --mode 时使用这些 Inspector 值。
+    [Export] public string Mode { get; set; } = "abstract";
+    [Export] public string Levels { get; set; } = "1-7";
+    [Export] public int Seeds { get; set; } = 100;
+    [Export] public string Tiers { get; set; } = "hard,expert";
+    [Export] public string Generator { get; set; } = "motif";
+    [Export] public string OutDir { get; set; } = "res://tests/fixtures/analysis";
+    [Export] public int AnalysisNodes { get; set; } = 200_000;
+    [Export] public int AnalysisRoutes { get; set; } = 64;
+    [Export] public int AnalysisMs { get; set; } = 2_000;
+    [Export] public int SolveNodes { get; set; } = 2_000_000;
+    [Export] public string Model { get; set; } = "poisson";
+    [Export] public int Width { get; set; }
+    [Export] public int Height { get; set; }
+    [Export] public int Candidates { get; set; } = 1;
+    [Export] public int Attempts { get; set; } = 32;
+    [Export] public int Search { get; set; } = 10;
+    [Export] public string Budget { get; set; } = "unlimited";
+    [Export] public int Genver { get; set; } = GenerationService.GeneratorVersion;
+    [Export] public int Determinism { get; set; } = 1;
+    [Export] public int Gate { get; set; } = 1;
+    [Export] public int Adaptive { get; set; } = 1;
+    [Export] public string Stage { get; set; } = "L6";
+    [Export] public string Families { get; set; } = "OpenPath,FoodChain,ObstacleDetour,MechPulse";
+    [Export] public int ExistBudget { get; set; } = 2_000_000;
+    [Export] public int Score { get; set; }
+    [Export] public int ScoreBudget { get; set; } = 4_000_000;
+
     public override void _Ready()
     {
+        _ruleStateScript = GD.Load<Script>("res://Scripts/Algorithms/RuleState.cs");
+        _exactSolverScript = GD.Load<Script>(
+            "res://Scripts/Algorithms/Search/ExactBfsSolver.cs");
         Dictionary<string, string> args = ParseArgs(OS.GetCmdlineUserArgs());
+        if (!args.ContainsKey("mode"))
+        {
+            args = EditorArgs();
+            GD.Print("[GeneratorBench] 未检测到命令行 --mode，使用 Inspector 参数：" +
+                $"mode={Mode} levels={Levels} seeds={Seeds} tiers={Tiers} generator={Generator}");
+        }
         int seedsPerTier = GetInt(args, "seeds", 60);
         string[] tiers = GetString(args, "tiers", "easy,normal,hard")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -73,10 +115,16 @@ public partial class GeneratorBench : Node
             "physarum" or "flow" => GeneratorModel.Physarum,
             "portfolio" or "hybrid" or "auto" => GeneratorModel.Portfolio,
             "commitment" or "ring" => GeneratorModel.Commitment,
+            "motif" or "motif_route" or "purpose" => GeneratorModel.MotifRoute,
             _ => GeneratorModel.RouteFirst,
         };
 
         string mode = GetString(args, "mode", "generate");
+        if (mode is "abstract" or "analysis" or "v62")
+        {
+            RunAbstractBench(args, seedsPerTier, outDir, genver);
+            return;
+        }
         if (mode is "existence" or "exists" or "existence_only")
         {
             RunExistenceBench(args, seedsPerTier, outDir, genver);
@@ -657,6 +705,436 @@ public partial class GeneratorBench : Node
             $"p95={Percentile(sortedExist, 0.95):F2}");
         GD.Print($"[ExistenceBench] out={benchPath}");
         GetTree().Quit(failed == 0 && determinismOk ? 0 : 1);
+    }
+
+    /// <summary>
+    /// v6.2 抽象分析跑批：
+    ///   --mode=abstract --levels=1-7
+    ///   --mode=abstract --seeds=100 --tiers=hard,expert
+    /// 输出 abstract_gv{N}.json / abstract_summary_gv{N}.json。
+    /// </summary>
+    private void RunAbstractBench(
+        Dictionary<string, string> args, int seeds, string outDir, int genver)
+    {
+        string levelsArg = GetString(args, "levels", "");
+        string generator = GetString(args, "generator", "existence");
+        string[] tiers = GetString(args, "tiers", "hard,expert")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int solveBudget = GetInt(args, "solve_nodes", 2_000_000);
+        int analysisNodes = GetInt(args, "analysis_nodes", 200_000);
+        int analysisRoutes = GetInt(args, "analysis_routes", 64);
+        int analysisMs = GetInt(args, "analysis_ms", 2000);
+        bool checkDeterminism = GetInt(args, "determinism", 1) != 0;
+
+        var routes = LoadAnchorRoutes();
+        var rows = new JsonArray();
+        var timings = new List<double>();
+        int ok = 0;
+        int failed = 0;
+        int analysisOk = 0;
+        int estimated = 0;
+        var bands = new Dictionary<string, int>(StringComparer.Ordinal);
+        var specHashes = new HashSet<string>(StringComparer.Ordinal);
+        var coreHashes = new HashSet<string>(StringComparer.Ordinal);
+        var paramSignatures = new HashSet<string>(StringComparer.Ordinal);
+        var motifRows = 0;
+        int branchSum = 0;
+        double ratioSum = 0;
+        int isolatedTotal = 0;
+        int signatureMatches = 0;
+        int shortcuts = 0;
+
+        void AnalyzeOne(
+            string source, int levelId, long seed, string tier, LevelSpec spec, string route,
+            GenerationResult generated = null, double elapsedMs = -1)
+        {
+            if (spec == null || string.IsNullOrEmpty(route))
+            {
+                failed++;
+                rows.Add(new JsonObject
+                {
+                    ["source"] = source,
+                    ["level"] = levelId,
+                    ["seed"] = seed,
+                    ["tier"] = tier,
+                    ["status"] = "fail",
+                    ["reason"] = "缺少 spec / route",
+                });
+                return;
+            }
+            var watch = Stopwatch.StartNew();
+            SolutionAnalysis analysis;
+            V6Certificate cert;
+            if (generated?.Analysis != null && generated.Certificate != null)
+            {
+                analysis = generated.Analysis;
+                cert = generated.Certificate;
+            }
+            else
+            {
+                var options = new AnalysisOptions
+                {
+                    EnableMultiplicity = true,
+                    MultiplicityNodeBudget = analysisNodes,
+                    MultiplicityMaxRoutes = analysisRoutes,
+                    NearGap = 2,
+                    TimeoutMs = analysisMs,
+                    IgnoreTrace = true,
+                    Nodes = new NodeExtractionOptions { IncludeBridgeTraverse = source == "level" },
+                };
+                analysis = SolutionAnalyzer.Analyze(spec, route, options);
+                cert = V6Scorer.Build(spec, route, new V6ScoringOptions
+                {
+                    EnableMultiplicity = false,
+                    EnableAnalysis = true,
+                    PrecomputedAnalysis = analysis,
+                    AnalysisOptions = options,
+                });
+            }
+            watch.Stop();
+            double measuredMs = elapsedMs >= 0 ? elapsedMs : watch.Elapsed.TotalMilliseconds;
+            timings.Add(measuredMs);
+
+            var row = new JsonObject
+            {
+                ["source"] = source,
+                ["level"] = levelId,
+                ["seed"] = seed,
+                ["tier"] = tier,
+                ["status"] = analysis?.Status ?? "null",
+                ["evidence"] = analysis?.Evidence ?? "",
+                ["steps"] = route.Length,
+                ["node_count"] = analysis?.NodeCount ?? 0,
+                ["node_types"] = ToJsonArray(analysis?.NodeTypes ?? new List<string>()),
+                ["dag_depth"] = analysis?.DagDepth ?? 0,
+                ["m_route"] = analysis?.MRoute ?? 0,
+                ["m_abstract"] = analysis?.MAbstract ?? 0,
+                ["m_causal"] = analysis?.MCausal ?? 0,
+                ["m_estimated"] = analysis?.MEstimated ?? true,
+                ["m_lower_bound"] = analysis?.MAbstractLowerBound ?? 0,
+                ["node_entropy"] = Round3(analysis?.NodeEntropy ?? 0),
+                ["abstract_signature"] = analysis?.AbstractSignature ?? "",
+                ["node_graph_hash"] = analysis?.NodeGraphHash ?? "",
+                ["band"] = cert.Band,
+                ["dv62"] = Round3(cert.DV62),
+                ["ms"] = Round3(measuredMs),
+                ["reason"] = analysis?.Reason ?? "",
+            };
+            MotifStageInfo motif = generated?.Motif;
+            if (motif != null)
+            {
+                motifRows++;
+                specHashes.Add(motif.SpecHash);
+                coreHashes.Add(motif.CoreHash);
+                paramSignatures.Add(motif.ParamSignature);
+                branchSum += motif.BranchCount;
+                ratioSum += motif.WalkableRatio;
+                isolatedTotal += motif.IsolatedFloor;
+                if (motif.SignatureMatched)
+                {
+                    signatureMatches++;
+                }
+                if (motif.Shortcut)
+                {
+                    shortcuts++;
+                }
+                row["gadget_sequence"] = motif.GadgetSequence;
+                row["param_signature"] = motif.ParamSignature;
+                row["spec_hash"] = motif.SpecHash;
+                row["core_hash"] = motif.CoreHash;
+                row["branch_count"] = motif.BranchCount;
+                row["walkable_ratio"] = Round3(motif.WalkableRatio);
+                row["isolated_floor"] = motif.IsolatedFloor;
+                row["signature_match"] = motif.SignatureMatched;
+                row["signature_estimated"] = motif.SignatureEstimated;
+                row["signature_reason"] = motif.SignatureReason;
+                row["shortcut"] = motif.Shortcut;
+                row["gate_margin"] = motif.GateMargin;
+                row["static_steps"] = motif.StaticSteps;
+            }
+            rows.Add(row);
+
+            if (analysis != null && analysis.IsUsable)
+            {
+                analysisOk++;
+                ok++;
+                if (analysis.MEstimated)
+                {
+                    estimated++;
+                }
+                string band = cert.Band;
+                bands[band] = bands.TryGetValue(band, out int count) ? count + 1 : 1;
+            }
+            else
+            {
+                failed++;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(levelsArg))
+        {
+            foreach (int id in ParseLevelIds(levelsArg))
+            {
+                string specJson = Godot.FileAccess.GetFileAsString($"res://tests/fixtures/anchors/level_{id:00}.json");
+                if (string.IsNullOrEmpty(specJson))
+                {
+                    continue;
+                }
+                LevelSpec spec = LevelSpec.FromJson(specJson);
+                string route = routes.TryGetValue(id, out string known) ? known : "";
+                if (string.IsNullOrEmpty(route))
+                {
+                    var state = new RuleState();
+                    state.Setup(spec);
+                    SearchReport report = new ExactBfsSolver().SolveAStarReport(
+                        state, solveBudget, new SearchOptions { IgnoreTrace = true });
+                    route = report.Status == "SOLVABLE" ? report.Route : "";
+                }
+                AnalyzeOne("level", id, id, "handmade", spec, route);
+            }
+        }
+        else
+        {
+            foreach (string tier in tiers)
+            {
+                for (long seed = 1; seed <= Math.Max(0, seeds); seed++)
+                {
+                    GenerationResult generated;
+                    var genWatch = Stopwatch.StartNew();
+                    if (generator is "motif" or "motif_route" or "purpose")
+                    {
+                        generated = MotifRouteGenerator.Generate(seed, tier,
+                            new MotifRouteGenerator.Options { Attempts = 4 });
+                    }
+                    else
+                    {
+                        var cfg = new GeneratorConfig
+                        {
+                            Seed = seed,
+                            Difficulty = tier,
+                            GeneratorModel = GeneratorModel.Existence,
+                            Candidates = 1,
+                            SearchAttempts = 1,
+                            EnableFairnessGate = false,
+                        };
+                        var job = new GenerationJob(cfg, GenerationBudget.Unlimited());
+                        generated = job.RunToCompletion();
+                    }
+                    genWatch.Stop();
+                    if (generated == null || !generated.Success || generated.Spec == null)
+                    {
+                        failed++;
+                        rows.Add(new JsonObject
+                        {
+                            ["source"] = "seed",
+                            ["seed"] = seed,
+                            ["tier"] = tier,
+                            ["status"] = "fail",
+                            ["reason"] = generated?.Reason ?? "生成失败",
+                        });
+                        continue;
+                    }
+                    string route = generated.Solution?.Route ?? "";
+                    if (string.IsNullOrEmpty(route))
+                    {
+                        var state = new RuleState();
+                        state.Setup(generated.Spec);
+                        SearchReport report = new ExactBfsSolver().SolveAStarReport(
+                            state, solveBudget, new SearchOptions { IgnoreTrace = true });
+                        route = report.Status == "SOLVABLE" ? report.Route : "";
+                    }
+                    AnalyzeOne("seed", 0, seed, tier, generated.Spec, route, generated,
+                        genWatch.Elapsed.TotalMilliseconds);
+                    if (checkDeterminism && seed <= 3)
+                    {
+                        GenerationResult repeat;
+                        if (generator is "motif" or "motif_route" or "purpose")
+                        {
+                            repeat = MotifRouteGenerator.Generate(seed, tier,
+                                new MotifRouteGenerator.Options { Attempts = 4 });
+                        }
+                        else
+                        {
+                            var cfg = new GeneratorConfig
+                            {
+                                Seed = seed,
+                                Difficulty = tier,
+                                GeneratorModel = GeneratorModel.Existence,
+                                Candidates = 1,
+                                SearchAttempts = 1,
+                                EnableFairnessGate = false,
+                            };
+                            repeat = new GenerationJob(cfg, GenerationBudget.Unlimited())
+                                .RunToCompletion();
+                        }
+                        bool same = repeat?.Spec?.ToJson() == generated.Spec.ToJson();
+                        rows.Add(new JsonObject
+                        {
+                            ["source"] = "determinism",
+                            ["seed"] = seed,
+                            ["tier"] = tier,
+                            ["status"] = same ? "ok" : "mismatch",
+                        });
+                        if (!same)
+                        {
+                            failed++;
+                        }
+                    }
+                }
+            }
+        }
+
+        var ordered = timings.OrderBy(value => value).ToList();
+        var bandsJson = new JsonObject();
+        foreach (KeyValuePair<string, int> kv in bands.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            bandsJson[kv.Key] = kv.Value;
+        }
+        var summary = new JsonObject
+        {
+            ["mode"] = "abstract",
+            ["generator_version"] = genver,
+            ["levels"] = levelsArg,
+            ["generator"] = generator,
+            ["tiers"] = ToJsonArray(tiers),
+            ["n"] = rows.Count,
+            ["ok"] = ok,
+            ["fail"] = failed,
+            ["analysis_ok"] = analysisOk,
+            ["estimated"] = estimated,
+            ["bands"] = bandsJson,
+            ["motif"] = new JsonObject
+            {
+                ["rows"] = motifRows,
+                ["unique_spec_rate"] = motifRows > 0
+                    ? Round3(specHashes.Count / (double)motifRows)
+                    : 0,
+                ["unique_core_rate"] = motifRows > 0
+                    ? Round3(coreHashes.Count / (double)motifRows)
+                    : 0,
+                ["unique_param_rate"] = motifRows > 0
+                    ? Round3(paramSignatures.Count / (double)motifRows)
+                    : 0,
+                ["avg_branch_count"] = motifRows > 0
+                    ? Round3(branchSum / (double)motifRows)
+                    : 0,
+                ["avg_walkable_ratio"] = motifRows > 0
+                    ? Round3(ratioSum / motifRows)
+                    : 0,
+                ["isolated_floor_total"] = isolatedTotal,
+                ["signature_match_rate"] = motifRows > 0
+                    ? Round3(signatureMatches / (double)motifRows)
+                    : 0,
+                ["shortcut_rate"] = motifRows > 0
+                    ? Round3(shortcuts / (double)motifRows)
+                    : 0,
+            },
+            ["ms"] = new JsonObject
+            {
+                ["avg"] = Round3(Mean(ordered)),
+                ["p50"] = Round3(Percentile(ordered, 0.50)),
+                ["p95"] = Round3(Percentile(ordered, 0.95)),
+                ["max"] = Round3(ordered.Count > 0 ? ordered[^1] : 0),
+            },
+            ["determinism_checked"] = checkDeterminism,
+        };
+        var bench = new JsonObject
+        {
+            ["meta"] = new JsonObject
+            {
+                ["mode"] = "abstract",
+                ["generator_version"] = genver,
+                ["levels"] = levelsArg,
+                ["generator"] = generator,
+                ["tiers"] = ToJsonArray(tiers),
+                ["analysis_nodes"] = analysisNodes,
+                ["analysis_routes"] = analysisRoutes,
+                ["analysis_ms"] = analysisMs,
+            },
+            ["rows"] = rows,
+        };
+
+        string suffix = string.IsNullOrEmpty(levelsArg)
+            ? $"{string.Join("-", tiers)}_s{seeds}"
+            : "levels";
+        string benchPath = outDir.TrimEnd('/') + $"/abstract_{suffix}_gv{genver}.json";
+        string summaryPath = outDir.TrimEnd('/') + $"/abstract_summary_{suffix}_gv{genver}.json";
+        WriteJson(benchPath, bench);
+        WriteJson(summaryPath, summary);
+
+        GD.Print($"[AbstractBench] n={rows.Count} ok={ok} fail={failed} " +
+            $"analysis_ok={analysisOk} estimated={estimated}");
+        if (motifRows > 0)
+        {
+            GD.Print($"[AbstractBench] motif rows={motifRows} " +
+                $"unique_spec={specHashes.Count / (double)motifRows:P1} " +
+                $"unique_core={coreHashes.Count / (double)motifRows:P1} " +
+                $"signature={signatureMatches / (double)motifRows:P1} " +
+                $"branches={branchSum / (double)motifRows:F2} " +
+                $"walkable={ratioSum / motifRows:P1} " +
+                $"isolated={isolatedTotal} shortcut={shortcuts / (double)motifRows:P1}");
+        }
+        GD.Print($"[AbstractBench] ms avg={Mean(ordered):F2} p95={Percentile(ordered, 0.95):F2}");
+        GD.Print($"[AbstractBench] out={benchPath}");
+        GetTree().Quit(failed == 0 ? 0 : 1);
+    }
+
+    private static Dictionary<int, string> LoadAnchorRoutes()
+    {
+        var routes = new Dictionary<int, string>();
+        string goldenJson = Godot.FileAccess.GetFileAsString("res://tests/fixtures/levels_expected.json");
+        if (!string.IsNullOrEmpty(goldenJson))
+        {
+            using JsonDocument doc = JsonDocument.Parse(goldenJson);
+            foreach (JsonElement level in doc.RootElement.GetProperty("levels").EnumerateArray())
+            {
+                routes[level.GetProperty("level_id").GetInt32()] =
+                    level.GetProperty("route").GetString() ?? "";
+            }
+        }
+        foreach (int id in new[] { 6, 7 })
+        {
+            string witnessJson = Godot.FileAccess.GetFileAsString(
+                $"res://tests/fixtures/witnesses/level_{id:00}.json");
+            if (string.IsNullOrEmpty(witnessJson))
+            {
+                continue;
+            }
+            using JsonDocument doc = JsonDocument.Parse(witnessJson);
+            routes[id] = doc.RootElement.GetProperty("route").GetString() ?? "";
+        }
+        return routes;
+    }
+
+    private static List<int> ParseLevelIds(string value)
+    {
+        var ids = new List<int>();
+        if (string.IsNullOrEmpty(value) || value.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            for (int i = 1; i <= 7; i++)
+            {
+                ids.Add(i);
+            }
+            return ids;
+        }
+        foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int dash = part.IndexOf('-');
+            if (dash > 0
+                && int.TryParse(part[..dash], out int from)
+                && int.TryParse(part[(dash + 1)..], out int to))
+            {
+                for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+                {
+                    ids.Add(i);
+                }
+            }
+            else if (int.TryParse(part, out int id))
+            {
+                ids.Add(id);
+            }
+        }
+        return ids;
     }
 
     /// <summary>
@@ -1351,6 +1829,40 @@ public partial class GeneratorBench : Node
         }
         var options = new JsonSerializerOptions { WriteIndented = true };
         File.WriteAllText(globalPath, node.ToJsonString(options) + "\n", new UTF8Encoding(false));
+    }
+
+    /// <summary>把 Inspector 导出参数转成与命令行一致的字典（编辑器 F6 用）。</summary>
+    private Dictionary<string, string> EditorArgs()
+    {
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["mode"] = Mode,
+            ["levels"] = Levels,
+            ["seeds"] = Seeds.ToString(),
+            ["tiers"] = Tiers,
+            ["generator"] = Generator,
+            ["out"] = OutDir,
+            ["analysis_nodes"] = AnalysisNodes.ToString(),
+            ["analysis_routes"] = AnalysisRoutes.ToString(),
+            ["analysis_ms"] = AnalysisMs.ToString(),
+            ["solve_nodes"] = SolveNodes.ToString(),
+            ["model"] = Model,
+            ["width"] = Width.ToString(),
+            ["height"] = Height.ToString(),
+            ["candidates"] = Candidates.ToString(),
+            ["attempts"] = Attempts.ToString(),
+            ["search"] = Search.ToString(),
+            ["budget"] = Budget,
+            ["genver"] = Genver.ToString(),
+            ["determinism"] = Determinism.ToString(),
+            ["gate"] = Gate.ToString(),
+            ["adaptive"] = Adaptive.ToString(),
+            ["stage"] = Stage,
+            ["families"] = Families,
+            ["exist_budget"] = ExistBudget.ToString(),
+            ["score"] = Score.ToString(),
+            ["score_budget"] = ScoreBudget.ToString(),
+        };
     }
 
     private static Dictionary<string, string> ParseArgs(string[] args)

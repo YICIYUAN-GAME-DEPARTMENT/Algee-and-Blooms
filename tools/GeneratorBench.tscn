@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://c2cb50eowah4b"]
 
-[ext_resource type="Script" path="res://tools/GeneratorBench.cs" id="1_bench"]
+[ext_resource type="Script" uid="uid://i5m35ojiclcg" path="res://tools/GeneratorBench.cs" id="1_bench"]
 
-[node name="GeneratorBench" type="Node"]
+[node name="GeneratorBench" type="Node" unique_id=2103672203]
 script = ExtResource("1_bench")

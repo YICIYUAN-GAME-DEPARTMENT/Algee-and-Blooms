@@ -19,6 +19,8 @@ public sealed class BoundedRouteEnumerator
         public int Nodes { get; set; }
         /// <summary>按（胜利路线长度 → 条数）分组；用于最优 / 近优多重解统计。</summary>
         public Dictionary<int, int> CountBySteps { get; set; } = new();
+        /// <summary>CollectRoutes=true 时收集到的代表路线（每个状态去重后一条）。</summary>
+        public List<string> Routes { get; set; } = new();
     }
 
     private static readonly Cell[] Directions =
@@ -84,9 +86,17 @@ public sealed class BoundedRouteEnumerator
     private int _count;
     private bool _truncated;
     private readonly Dictionary<int, int> _countBySteps = new();
+    private bool _collectRoutes;
+    private bool _ignoreTrace;
+    private int _maxRoutes;
+    private char[] _path;
+    private readonly List<string> _routes = new();
+    private int _maxMilliseconds;
+    private long _startedTicks;
 
     public Result Enumerate(LevelSpec spec, int maxSteps, int nodeBudget, int maxCount = 2000,
-        RuleState reusableState = null)
+        RuleState reusableState = null, bool collectRoutes = false, bool ignoreTrace = false,
+        int maxMilliseconds = 0)
     {
         var result = new Result();
         if (maxSteps < 1)
@@ -108,6 +118,13 @@ public sealed class BoundedRouteEnumerator
         _truncated = false;
         _countBySteps.Clear();
         _visited.Clear();
+        _collectRoutes = collectRoutes;
+        _ignoreTrace = ignoreTrace;
+        _maxRoutes = Math.Max(maxCount, 1);
+        _routes.Clear();
+        _path = _collectRoutes ? new char[Math.Max(_maxSteps, 1)] : null;
+        _maxMilliseconds = Math.Max(0, maxMilliseconds);
+        _startedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
 
         BuildIndexes(spec);
         BuildDistToGoal(spec);
@@ -118,6 +135,7 @@ public sealed class BoundedRouteEnumerator
         result.Truncated = _truncated;
         result.Nodes = _nodes;
         result.CountBySteps = new Dictionary<int, int>(_countBySteps);
+        result.Routes = _collectRoutes ? new List<string>(_routes) : new List<string>();
         return result;
     }
 
@@ -172,10 +190,20 @@ public sealed class BoundedRouteEnumerator
             _truncated = true;
             return;
         }
-        if ((_nodes & 0x1FF) == 0 && GenerationTrace.Expired)
+        if ((_nodes & 0x1FF) == 0 && !_ignoreTrace && GenerationTrace.Expired)
         {
             _truncated = true;
             return;
+        }
+        if (_maxMilliseconds > 0 && (_nodes & 0x1FF) == 0)
+        {
+            double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _startedTicks)
+                * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            if (elapsedMs >= _maxMilliseconds)
+            {
+                _truncated = true;
+                return;
+            }
         }
         if (st.Head.Equals(_goal))
         {
@@ -183,6 +211,14 @@ public sealed class BoundedRouteEnumerator
             _countBySteps[steps] = _countBySteps.TryGetValue(steps, out int bySteps)
                 ? bySteps + 1
                 : 1;
+            if (_collectRoutes && _path != null)
+            {
+                _routes.Add(new string(_path, 0, Math.Min(steps, _path.Length)));
+                if (_routes.Count >= _maxRoutes)
+                {
+                    _truncated = true;
+                }
+            }
             if (_count >= _maxCount)
             {
                 _truncated = true;
@@ -238,6 +274,10 @@ public sealed class BoundedRouteEnumerator
         for (int i = 0; i < orderedCount; i++)
         {
             Cell dir = ordered[i];
+            if (_path != null && steps < _path.Length)
+            {
+                _path[steps] = CharForDir(dir);
+            }
             RuleState.RuleSnapshot snapshot = st.CaptureState();
             st.Step(new Vector2I(dir.X, dir.Y));
             Dfs(st, steps + 1);
@@ -247,6 +287,27 @@ public sealed class BoundedRouteEnumerator
                 return;
             }
         }
+    }
+
+    private static char CharForDir(Cell dir)
+    {
+        if (dir.Equals(new Cell(-1, 0)))
+        {
+            return 'A';
+        }
+        if (dir.Equals(new Cell(1, 0)))
+        {
+            return 'D';
+        }
+        if (dir.Equals(new Cell(0, -1)))
+        {
+            return 'W';
+        }
+        if (dir.Equals(new Cell(0, 1)))
+        {
+            return 'S';
+        }
+        return '?';
     }
 
     private int DistToGoal(Cell cell)

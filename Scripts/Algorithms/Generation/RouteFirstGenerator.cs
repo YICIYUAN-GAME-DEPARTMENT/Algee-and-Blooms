@@ -19,6 +19,10 @@ public sealed class GeneratorConfig
     public int MaxAttempts { get; set; } = 48;
     /// <summary>每个候选最多成功构建几次来逼近目标分（失败重试不计入）。</summary>
     public int SearchAttempts { get; set; } = 10;
+    /// <summary>单次精确求解预算；运行时用默认值，直接单候选调用可下调。</summary>
+    public int SolveBudget { get; set; } = 1_200_000;
+    /// <summary>路线外移花瓣的探测求解预算。</summary>
+    public int ProbeSolveBudget { get; set; } = 300_000;
     /// <summary>每关生成多少个候选，再按目标难度分选。</summary>
     public int Candidates { get; set; } = 4;
     public string Difficulty { get; set; } = "normal";
@@ -50,6 +54,10 @@ public sealed class GenerationResult
     public LevelScore Score { get; set; }
     /// <summary>V6 承诺证书（只对最终选中结果计算；不改变现有展示分）。</summary>
     public V6Certificate Certificate { get; set; }
+    /// <summary>v6.2 目的节点分析（有规范路线时填充；只用于证书 / bench / 缓存）。</summary>
+    public Analysis.SolutionAnalysis Analysis { get; set; }
+    /// <summary>v6.2 Motif 2.0 舞台元数据（gadget 序列 / 填充指标 / 签名匹配）。</summary>
+    public MotifStageInfo Motif { get; set; }
     public Dictionary<string, double> Metrics { get; set; } = new();
     public string Reason { get; set; } = "";
     /// <summary>实际生成模式：template / fallback / route_first。</summary>
@@ -199,6 +207,76 @@ public partial class RouteFirstGenerator : RefCounted
     internal static GenerationResult GenerateCore(GeneratorConfig cfg)
     {
         return new GenerationJob(cfg, GenerationBudget.Unlimited()).RunToCompletion();
+    }
+
+    /// <summary>
+    /// 生成兜底：直走廊 + 9 步规范路线。仅在其他候选全部失败时使用，
+    /// 保证返回可玩关卡而不是“生成不可用”；不参与质量排序。
+    /// </summary>
+    public static GenerationResult BuildEmergencyResult(GeneratorConfig cfg)
+    {
+        const int width = 12;
+        const int height = 5;
+        const int routeLength = 9;
+        var spec = new LevelSpec
+        {
+            SchemaVersion = 2,
+            Seed = cfg?.Seed ?? 0,
+            LevelId = cfg?.LevelIndex ?? 0,
+            Name = "EmergencyCorridor",
+            Tier = cfg?.Difficulty ?? "normal",
+            Origin = Cell.Zero,
+            Width = width,
+            Height = height,
+            Spawn = new Cell(1, 2),
+            Goal = new Cell(10, 2),
+            InitialMaxLen = 12,
+            FoodLenGain = 2,
+            GrowthInterval = 6,
+            MechanismCap = 4,
+            TargetSteps = routeLength,
+            GenerationSource = "noise",
+            ParamSignature = "Emergency|L0=12|G=2|I=6|cap=4",
+        };
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                spec.Floor.Add(new Cell(x, y));
+            }
+        }
+        string route = new string('D', routeLength);
+        return new GenerationResult
+        {
+            Success = true,
+            Spec = spec,
+            Solution = new LevelSolution
+            {
+                Status = "SOLVABLE",
+                Steps = routeLength,
+                Route = route,
+                SolverVersion = 1,
+            },
+            Score = new LevelScore
+            {
+                Total = 40,
+                Difficulty = 40,
+                Quality = 40,
+                ScoringVersion = 2,
+                TargetSteps = routeLength,
+                TargetMiss = false,
+            },
+            Metrics = new Dictionary<string, double>
+            {
+                ["emergency_fallback"] = 1,
+            },
+            Reason = "生成兜底：直走廊",
+            GenerationMode = "fallback",
+            TemplateId = "emergency",
+            TargetSteps = routeLength,
+            TargetDelta = 0,
+            TargetMiss = false,
+        };
     }
 
     /// <summary>档位的目标步数区间（供 GenerationJob 采样目标步数）。</summary>
@@ -484,7 +562,7 @@ public partial class RouteFirstGenerator : RefCounted
 
         // v3：尝试把 1–2 片“面包屑”花瓣移到路线外侧，逼出真实绕行；
         // 只有精确求解仍可解且路线确实经过新位置时才保留。
-        ShiftFoodsOffPath(spec, walked, band);
+        ShiftFoodsOffPath(spec, walked, band, cfg.ProbeSolveBudget);
 
         int decoyMin = cfg.Difficulty is "hard" or "expert" ? 1 : 0;
         AddDecoyFoods(rng, spec, walked, route.Length, decoyMin, 2);
@@ -496,7 +574,7 @@ public partial class RouteFirstGenerator : RefCounted
         solveState.Setup(spec);
         solveState.Start();
         var solver = GetSolver();
-        Godot.Collections.Dictionary solved = solver.Solve(solveState, 1_200_000);
+        Godot.Collections.Dictionary solved = solver.Solve(solveState, cfg.SolveBudget);
         string solveStatus = solved["status"].AsString();
         if (solveStatus == "SOLVABLE")
         {
@@ -624,7 +702,8 @@ public partial class RouteFirstGenerator : RefCounted
     /// 把路径上的花瓣移到相邻的路线外格：精确求解仍可解且确实经过新格才保留，
     /// 用来制造“必须绕路吃花”的真实路线（而不是沿路面包屑）。
     /// </summary>
-    private static void ShiftFoodsOffPath(LevelSpec spec, HashSet<Cell> walked, Band band)
+    private static void ShiftFoodsOffPath(LevelSpec spec, HashSet<Cell> walked, Band band,
+        int probeBudget)
     {
         var floorSet = new HashSet<Cell>(spec.Floor);
         var obstacleSet = new HashSet<Cell>(spec.Obstacles);
@@ -662,7 +741,7 @@ public partial class RouteFirstGenerator : RefCounted
                 continue;
             }
             spec.Foods[i] = replacement;
-            if (ProbeSolveVisits(spec, replacement, band.MinSteps))
+            if (ProbeSolveVisits(spec, replacement, band.MinSteps, probeBudget))
             {
                 shifted++;
             }
@@ -674,13 +753,13 @@ public partial class RouteFirstGenerator : RefCounted
     }
 
     /// <summary>探测：完整规则下可解、步数达标、且路线确实经过 target。</summary>
-    private static bool ProbeSolveVisits(LevelSpec spec, Cell target, int minSteps)
+    private static bool ProbeSolveVisits(LevelSpec spec, Cell target, int minSteps, int budget)
     {
         var state = GetProbeState();
         state.Setup(spec);
         state.Start();
         var solver = GetSolver();
-        Godot.Collections.Dictionary solved = solver.Solve(state, 300_000);
+        Godot.Collections.Dictionary solved = solver.Solve(state, Math.Max(1, budget));
         if (solved["status"].AsString() != "SOLVABLE" || solved["steps"].AsInt32() < minSteps)
         {
             return false;

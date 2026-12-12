@@ -1,0 +1,137 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/AcceptancePanel.gd" id="1_panel"]
+
+[node name="AcceptancePanel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_panel")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.09, 0.12, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "验收面板 · Motif 2.0 / v6.2 目的基元"
+
+[node name="Controls" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeLabel" type="Label" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "模式"
+
+[node name="ModeOption" type="OptionButton" parent="Margin/VBox/Controls"]
+layout_mode = 2
+
+[node name="TiersLabel" type="Label" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "档位"
+
+[node name="TiersEdit" type="LineEdit" parent="Margin/VBox/Controls"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "normal,hard,expert"
+
+[node name="SeedsLabel" type="Label" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "seeds/档"
+
+[node name="SeedsSpin" type="SpinBox" parent="Margin/VBox/Controls"]
+layout_mode = 2
+min_value = 1.0
+max_value = 500.0
+value = 30.0
+
+[node name="AttemptsLabel" type="Label" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "attempts"
+
+[node name="AttemptsSpin" type="SpinBox" parent="Margin/VBox/Controls"]
+layout_mode = 2
+min_value = 1.0
+max_value = 64.0
+value = 4.0
+
+[node name="RunButton" type="Button" parent="Margin/VBox/Controls"]
+layout_mode = 2
+text = "运行验收"
+
+[node name="Progress" type="ProgressBar" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+value = 0.0
+
+[node name="Status" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+text = "就绪"
+
+[node name="Results" type="RichTextLabel" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 380)
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+fit_content = false
+scroll_active = true
+
+[node name="Bottom" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SaveButton" type="Button" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+text = "保存报告"
+
+[node name="OpenButton" type="Button" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+text = "打开输出目录"
+
+[node name="Spacer" type="Control" parent="Margin/VBox/Bottom"]
+custom_minimum_size = Vector2(24, 0)
+layout_mode = 2
+
+[node name="PlayHint" type="Label" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+text = "试玩 seed"
+
+[node name="PlaySeedSpin" type="SpinBox" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+min_value = 0.0
+max_value = 999999999.0
+value = 0.0
+
+[node name="PlayTier" type="OptionButton" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+
+[node name="PlayButton" type="Button" parent="Margin/VBox/Bottom"]
+layout_mode = 2
+text = "生成并试玩"

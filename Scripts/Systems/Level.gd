@@ -65,6 +65,7 @@ var _dialogue: DialogueOverlay = null
 var _hint_overlay: HintOverlay = null
 var _hint_route := ""
 var _hint_cache_ready := false
+var _growth_interval: int = 6
 var _hint_used_count := 0
 var _hint_first_step := -1
 ## 玩家实际走出的方向序列（A/D/W/S，仅 accepted 步；评分记录用）
@@ -209,7 +210,7 @@ func _ready() -> void:
 				GameManager.generated_tier)
 		_hud.set_generated_seed(GameManager.generated_seed)
 		_hud.set_tags(GameManager.generated_tags)
-		_fit_camera_to_generated_board()
+		_fit_camera_to_board()
 		_hud.set_level_title("随机关卡")
 		if GameManager.generated_route_status == "pending":
 			_generated_route_pending = true
@@ -217,6 +218,7 @@ func _ready() -> void:
 			_hud.set_level_title("随机关卡 · 解计算中…")
 			set_process(true)
 	else:
+		_fit_camera_to_board()
 		_hud.set_level_title("第 %d 关 · %s" % [level_id, level_name])
 		_hud.set_tags([])
 	_set_head_anchor()
@@ -364,13 +366,12 @@ static func _cell_from_array(raw: Variant) -> Vector2i:
 	return Vector2i.ZERO
 
 
-## 随机关卡相机：按棋盘包围盒居中缩放（仅生成模式；手编关卡仍由作者摆放）。
-func _fit_camera_to_generated_board() -> void:
+## 相机自适应构图：按棋盘包围盒居中缩放并避开顶栏 HUD，背景同步覆盖视口。
+func _fit_camera_to_board() -> void:
 	var cam := get_node_or_null("Cam") as Camera2D
 	var world := get_node_or_null("World") as Node2D
 	if cam == null or world == null:
 		return
-	# 棋盘尺寸按 World 场景放大后的全局像素计算（手编关卡 World.scale = 1.5）
 	var world_scale := world.scale.x
 	var board_px := Vector2(_board_size) * GridMetrics.CELL_PX * world_scale
 	if board_px.x <= 0.0 or board_px.y <= 0.0:
@@ -379,21 +380,28 @@ func _fit_camera_to_generated_board() -> void:
 	var vp := get_viewport()
 	if vp != null:
 		view = vp.get_visible_rect().size
-	var margin := 1.25
-	var fit := minf(1.0, minf(view.x / (board_px.x * margin), view.y / (board_px.y * margin)))
+	var top_pad := 132.0
+	var bottom_pad := 84.0
+	var side_pad := 110.0
+	var avail_w := maxf(view.x - side_pad * 2.0, 320.0)
+	var avail_h := maxf(view.y - top_pad - bottom_pad, 240.0)
+	var raw_fit := minf(avail_w / board_px.x, avail_h / board_px.y)
+	var fit := clampf(raw_fit, 0.65, 1.85)
 	cam.zoom = Vector2(fit, fit)
 	var board_local := Vector2(_board_size) * GridMetrics.CELL_PX
 	var local_center := Vector2(_board_origin) * GridMetrics.CELL_PX + board_local * 0.5
-	cam.position = world.to_global(local_center)
+	var world_center := world.to_global(local_center)
+	# 将棋盘视觉中心略向下移至顶栏与底栏之间的净空中央
+	var y_bias := (top_pad - bottom_pad) * 0.5
+	cam.position = world_center - Vector2(0.0, y_bias / maxf(fit, 0.01))
 	cam.make_current()
 
-	# 背景跟随相机：按可见世界范围放大并居中，避免棋盘外围露出未覆盖区域。
 	var bg := get_node_or_null("World/Bg") as Sprite2D
 	if bg != null and bg.texture != null:
-		var visible_local := view / maxf(fit * world_scale, 0.01)
-		var cover := Vector2(maxf(visible_local.x, board_local.x * margin),
-				maxf(visible_local.y, board_local.y * margin))
-		bg.scale = Vector2(cover.x / bg.texture.get_width(), cover.y / bg.texture.get_height())
+		var visible_local := (view / maxf(fit * world_scale, 0.01)) * 1.08
+		var uniform := maxf(visible_local.x / bg.texture.get_width(),
+				visible_local.y / bg.texture.get_height())
+		bg.scale = Vector2(uniform, uniform)
 		bg.position = world.to_local(cam.position)
 
 
@@ -583,6 +591,7 @@ func _place_player() -> void:
 	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
 	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
 	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = interval
 	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, l0, interval, gain, cap)
 	_player_route = ""
@@ -866,7 +875,8 @@ func _win() -> void:
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
 		_hud.set_hint_available(false)
-		_hud.show_result("胜利！ 步数 %d" % steps, true)
+		var best := -1 if generated_active else SaveManager.best_steps_for("level_%d" % level_id)
+		_hud.show_result("胜利！ 步数 %d" % steps, true, steps, best)
 
 
 ## 判负：只显示底部横幅，不冻结输入/流程（_msg 仅作诊断保留）
@@ -881,6 +891,9 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		await _play_story(story_fail)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
+		var world := get_node_or_null("World") as Node2D
+		if world != null:
+			create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
 		_hud.show_fail_banner()
 
 
@@ -1146,6 +1159,7 @@ func build_spec_snapshot() -> Dictionary:
 	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
 	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
 	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = interval
 	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	return {
 		"schema_version": 2,
@@ -1175,6 +1189,6 @@ func build_spec_snapshot() -> Dictionary:
 
 func _update_hud() -> void:
 	_hud.set_length(state.trail.size(), state.max_len)
-	_hud.set_growth_countdown(state.get_growth_countdown())
+	_hud.set_growth_countdown(state.get_growth_countdown(), _growth_interval)
 	_hud.set_petal_gain(state.food_len_gain)
 	_hud.set_petal_visible(not _foods.is_empty())

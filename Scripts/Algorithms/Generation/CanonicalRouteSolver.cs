@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Godot;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Scoring;
 using Growth.Algorithms.Search;
 
@@ -27,6 +28,7 @@ public partial class CanonicalRouteSolver : RefCounted
     private volatile int _expanded;
     private int _elapsedMs;
     private volatile string _reason = "";
+    private volatile string _analysisJson = "";
 
     public bool Done => _done;
     public string Status => _status;
@@ -36,6 +38,8 @@ public partial class CanonicalRouteSolver : RefCounted
     public int Expanded => _expanded;
     public int ElapsedMs => Volatile.Read(ref _elapsedMs);
     public string Reason => _reason;
+    /// <summary>v6.2 SolutionAnalysis JSON；无分析时为空串。</summary>
+    public string AnalysisJson => _analysisJson;
 
     /// <summary>启动一次后台求解；同一实例会先取消旧任务。</summary>
     public bool Begin(string specJson, int budget = DefaultBudget)
@@ -58,6 +62,7 @@ public partial class CanonicalRouteSolver : RefCounted
         _score = 0;
         _expanded = 0;
         _reason = "";
+        _analysisJson = "";
         Volatile.Write(ref _elapsedMs, 0);
 
         _worker = new System.Threading.Thread(RunRoute)
@@ -113,7 +118,6 @@ public partial class CanonicalRouteSolver : RefCounted
             {
                 _route = report.Route;
                 _steps = report.Steps;
-                _status = "found";
                 _reason = "";
                 try
                 {
@@ -122,14 +126,27 @@ public partial class CanonicalRouteSolver : RefCounted
                         EnableMultiplicity = false,
                         EnableShieldNecessity = false,
                         EnablePolicies = false,
+                        EnableAnalysis = true,
+                        AnalysisOptions = new AnalysisOptions
+                        {
+                            EnableMultiplicity = true,
+                            MultiplicityNodeBudget = 120_000,
+                            MultiplicityMaxRoutes = 48,
+                            NearGap = 2,
+                            TimeoutMs = 1500,
+                            IgnoreTrace = true,
+                        },
                     });
                     _score = (int)Math.Round(cert.DFinal);
+                    _analysisJson = cert.Analysis?.ToJson() ?? "";
                 }
                 catch (Exception)
                 {
                     // 证书失败不应让已经拿到的路线作废；评分退回 0，由 HUD 显示待补。
                     _score = 0;
                 }
+                // 状态最后写：确保 GDScript 看到 found 时 Done 也已为 true，避免轮询提前退出。
+                _status = "found";
             }
             else
             {

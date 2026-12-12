@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Search;
 
 namespace Growth.Algorithms.Scoring;
@@ -34,6 +35,27 @@ public sealed class V6Certificate
     public int MultiplicityOptimal { get; set; }
     public int MultiplicityNear { get; set; }
     public bool MultiplicityEstimated { get; set; }
+
+    // v6.2 节点分析字段（analysis_version 与 scoring_version 解耦）。
+    public int MultiplicityAbstract { get; set; }
+    public int MultiplicityCausal { get; set; }
+    public bool MultiplicityAbstractEstimated { get; set; }
+    public int NodeCount { get; set; }
+    public List<string> NodeTypes { get; set; } = new();
+    public int DagDepth { get; set; }
+    public double NodeEntropy { get; set; }
+    public string AbstractSignature { get; set; } = "";
+    public int AnalysisVersion { get; set; }
+    public string AnalysisStatus { get; set; } = "";
+    public List<string> TopoLayers { get; set; } = new();
+    public Dictionary<string, string> TopologySignature { get; set; } = new();
+    public double DNodes { get; set; }
+    public double DInfo { get; set; }
+    public double DExec { get; set; }
+    public double DV62 { get; set; }
+    /// <summary>完整分析快照（不写入证书 JSON；由 GenerationResult / 缓存单独承载）。</summary>
+    [JsonIgnore]
+    public SolutionAnalysis Analysis { get; set; }
 
     public int GateCount { get; set; }
     public int MinGateMargin { get; set; } = -1;
@@ -84,6 +106,12 @@ public sealed class V6ScoringOptions
     public int CounterfactualBudget = 2_000_000;
     /// <summary>shield_off 后允许的步数增量上限；超过视为“显著变长”。</summary>
     public int ShieldNecessityStepSlack = 2;
+
+    /// <summary>是否运行 v6.2 节点分析；生成最终结果 / 后台路线默认打开。</summary>
+    public bool EnableAnalysis = false;
+    public AnalysisOptions AnalysisOptions = new();
+    /// <summary>调用方已算好分析时传入，避免重复。</summary>
+    public SolutionAnalysis PrecomputedAnalysis = null;
 
     /// <summary>是否运行 Π_simple；生成最终结果默认关闭，锚点 / Top-K 审计再打开。</summary>
     public bool EnablePolicies = false;
@@ -246,8 +274,60 @@ public static class V6Scorer
 
         double baseCore = CheapCore(spec, route);
         ApplyScore(cert, baseCore, options);
+        if (options.EnableAnalysis)
+        {
+            AttachAnalysis(cert, spec, route, options);
+        }
         cert.Band = ResolveBand(cert);
         return cert;
+    }
+
+    /// <summary>v6.2：附加目的节点 / 抽象多重解 / 节点评分；失败只降级，不影响已得证书。</summary>
+    private static void AttachAnalysis(
+        V6Certificate cert, LevelSpec spec, string route, V6ScoringOptions options)
+    {
+        try
+        {
+            SolutionAnalysis analysis = options.PrecomputedAnalysis
+                ?? SolutionAnalyzer.Analyze(spec, route, options.AnalysisOptions);
+            cert.Analysis = analysis;
+            if (analysis == null || !analysis.IsUsable)
+            {
+                cert.AnalysisStatus = analysis?.Status ?? "degraded";
+                // 分析降级时回退 v6.1 语义：多重解视为未知，允许 hard 分支，但不标 unique。
+                cert.MultiplicityEstimated = true;
+                cert.Failures.Add("节点分析降级: " + (analysis?.Reason ?? "未知"));
+                return;
+            }
+
+            cert.AnalysisVersion = analysis.AnalysisVersion;
+            cert.AnalysisStatus = analysis.Status;
+            cert.NodeCount = analysis.NodeCount;
+            cert.NodeTypes = new List<string>(analysis.NodeTypes);
+            cert.DagDepth = analysis.DagDepth;
+            cert.MultiplicityAbstract = analysis.MAbstract;
+            cert.MultiplicityCausal = analysis.MCausal;
+            cert.MultiplicityAbstractEstimated = analysis.MEstimated;
+            cert.NodeEntropy = analysis.NodeEntropy;
+            cert.AbstractSignature = analysis.AbstractSignature;
+            cert.TopoLayers = new List<string>(analysis.TopoLayers);
+            cert.TopologySignature = new Dictionary<string, string>(
+                analysis.TopologySignature, StringComparer.Ordinal);
+            NodeGraphScorer.Apply(analysis, cert.DStruct, cert.MinGateMargin);
+            cert.DNodes = analysis.DNodes;
+            cert.DInfo = analysis.DInfo;
+            cert.DExec = analysis.DExec;
+            cert.DV62 = analysis.DV62;
+            if (analysis.MEstimated)
+            {
+                cert.Failures.Add("抽象多重解为估计下界（estimated）");
+            }
+        }
+        catch (Exception ex)
+        {
+            cert.AnalysisStatus = "degraded";
+            cert.Failures.Add("节点分析异常: " + ex.Message);
+        }
     }
 
     /// <summary>只跑核心指标（A/B 类），不触发 C 类有界搜索 / 精确求解。</summary>
@@ -312,10 +392,20 @@ public static class V6Scorer
         bool shieldNecessary = cert.ShieldNecessity && cert.ShieldGrowths >= 2;
         bool te1Proven = hasGate && cert.MinGateMargin <= 1 && cert.PolicyExcluded >= 3;
         int commitments = cert.Commitments.Count;
-        bool multiplicityKnown = !cert.MultiplicityEstimated;
+
+        // v6.2：优先用 m_abstract；分析不可用时回退 v6.1 的 m_route。
+        bool useAbstract = cert.AnalysisVersion > 0
+            && cert.AnalysisStatus == "ok"
+            && cert.MultiplicityAbstract > 0;
+        int multiplicityCount = useAbstract
+            ? cert.MultiplicityAbstract
+            : cert.MultiplicityOptimal;
+        bool multiplicityKnown = useAbstract
+            ? !cert.MultiplicityAbstractEstimated
+            : !cert.MultiplicityEstimated;
         bool multiplicityTight = multiplicityKnown
-            && cert.MultiplicityOptimal > 0 && cert.MultiplicityOptimal <= 3;
-        bool unique = multiplicityKnown && cert.MultiplicityOptimal == 1;
+            && multiplicityCount > 0 && multiplicityCount <= 3;
+        bool unique = multiplicityKnown && multiplicityCount == 1;
 
         if (expertForced && hasGate && unique)
         {

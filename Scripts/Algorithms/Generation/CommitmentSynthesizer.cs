@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Growth.Algorithms.Analysis;
 using Growth.Algorithms.Scoring;
 using Growth.Algorithms.Search;
 
@@ -184,10 +185,9 @@ public static class CommitmentSynthesizer
             Attempts = 3,
             IncludeBaseCandidate = false,
             ScreenBudget = 1_500_000,
-            // 与 V6 舞台测试同档：L6 多重解预算 300k（估计值），
-            // 精确计数到 40 个最优终点会按 band 规则降为 normal。
+            // v6.2：band 改用 m_abstract；不再为 L6 保留 300k 路线终点估计 workaround。
             PolicySolveBudget = 2_000_000,
-            MultiplicityNodeBudget = 300_000,
+            MultiplicityNodeBudget = 200_000,
             PreserveBodyParams = true,
             IntervalDeltaMin = -2,
             IntervalDeltaMax = 2,
@@ -290,6 +290,16 @@ public static class CommitmentSynthesizer
                 EnableShieldNecessity = options.EnableShieldNecessity,
                 CounterfactualBudget = options.CounterfactualBudget,
                 EnablePolicies = true,
+                EnableAnalysis = true,
+                AnalysisOptions = new AnalysisOptions
+                {
+                    EnableMultiplicity = true,
+                    MultiplicityNodeBudget = options.MultiplicityNodeBudget,
+                    MultiplicityMaxRoutes = 48,
+                    NearGap = 2,
+                    TimeoutMs = 1500,
+                    IgnoreTrace = true,
+                },
                 PolicyOptions = new SimplePolicyOptions
                 {
                     SolveBudget = options.PolicySolveBudget,
