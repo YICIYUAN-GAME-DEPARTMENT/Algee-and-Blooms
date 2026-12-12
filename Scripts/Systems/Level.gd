@@ -44,6 +44,8 @@ extends Node2D
 var state: LevelState = LevelState.new()
 var input_locked := false
 var finished := false
+## 已判负：只提示横幅，不冻结输入/流程（判负后规则层本身拒绝移动）
+var _failed := false
 ## 开场剧情播放中：锁方向键输入（R 重开始终可用）
 var _story_active := false
 
@@ -53,10 +55,28 @@ var _board_size := Vector2i.ZERO
 
 var _mechanisms: Array = []
 var _foods: Array = []
+## 关卡开局食物格（快照用；_foods 会被吃食物移除，不能当初始数据）
+var _initial_food_cells: Array[Vector2i] = []
 var _goal: Goal = null
 var _spawn: PlayerSpawn = null
 ## 剧情覆盖层（运行时懒实例化的 DialogueOverlay）
 var _dialogue: DialogueOverlay = null
+## 解法提示覆盖层（运行时懒实例化）
+var _hint_overlay: HintOverlay = null
+var _hint_route := ""
+var _hint_cache_ready := false
+var _growth_interval: int = 6
+var _hint_used_count := 0
+var _hint_first_step := -1
+## 玩家实际走出的方向序列（A/D/W/S，仅 accepted 步；评分记录用）
+var _player_route := ""
+## rating attempt：开局创建，胜负/重开/离开时落盘；提交评分只追加 human_rating patch
+var _rating_attempt: Dictionary = {}
+var _rating_finalized := false
+var _rating_started_ms := 0
+var _rating_attempt_index := 0
+## 生成关 spec 解析缓存（_build_generated_board 与 rating attempt 共用，避免重复 parse）
+var _generated_spec_snapshot: Dictionary = {}
 
 ## 表现层只读别名（权威数据在 state）
 var trail: Array[Vector2i]:
@@ -133,6 +153,7 @@ const HEAD_IDLE_SEC := 0.35
 const HEAD_FRAME_HOLD_SEC := 0.18
 ## 剧情覆盖层场景（运行时按需实例，场景树见 Scenes/Dialogue/DialogueOverlay.tscn）
 const DIALOGUE_SCENE_PATH := "res://Scenes/Dialogue/DialogueOverlay.tscn"
+const HINT_OVERLAY_SCENE := preload("res://Scenes/UI/HintOverlay.tscn")
 
 const PLAYER_SPAWN_SCENE := preload("res://Scenes/Entities/PlayerSpawn.tscn")
 const GOAL_SCENE := preload("res://Scenes/Entities/Goal.tscn")
@@ -141,6 +162,8 @@ const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
 
 ## 随机关卡（S7）：GameManager 注入 LevelSpec 后，运行时重建地板/实体；手编关卡恒为 false。
 var generated_active := false
+## v6.1 P3：生成已放行但规范路线仍在后台求解（Hint 暂不可用）。
+var _generated_route_pending := false
 
 @onready var _ground: TileMapLayer = $World/Ground
 @onready var _obstacles: TileMapLayer = $World/Obstacles
@@ -149,7 +172,7 @@ var generated_active := false
 @onready var _player_fx: Node2D = $World/PlayerFx
 @onready var _head_sprite: Sprite2D = $World/PlayerFx/Head
 @onready var _tail_sprite: Sprite2D = $World/PlayerFx/Tail
-@onready var _hud: CanvasLayer = $LevelHUD
+@onready var _hud: LevelHUD = $LevelHUD
 
 
 func _ready() -> void:
@@ -172,14 +195,30 @@ func _ready() -> void:
 	# LevelHUD 同理：作者可能整层隐藏便于编辑；运行时必须显示，否则顶栏/
 	# 结算面板/暂停菜单全部不可见（剧情播完后"弹不出胜利/失败界面"的根因之一）。
 	_hud.visible = true
+	_hud.hint_toggled.connect(toggle_hint)
+	_hud.rating_submitted.connect(_on_rating_submitted)
+	_hud.set_hint_available(true)
+	if generated_active:
+		_hud.set_rating_context(GameManager.generated_score,
+				GameManager.generated_generation_mode, GameManager.generated_template_id)
+	else:
+		_hud.set_rating_context(0, "handmade", "")
 	if generated_active:
 		_hud.set_difficulty(GameManager.generated_score, GameManager.generated_steps,
 				GameManager.generated_model_label(), GameManager.generated_generator_label(),
-				GameManager.generated_score_tier_label())
+				GameManager.generated_score_tier_label(), GameManager.generated_generation_mode,
+				GameManager.generated_tier)
 		_hud.set_generated_seed(GameManager.generated_seed)
 		_hud.set_tags(GameManager.generated_tags)
-		_fit_camera_to_generated_board()
+		_fit_camera_to_board()
+		_hud.set_level_title("随机关卡")
+		if GameManager.generated_route_status == "pending":
+			_generated_route_pending = true
+			_hud.set_hint_available(false)
+			_hud.set_level_title("随机关卡 · 解计算中…")
+			set_process(true)
 	else:
+		_fit_camera_to_board()
 		_hud.set_level_title("第 %d 关 · %s" % [level_id, level_name])
 		_hud.set_tags([])
 	_set_head_anchor()
@@ -203,6 +242,42 @@ func _ready() -> void:
 			var msg := state.check_deadlock()
 			if not msg.is_empty():
 				_fail(msg)
+
+
+## v6.1 P3：生成只保证存在性时，后台求解路线；pending 期间每帧轮询一次。
+func _process(_delta: float) -> void:
+	if not _generated_route_pending:
+		set_process(false)
+		return
+	var update: Dictionary = GameManager.poll_generated_route()
+	if update.is_empty():
+		return
+	var status := str(update.get("status", ""))
+	if status == "found":
+		_generated_route_pending = false
+		set_process(false)
+		_hud.set_level_title("随机关卡")
+		_hud.set_hint_available(true)
+		_refresh_generated_difficulty()
+		if not _rating_attempt.is_empty():
+			_rating_attempt["route"] = GameManager.generated_route
+			_rating_attempt["route_status"] = "found"
+	elif status == "unknown":
+		_generated_route_pending = false
+		set_process(false)
+		_hud.set_level_title("随机关卡 · 解算失败")
+		_hud.set_hint_available(false)
+		if not _rating_attempt.is_empty():
+			_rating_attempt["route_status"] = "unknown"
+
+
+func _refresh_generated_difficulty() -> void:
+	if not generated_active:
+		return
+	_hud.set_difficulty(GameManager.generated_score, GameManager.generated_steps,
+			GameManager.generated_model_label(), GameManager.generated_generator_label(),
+			GameManager.generated_score_tier_label(), GameManager.generated_generation_mode,
+			GameManager.generated_tier)
 
 
 # ── 实体收集（递归，任意层级都行）────────────────────────────────
@@ -232,6 +307,7 @@ func _build_generated_board() -> void:
 		generated_active = false
 		return
 	var spec: Dictionary = parsed
+	_generated_spec_snapshot = spec
 	level_id = 0
 	level_name = "随机关卡"
 	map_size = Vector2i(int(spec.get("width", 12)), int(spec.get("height", 12)))
@@ -290,32 +366,43 @@ static func _cell_from_array(raw: Variant) -> Vector2i:
 	return Vector2i.ZERO
 
 
-## 随机关卡相机：按棋盘包围盒居中缩放（仅生成模式；手编关卡仍由作者摆放）。
-func _fit_camera_to_generated_board() -> void:
+## 相机自适应构图：按棋盘包围盒居中缩放并避开顶栏 HUD，背景同步覆盖视口。
+func _fit_camera_to_board() -> void:
 	var cam := get_node_or_null("Cam") as Camera2D
-	if cam == null:
+	var world := get_node_or_null("World") as Node2D
+	if cam == null or world == null:
 		return
-	var board_px := Vector2(_board_size) * GridMetrics.CELL_PX
+	var world_scale := world.scale.x
+	var board_px := Vector2(_board_size) * GridMetrics.CELL_PX * world_scale
 	if board_px.x <= 0.0 or board_px.y <= 0.0:
 		return
-	var view := Vector2(1280, 720)
+	var view := Vector2(1920, 1080)
 	var vp := get_viewport()
 	if vp != null:
 		view = vp.get_visible_rect().size
-	var margin := 1.25
-	var fit := minf(1.0, minf(view.x / (board_px.x * margin), view.y / (board_px.y * margin)))
+	var top_pad := 132.0
+	var bottom_pad := 84.0
+	var side_pad := 110.0
+	var avail_w := maxf(view.x - side_pad * 2.0, 320.0)
+	var avail_h := maxf(view.y - top_pad - bottom_pad, 240.0)
+	var raw_fit := minf(avail_w / board_px.x, avail_h / board_px.y)
+	var fit := clampf(raw_fit, 0.65, 1.85)
 	cam.zoom = Vector2(fit, fit)
-	cam.position = Vector2(_board_origin) * GridMetrics.CELL_PX + board_px * 0.5
+	var board_local := Vector2(_board_size) * GridMetrics.CELL_PX
+	var local_center := Vector2(_board_origin) * GridMetrics.CELL_PX + board_local * 0.5
+	var world_center := world.to_global(local_center)
+	# 将棋盘视觉中心略向下移至顶栏与底栏之间的净空中央
+	var y_bias := (top_pad - bottom_pad) * 0.5
+	cam.position = world_center - Vector2(0.0, y_bias / maxf(fit, 0.01))
 	cam.make_current()
 
-	# 背景跟随相机：按可见世界范围放大并居中，避免棋盘外围露出未覆盖区域。
 	var bg := get_node_or_null("World/Bg") as Sprite2D
 	if bg != null and bg.texture != null:
-		var visible_world := view / maxf(fit, 0.01)
-		var cover := Vector2(maxf(visible_world.x, board_px.x * margin),
-				maxf(visible_world.y, board_px.y * margin))
-		bg.scale = Vector2(cover.x / bg.texture.get_width(), cover.y / bg.texture.get_height())
-		bg.position = cam.position
+		var visible_local := (view / maxf(fit * world_scale, 0.01)) * 1.08
+		var uniform := maxf(visible_local.x / bg.texture.get_width(),
+				visible_local.y / bg.texture.get_height())
+		bg.scale = Vector2(uniform, uniform)
+		bg.position = world.to_local(cam.position)
 
 
 ## 自动地图范围 = Ground/Obstacles 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
@@ -488,11 +575,13 @@ func _place_player() -> void:
 	grid.goal_cell = _goal.cell
 	_spawn.visible = false  # 出生点标识由玩家身体覆盖
 	finished = false
+	_failed = false
 	input_locked = false
 
 	var foods: Array[Vector2i] = []
 	for f in _foods:
 		foods.append(f.cell)
+	_initial_food_cells = foods.duplicate()
 	var centers: Array[Vector2i] = []
 	var initial_levels: Array[int] = []
 	for m in _mechanisms:
@@ -502,12 +591,17 @@ func _place_player() -> void:
 	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
 	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
 	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = interval
 	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, l0, interval, gain, cap)
+	_player_route = ""
 	var added := state.start()
+	if not GameManager.automation_run:
+		_begin_rating_attempt()
 	_hud.set_growth_visible(state.has_mechanisms())
 	_update_hud()
 	_sync_mech_layer()
+	_sync_mech_levels()
 	_pop_mech_cells(added)  # 范围初建同样播一次出场动画
 
 
@@ -544,6 +638,16 @@ func _sync_mech_layer() -> void:
 		_mech_cells.clear()
 		return
 	_paint_auto(_mech_cells, cells, MECH_FRAME_DONE)
+
+
+## 同步机关核心颜色：负阶段染蓝（越负越深），≥0 保持原色。
+func _sync_mech_levels() -> void:
+	if _mechanisms.is_empty():
+		return
+	var levels: Array = state.get_mech_levels()
+	for i in _mechanisms.size():
+		if i < levels.size():
+			_mechanisms[i].set_current_level(int(levels[i]))
 
 
 ## 同步玩家视觉：
@@ -662,12 +766,19 @@ func _corner_col(a: Vector2i, b: Vector2i) -> int:
 
 
 # ── 输入（回合制单步）──────────────────────────────────────────
-func _unhandled_input(event: InputEvent) -> void:
+## 用 _input 而不是 _unhandled_input：方向键同时是 ui_up/down/left/right，
+## 若留到 GUI 之后，按钮获得焦点时方向键会被"按钮间切换焦点"吃掉，玩家就无法移动。
+func _input(event: InputEvent) -> void:
 	# 节点已脱离场景树（切场景瞬间）时不再处理输入，避免空 Viewport
 	var vp := get_viewport()
-	if vp == null:
+	if vp == null or vp.is_input_handled():
 		return
 	if event.is_action_pressed("restart") and not event.is_echo():
+		# 结算 / 暂停 / 设置弹窗打开时忽略 R，避免误触重开。
+		if _hud.is_modal_open():
+			vp.set_input_as_handled()
+			return
+		_finalize_rating_attempt("restart")
 		GameManager.restart_level()
 		vp.set_input_as_handled()
 		return
@@ -689,11 +800,22 @@ func _action_for(d: Vector2i) -> String:
 	return ""
 
 
+## 方向 → 路线字符（与求解器路线一致：A 左 / D 右 / W 上 / S 下）
+func _dir_char(d: Vector2i) -> String:
+	match d:
+		Vector2i.LEFT: return "A"
+		Vector2i.RIGHT: return "D"
+		Vector2i.UP: return "W"
+		Vector2i.DOWN: return "S"
+	return ""
+
+
 ## 一次走格：规则交给 LevelState；表现层据此同步玩家/机关/HUD/结算。
 func _step(dir: Vector2i) -> void:
 	var res := state.step(dir)
 	if not res.accepted:
 		return
+	_player_route += _dir_char(dir)
 	if res.ate_food:
 		_remove_food_node(res.food_cell)
 		EventManager.max_length_changed.emit(state.max_len)
@@ -729,19 +851,21 @@ func _growth_sequence(res: LevelState.StepResult) -> void:
 		t.tween_property(m, "scale", Vector2(1.18, 1.18), dur * 0.4)
 		t.tween_property(m, "scale", Vector2.ONE, dur * 0.6)
 	_sync_mech_layer()
+	_sync_mech_levels()
 	_pop_mech_cells(res.added_mech_cells)
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
 	await get_tree().create_timer(dur).timeout
 	input_locked = false
 	EventManager.input_locked.emit(false)
-	if not finished and not res.deadlock_msg.is_empty():
+	if not finished and not _failed and not res.deadlock_msg.is_empty():
 		_fail(res.deadlock_msg)
 
 
 func _win() -> void:
-	if finished:
+	if finished or _failed:
 		return
 	finished = true
+	_finalize_rating_attempt("win")
 	if not generated_active:
 		SaveManager.record_result("level_%d" % level_id, steps)
 	EventManager.level_cleared.emit(level_id, steps)
@@ -749,19 +873,28 @@ func _win() -> void:
 	if not story_win.is_empty():
 		await _play_story(story_win)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
-		_hud.show_result("胜利！ 步数 %d" % steps, true)
+		_hide_hint()
+		_hud.set_hint_available(false)
+		var best := -1 if generated_active else SaveManager.best_steps_for("level_%d" % level_id)
+		_hud.show_result("胜利！ 步数 %d" % steps, true, steps, best)
 
 
-func _fail(msg: String = "无路可走… 重开吧") -> void:
-	if finished:
+## 判负：只显示底部横幅，不冻结输入/流程（_msg 仅作诊断保留）
+func _fail(_msg: String = "无路可走… 重开吧") -> void:
+	if finished or _failed:
 		return
-	finished = true
+	_failed = true
+	_finalize_rating_attempt("deadlock")
 	EventManager.level_failed.emit(level_id)
-	# 失败剧情：先播完（含跳过）再弹失败面板；await 期间 R 重开则不再显示
+	# 失败剧情：先播完（含跳过）再提示；await 期间 R 重开则不再显示
 	if not story_fail.is_empty():
 		await _play_story(story_fail)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
-		_hud.show_result(msg)
+		_hide_hint()
+		var world := get_node_or_null("World") as Node2D
+		if world != null:
+			create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
+		_hud.show_fail_banner()
 
 
 ## 播剧情统一入口：实例覆盖层 → 抑制 HUD 暂停 → 播放 → 等 finished（跳过同样结束）
@@ -770,6 +903,7 @@ func _play_story(story_path: String) -> void:
 	if overlay == null:
 		return
 	if is_instance_valid(_hud):
+		_hud.set_hint_available(false)
 		_hud.set_dialogue_active(true)
 	overlay.finished.connect(_on_story_done, CONNECT_ONE_SHOT)
 	overlay.play(story_path)
@@ -779,6 +913,8 @@ func _play_story(story_path: String) -> void:
 func _on_story_done(_completed: bool) -> void:
 	if is_instance_valid(_hud):
 		_hud.set_dialogue_active(false)
+		if not finished and not _generated_route_pending:
+			_hud.set_hint_available(true)
 
 
 func _ensure_dialogue() -> DialogueOverlay:
@@ -792,7 +928,267 @@ func _ensure_dialogue() -> DialogueOverlay:
 	return _dialogue
 
 
+func _ensure_hint_overlay() -> void:
+	if _hint_overlay != null:
+		return
+	_hint_overlay = HINT_OVERLAY_SCENE.instantiate() as HintOverlay
+	$World.add_child(_hint_overlay)
+	if _player_cells != null:
+		$World.move_child(_hint_overlay, _player_cells.get_index())
+	_hint_overlay.visible = false
+
+
+## 显示 / 隐藏解法提示；路线只做视觉引导，不移动玩家、不改变规则
+func toggle_hint() -> void:
+	if finished or _story_active:
+		return
+	_ensure_hint_overlay()
+	if _hint_overlay.visible:
+		_hint_overlay.hide_route()
+		_hud.set_hint_active(false)
+		return
+	var route := _route_for_hint()
+	if route.is_empty():
+		_hud.set_hint_available(false)
+		return
+	_hint_used_count += 1
+	if _hint_first_step < 0:
+		_hint_first_step = state.steps
+	_hint_overlay.show_route(route, state.spawn_cell, state.head)
+	_hud.set_hint_active(true)
+
+
+func _hide_hint() -> void:
+	if _hint_overlay != null and is_instance_valid(_hint_overlay):
+		_hint_overlay.hide_route()
+	if is_instance_valid(_hud):
+		_hud.set_hint_active(false)
+
+
+## 随机关卡直接用生成时的规范解；手编关卡首次点击时求解并缓存
+func _route_for_hint() -> String:
+	if generated_active:
+		return GameManager.generated_route
+	if _hint_cache_ready:
+		return _hint_route
+	_hint_cache_ready = true
+	var solved: Dictionary = state.solve_exact(6_000_000)
+	var status := str(solved.get("status", ""))
+	if status == "SOLVABLE":
+		_hint_route = str(solved.get("route", ""))
+	else:
+		_hint_route = ""
+	if not _rating_attempt.is_empty() and not _hint_route.is_empty():
+		_rating_attempt["route"] = _hint_route
+	return _hint_route
+
+
+func _begin_rating_attempt() -> void:
+	_rating_finalized = false
+	_rating_started_ms = Time.get_ticks_msec()
+	_rating_attempt_index = RatingStore.next_attempt_index(_rating_attempt_key())
+	var now := Time.get_datetime_string_from_system()
+	var rating_id := "%s-L%d-%d" % [
+		now.replace(":", "-"),
+		level_id,
+		Time.get_ticks_usec(),
+	]
+
+	var spec: Dictionary = {}
+	var canonical_route := ""
+	var route_status := "found"
+	var target_steps := 0
+	var algorithm_score := 0
+	var generation_mode := "handmade"
+	var template_id := ""
+	var seed_value := 0
+	var tier := "handmade"
+	var requested_mode := "handmade"
+	var features: Dictionary = {}
+	var certificate: Dictionary = {}
+	if generated_active:
+		if not _generated_spec_snapshot.is_empty():
+			spec = _generated_spec_snapshot
+		else:
+			var parsed: Variant = JSON.parse_string(GameManager.generated_spec_json)
+			if typeof(parsed) == TYPE_DICTIONARY:
+				spec = parsed
+				_generated_spec_snapshot = spec
+		target_steps = int(spec.get("target_steps", 0))
+		canonical_route = GameManager.generated_route
+		route_status = GameManager.generated_route_status
+		algorithm_score = GameManager.generated_score
+		generation_mode = GameManager.generated_generation_mode
+		template_id = GameManager.generated_template_id
+		seed_value = GameManager.generated_seed
+		tier = GameManager.generated_tier
+		requested_mode = GameManager.generated_requested_mode
+		features = GameManager.generated_features
+		certificate = GameManager.generated_certificate
+	else:
+		spec = build_spec_snapshot()
+
+	_rating_attempt = {
+		"schema_version": RatingStore.SCHEMA_VERSION,
+		"record_type": RatingStore.RECORD_ATTEMPT,
+		"rating_id": rating_id,
+		"created_at": now,
+		"started_at": now,
+		"session_id": RatingStore.session_id(),
+		"app_version": "0.1.0",
+		"generator_version": 11,
+		"scoring_version": 6,
+		"calibration_version": 1,
+		"generation_mode": generation_mode,
+		"template_id": template_id,
+		"requested_mode": requested_mode,
+		"free_field_params": null,
+		"novelty": 0.0,
+		"seed": seed_value,
+		"tier": tier,
+		"attempt_index": _rating_attempt_index,
+		"spec": spec,
+		"route": canonical_route,
+		"route_status": route_status,
+		"player_route": "",
+		"steps": 0,
+		"target_steps": target_steps,
+		"algorithm_score": algorithm_score,
+		"algorithm_features": features,
+		"certificate": certificate,
+		"human_score": null,
+		"human_score_10": null,
+		"human_scale": "0-100-step-10",
+		"human_confidence": "",
+		"human_notes": "",
+		"human_submitted": false,
+		"human_skipped": false,
+		"hint_used": false,
+		"hint_count": 0,
+		"attempts": _rating_attempt_index,
+		"completed": false,
+		"result": "",
+		"time_sec": 0,
+		"finished_at": "",
+	}
+
+
+func _rating_attempt_key() -> String:
+	if generated_active:
+		return "generated:%d:%s:%d" % [
+			GameManager.generated_seed,
+			GameManager.generated_tier,
+			level_id,
+		]
+	return "handmade:%d" % level_id
+
+
+## 在胜利 / 判负 / 重开 / 离开场景时落盘；重复调用只写一次。
+func _finalize_rating_attempt(result: String) -> void:
+	if _rating_finalized or _rating_attempt.is_empty():
+		return
+	_rating_finalized = true
+	if str(_rating_attempt.get("route", "")).is_empty() and not _hint_route.is_empty():
+		_rating_attempt["route"] = _hint_route
+	_rating_attempt["player_route"] = _player_route
+	_rating_attempt["steps"] = state.steps
+	_rating_attempt["completed"] = result == "win"
+	_rating_attempt["result"] = result
+	_rating_attempt["finished_at"] = Time.get_datetime_string_from_system()
+	_rating_attempt["time_sec"] = int(round(float(Time.get_ticks_msec() - _rating_started_ms) / 1000.0))
+	_rating_attempt["hint_used"] = _hint_used_count > 0
+	_rating_attempt["hint_count"] = _hint_used_count
+	if not RatingStore.write_record(_rating_attempt):
+		push_warning("Level: rating attempt 写入失败（%s）" % RatingStore.ratings_dir())
+
+
+func _exit_tree() -> void:
+	# 编辑器导入 / 场景预览时 Autoload 可能是占位实例，不能访问。
+	if Engine.is_editor_hint() or GameManager.automation_run:
+		return
+	var intent := GameManager.consume_exit_result()
+	if _rating_finalized or _rating_attempt.is_empty():
+		return
+	# 没有导航意图时，工具 / 测试临时实例化的关卡不能当作玩家中途退出。
+	if intent.is_empty():
+		var tree := get_tree()
+		if GameManager.state != GameManager.State.PLAYING and (tree == null or tree.current_scene != self):
+			return
+	var result := intent if intent in ["restart", "next", "exit"] else "abandoned"
+	_finalize_rating_attempt(result)
+
+
+func _on_rating_submitted(score: int, confidence: String, notes: String) -> void:
+	if _rating_attempt.is_empty():
+		push_warning("Level: 没有可提交的 rating attempt")
+		return
+	if not _rating_finalized:
+		var result := "win" if finished else ("deadlock" if _failed else "abandoned")
+		_finalize_rating_attempt(result)
+	var rating_id := str(_rating_attempt.get("rating_id", ""))
+	var skipped := score < 0
+	var ok := RatingStore.write_human_rating(rating_id, score, confidence, notes, skipped)
+	_rating_attempt["human_submitted"] = true
+	_rating_attempt["human_skipped"] = skipped
+	var alg := int(_rating_attempt.get("algorithm_score", 0))
+	var mode := str(_rating_attempt.get("generation_mode", ""))
+	if is_instance_valid(_hud):
+		_hud.set_rating_recorded(score, alg, mode)
+	if not ok:
+		push_warning("Level: 评分补丁写入失败（%s）" % RatingStore.ratings_dir())
+
+
+## 手编关卡的地图快照（评分训练集用；与生成器 LevelSpec 字段对齐）
+func build_spec_snapshot() -> Dictionary:
+	var floor_cells: Array = []
+	for raw in grid.floor_cells.keys():
+		var c: Vector2i = raw
+		floor_cells.append([c.x, c.y])
+	var obstacle_cells: Array = []
+	for raw in grid.obstacles.keys():
+		var c: Vector2i = raw
+		obstacle_cells.append([c.x, c.y])
+	var foods: Array = []
+	for c: Vector2i in _initial_food_cells:
+		foods.append([c.x, c.y])
+	var centers: Array = []
+	var levels: Array = []
+	for m in _mechanisms:
+		centers.append([m.cell.x, m.cell.y])
+		levels.append(m.initial_level)
+	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
+	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
+	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = interval
+	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
+	return {
+		"schema_version": 2,
+		"generator_version": 0,
+		"seed": 0,
+		"level_id": level_id,
+		"name": level_name,
+		"tier": "handmade",
+		"origin": [grid.origin.x, grid.origin.y],
+		"width": grid.size.x,
+		"height": grid.size.y,
+		"floor": floor_cells,
+		"obstacles": obstacle_cells,
+		"spawn": [_spawn.cell.x, _spawn.cell.y] if _spawn != null else [0, 0],
+		"goal": [_goal.cell.x, _goal.cell.y] if _goal != null else [0, 0],
+		"foods": foods,
+		"mech_centers": centers,
+		"mech_initial_levels": levels,
+		"initial_max_len": l0,
+		"food_len_gain": gain,
+		"growth_interval": interval,
+		"mechanism_cap": cap,
+		"target_steps": 0,
+		"param_signature": "",
+	}
+
+
 func _update_hud() -> void:
-	_hud.update_remaining_steps(state.get_remaining_steps())
-	_hud.set_growth_countdown(state.get_growth_countdown())
+	_hud.set_length(state.trail.size(), state.max_len)
+	_hud.set_growth_countdown(state.get_growth_countdown(), _growth_interval)
 	_hud.set_petal_gain(state.food_len_gain)
+	_hud.set_petal_visible(not _foods.is_empty())

@@ -4,21 +4,44 @@ extends Node
 ## ----------------------------------------------------------------------------
 ## 运行：
 ##   godot --headless --path . res://tools/LevelSolver.tscn
-## 输出：每关 SOLVABLE / UNSOLVABLE / UNKNOWN + 最短路线 / 步数 / 状态数
+##   godot --headless --path . res://tools/LevelSolver.tscn -- --level 7 --astar
+##   godot --headless --path . res://tools/LevelSolver.tscn -- --level 7 --audit
+## 参数：
+##   --level N        只跑指定关卡
+##   --astar          使用 A* + incumbent（否则精确 BFS）
+##   --audit          额外跑 shield_off / short_trunc_only / gate_shift 反事实
+##   --incumbent R    指定已知上界路线（默认读取 tests/fixtures/witnesses）
+## 输出：每关 SOLVABLE / UNSOLVABLE / UNKNOWN + 上界 / 下界 / gap / 路线 / 状态数
 ##
 ## 规则与搜索统一由 C# 提供（Scripts/Algorithms/RuleState + ExactBfsSolver）；
 ## 本工具只负责加载关卡、打印结果，并用同一 RuleState 重放校验路线。
 ## ============================================================================
 
 const LEVELS_DIR := "res://Scenes/Levels"
-## BFS 节点预算；超出则报 UNKNOWN（不谎报无解）
-const MAX_STATES := 800_000
+const WITNESS_DIR := "res://tests/fixtures/witnesses"
+## 搜索节点预算；超出则报 UNKNOWN（不谎报无解）
+const MAX_STATES := 6_000_000
+## short_trunc_only 审计的截断上限（v6 初始 K=8）
+const SHORT_TRUNC_K := 8
+
+var _only_level := -1
+var _use_astar := false
+var _audit := false
+var _incumbent := ""
 
 
 func _ready() -> void:
+	_parse_args()
 	var paths := _list_levels()
+	if _only_level > 0:
+		var selected: Array[String] = []
+		var prefix := "Level_%02d_" % _only_level
+		for path in paths:
+			if path.get_file().begins_with(prefix):
+				selected.append(path)
+		paths = selected
 	if paths.is_empty():
-		push_error("LevelSolver: 未找到 Level_*.tscn")
+		push_error("LevelSolver: 未找到匹配的 Level_*.tscn")
 		get_tree().quit(1)
 		return
 
@@ -35,7 +58,9 @@ func _ready() -> void:
 	print("=== 汇总 SOLVABLE=%d UNSOLVABLE=%d UNKNOWN=%d MODEL_ERROR=%d ===" % [
 		totals["SOLVABLE"], totals["UNSOLVABLE"], totals["UNKNOWN"], totals["MODEL_ERROR"]
 	])
-	var bad := int(totals["UNSOLVABLE"]) + int(totals["UNKNOWN"]) + int(totals["MODEL_ERROR"])
+	var bad := int(totals["UNSOLVABLE"]) + int(totals["MODEL_ERROR"])
+	if not _audit:
+		bad += int(totals["UNKNOWN"])
 	get_tree().quit(0 if bad == 0 else 2)
 
 
@@ -62,30 +87,91 @@ func _solve_one(path: String) -> Dictionary:
 		await get_tree().process_frame
 		return {}
 
-	print("[Level %d] %s" % [int(level.get("level_id")), str(level.get("level_name"))])
+	var level_id := int(level.get("level_id"))
+	print("[Level %d] %s" % [level_id, str(level.get("level_name"))])
+	var incumbent := _incumbent
+	if incumbent.is_empty():
+		incumbent = _load_witness(level_id)
+
 	var t0 := Time.get_ticks_msec()
-	var result := st.solve_exact(MAX_STATES)
+	var result: Dictionary
+	if _use_astar or _audit:
+		result = st.solve_astar(MAX_STATES, incumbent)
+	else:
+		result = st.solve_exact(MAX_STATES)
 	var elapsed := Time.get_ticks_msec() - t0
-	print("  status = %s" % str(result.get("status", "?")))
-	print("  states = %d" % int(result.get("states", 0)))
-	print("  time   = %d ms" % elapsed)
-	if result["status"] == "SOLVABLE":
-		print("  steps  = %d" % int(result.get("steps", 0)))
-		print("  route  = %s" % str(result.get("route", "")))
+	_print_result(result, elapsed)
+
+	if result.get("status", "") == "SOLVABLE":
 		var ok := _verify(st, str(result.get("route", "")))
 		print("  verify = %s" % ("OK" if ok else "FAILED"))
 		if not ok:
 			result["status"] = "MODEL_ERROR"
-	else:
-		print("  reason = %s" % str(result.get("reason", "")))
+
+	if _audit:
+		_run_audit(st, incumbent)
 
 	level.queue_free()
 	await get_tree().process_frame
 	return result
 
 
+func _print_result(result: Dictionary, elapsed: int) -> void:
+	print("  status = %s" % str(result.get("status", "?")))
+	print("  states = %d" % int(result.get("states", 0)))
+	print("  expanded = %d" % int(result.get("expanded", 0)))
+	print("  time   = %d ms" % elapsed)
+	print("  best_upper=%d lower_bound=%d gap=%d exhaustive=%s incumbent=%s" % [
+		int(result.get("best_upper", -1)),
+		int(result.get("lower_bound", -1)),
+		int(result.get("gap", -1)),
+		str(result.get("exhaustive", false)),
+		str(result.get("incumbent_used", false)),
+	])
+	if str(result.get("status", "")) == "SOLVABLE":
+		print("  steps  = %d" % int(result.get("steps", 0)))
+		print("  route  = %s" % str(result.get("route", "")))
+	else:
+		print("  reason = %s" % str(result.get("reason", "")))
+
+
+func _run_audit(st: LevelState, incumbent: String) -> void:
+	print("  --- audit ---")
+	var r := st.run_counterfactual("shield_off", MAX_STATES, 0, incumbent)
+	_print_audit("shield_off", r)
+	r = st.run_counterfactual("short_trunc_only", MAX_STATES, SHORT_TRUNC_K, incumbent)
+	_print_audit("short_trunc_only(K=%d)" % SHORT_TRUNC_K, r)
+	for delta in [-1, 1]:
+		r = st.run_counterfactual("gate_shift", MAX_STATES, delta, incumbent)
+		_print_audit("gate_shift(%+d)" % delta, r)
+
+
+func _print_audit(name: String, result: Dictionary) -> void:
+	print("  [%s] status=%s best_upper=%d lower_bound=%d gap=%d exhaustive=%s reason=%s" % [
+		name,
+		str(result.get("status", "?")),
+		int(result.get("best_upper", -1)),
+		int(result.get("lower_bound", -1)),
+		int(result.get("gap", -1)),
+		str(result.get("exhaustive", false)),
+		str(result.get("reason", "")),
+	])
+
+
+func _load_witness(level_id: int) -> String:
+	var path := WITNESS_DIR.path_join("level_%02d.json" % level_id)
+	if not FileAccess.file_exists(path):
+		return ""
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		return str(parsed.get("route", ""))
+	return ""
+
+
 ## 用同一份 RuleState 重放路线；每步都检查 accepted / 死局 / 最终到 E
 func _verify(st: LevelState, route: String) -> bool:
+	if route.is_empty():
+		return false
 	st.start()
 	for ch in route:
 		var d := _dir_for_char(ch)
@@ -106,6 +192,26 @@ func _dir_for_char(ch: String) -> Vector2i:
 		"W": return Vector2i.UP
 		"S": return Vector2i.DOWN
 	return Vector2i.ZERO
+
+
+func _parse_args() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := 0
+	while i < args.size():
+		match args[i]:
+			"--level":
+				i += 1
+				if i < args.size():
+					_only_level = int(args[i])
+			"--astar":
+				_use_astar = true
+			"--audit":
+				_audit = true
+			"--incumbent":
+				i += 1
+				if i < args.size():
+					_incumbent = str(args[i])
+		i += 1
 
 
 func _list_levels() -> Array[String]:

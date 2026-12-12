@@ -19,6 +19,10 @@ public sealed class GeneratorConfig
     public int MaxAttempts { get; set; } = 48;
     /// <summary>每个候选最多成功构建几次来逼近目标分（失败重试不计入）。</summary>
     public int SearchAttempts { get; set; } = 10;
+    /// <summary>单次精确求解预算；运行时用默认值，直接单候选调用可下调。</summary>
+    public int SolveBudget { get; set; } = 1_200_000;
+    /// <summary>路线外移花瓣的探测求解预算。</summary>
+    public int ProbeSolveBudget { get; set; } = 300_000;
     /// <summary>每关生成多少个候选，再按目标难度分选。</summary>
     public int Candidates { get; set; } = 4;
     public string Difficulty { get; set; } = "normal";
@@ -26,6 +30,19 @@ public sealed class GeneratorConfig
     public ObstacleModel ObstacleModel { get; set; } = ObstacleModel.BlueNoise;
     /// <summary>生成模型（v5 原型）：经典路线优先 / 黏菌枝干。</summary>
     public GeneratorModel GeneratorModel { get; set; } = GeneratorModel.RouteFirst;
+    /// <summary>模板 id（仅 TemplateField 使用；空 = 按档位采样）。</summary>
+    public string TemplateId { get; set; } = "";
+    /// <summary>v4 调度来源（structured / noise / hybrid）；空 = 由生成引擎推导。</summary>
+    public string GenerationSource { get; set; } = "";
+    /// <summary>当前关卡序号（Portfolio 用 hash(seed, index) 选择引擎）。</summary>
+    public int LevelIndex { get; set; }
+    /// <summary>是否对最终 Top-K 候选执行设计公平门（G3）。</summary>
+    public bool EnableFairnessGate { get; set; } = true;
+    /// <summary>
+    /// 自适应预算：已进目标带且连续若干候选没有刷新最高质量时提前停止，
+    /// 避免 easy/normal 为边际提升跑满全部候选；上限仍由 Candidates 决定。
+    /// </summary>
+    public bool AdaptiveBudget { get; set; } = true;
 }
 
 /// <summary>生成结果（成功时携带完整 LevelSpec、规范路线与评分）。</summary>
@@ -35,8 +52,18 @@ public sealed class GenerationResult
     public LevelSpec Spec { get; set; }
     public LevelSolution Solution { get; set; }
     public LevelScore Score { get; set; }
+    /// <summary>V6 承诺证书（只对最终选中结果计算；不改变现有展示分）。</summary>
+    public V6Certificate Certificate { get; set; }
+    /// <summary>v6.2 目的节点分析（有规范路线时填充；只用于证书 / bench / 缓存）。</summary>
+    public Analysis.SolutionAnalysis Analysis { get; set; }
+    /// <summary>v6.2 Motif 2.0 舞台元数据（gadget 序列 / 填充指标 / 签名匹配）。</summary>
+    public MotifStageInfo Motif { get; set; }
     public Dictionary<string, double> Metrics { get; set; } = new();
     public string Reason { get; set; } = "";
+    /// <summary>实际生成模式：template / fallback / route_first。</summary>
+    public string GenerationMode { get; set; } = "route_first";
+    /// <summary>模板 id（模板 / 降级时填写）。</summary>
+    public string TemplateId { get; set; } = "route_first";
     public int Attempts { get; set; }
     /// <summary>本次生成的目标步数（真实最短路）。</summary>
     public int TargetSteps { get; set; }
@@ -50,6 +77,14 @@ public sealed class GenerationResult
     public bool BudgetAborted { get; set; }
     /// <summary>实际消耗的工作单元（构建次数 × 面积折算）。</summary>
     public double WorkUnits { get; set; }
+    /// <summary>v6.1 存在性状态：solvable / unsolvable / unknown；空 = 旧生成结果。</summary>
+    public string ExistenceStatus { get; set; } = "";
+    /// <summary>v6.1 路线状态：pending / found / unknown；空 = 由路线是否为空推导。</summary>
+    public string RouteStatus { get; set; } = "";
+    /// <summary>v6.1 存在性判定使用的步数上界。</summary>
+    public int Tmax { get; set; }
+    /// <summary>存在性见证步数（仅诊断，不保证最短）。</summary>
+    public int ExistenceSteps { get; set; } = -1;
 }
 
 /// <summary>
@@ -172,6 +207,76 @@ public partial class RouteFirstGenerator : RefCounted
     internal static GenerationResult GenerateCore(GeneratorConfig cfg)
     {
         return new GenerationJob(cfg, GenerationBudget.Unlimited()).RunToCompletion();
+    }
+
+    /// <summary>
+    /// 生成兜底：直走廊 + 9 步规范路线。仅在其他候选全部失败时使用，
+    /// 保证返回可玩关卡而不是“生成不可用”；不参与质量排序。
+    /// </summary>
+    public static GenerationResult BuildEmergencyResult(GeneratorConfig cfg)
+    {
+        const int width = 12;
+        const int height = 5;
+        const int routeLength = 9;
+        var spec = new LevelSpec
+        {
+            SchemaVersion = 2,
+            Seed = cfg?.Seed ?? 0,
+            LevelId = cfg?.LevelIndex ?? 0,
+            Name = "EmergencyCorridor",
+            Tier = cfg?.Difficulty ?? "normal",
+            Origin = Cell.Zero,
+            Width = width,
+            Height = height,
+            Spawn = new Cell(1, 2),
+            Goal = new Cell(10, 2),
+            InitialMaxLen = 12,
+            FoodLenGain = 2,
+            GrowthInterval = 6,
+            MechanismCap = 4,
+            TargetSteps = routeLength,
+            GenerationSource = "noise",
+            ParamSignature = "Emergency|L0=12|G=2|I=6|cap=4",
+        };
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                spec.Floor.Add(new Cell(x, y));
+            }
+        }
+        string route = new string('D', routeLength);
+        return new GenerationResult
+        {
+            Success = true,
+            Spec = spec,
+            Solution = new LevelSolution
+            {
+                Status = "SOLVABLE",
+                Steps = routeLength,
+                Route = route,
+                SolverVersion = 1,
+            },
+            Score = new LevelScore
+            {
+                Total = 40,
+                Difficulty = 40,
+                Quality = 40,
+                ScoringVersion = 2,
+                TargetSteps = routeLength,
+                TargetMiss = false,
+            },
+            Metrics = new Dictionary<string, double>
+            {
+                ["emergency_fallback"] = 1,
+            },
+            Reason = "生成兜底：直走廊",
+            GenerationMode = "fallback",
+            TemplateId = "emergency",
+            TargetSteps = routeLength,
+            TargetDelta = 0,
+            TargetMiss = false,
+        };
     }
 
     /// <summary>档位的目标步数区间（供 GenerationJob 采样目标步数）。</summary>
@@ -300,40 +405,58 @@ public partial class RouteFirstGenerator : RefCounted
         Cell spawn = Cell.Zero;
         Dictionary<Cell, int> distMap = null;
         var goalPool = new List<Cell>();
-        List<Cell> spawnOrder = PeripheralSpawns(walkable, rng);
-        int spawnTries = Math.Min(spawnOrder.Count, 8);
-        for (int i = 0; i < spawnTries; i++)
+        var walkableSet = new HashSet<Cell>(walkable);
+        WalkBounds bounds = BoundsOf(walkable);
+        List<Cell> spawnOrder = SpawnOrder(walkable, rng, cfg.Difficulty);
+        bool wideSearch = cfg.Difficulty is "hard" or "expert";
+        int preferredTries = Math.Min(spawnOrder.Count, wideSearch ? 12 : 8);
+
+        bool SelectPool(int minDist, int from, int count)
         {
-            Cell trySpawn = spawnOrder[i];
-            Dictionary<Cell, int> dm = grid.BfsDistMap(trySpawn, empty);
-            var pool = new List<Cell>();
-            foreach (KeyValuePair<Cell, int> kv in dm)
+            for (int i = from; i < count; i++)
             {
-                if (kv.Value >= bandMinSteps && kv.Value <= bandMaxSteps)
+                Cell trySpawn = spawnOrder[i];
+                Dictionary<Cell, int> dm = grid.BfsDistMap(trySpawn, empty);
+                var pool = new List<Cell>();
+                foreach (KeyValuePair<Cell, int> kv in dm)
                 {
-                    pool.Add(kv.Key);
+                    if (kv.Value >= minDist && kv.Value <= bandMaxSteps)
+                    {
+                        pool.Add(kv.Key);
+                    }
                 }
+                if (pool.Count == 0)
+                {
+                    continue;
+                }
+                spawn = trySpawn;
+                distMap = dm;
+                goalPool = pool;
+                return true;
             }
-            if (pool.Count == 0)
-            {
-                continue;
-            }
-            spawn = trySpawn;
-            distMap = dm;
-            goalPool = pool;
-            break;
+            return false;
         }
-        if (goalPool.Count == 0)
+
+        // 先按偏好顺序找；hard/expert 找不到时再在有限候选内穷尽，并逐步放宽目标带下限，
+        // 由 TryBuild 的封路核心补足真实绕行（最终仍校验 band.MinSteps）。
+        // easy/normal 保持旧成本：只试偏好候选，避免拖慢常见档位的失败尝试。
+        bool found = SelectPool(bandMinSteps, 0, preferredTries);
+        if (!found && wideSearch)
+        {
+            const int ExtraSpawnTries = 24;
+            int extraEnd = Math.Min(spawnOrder.Count, preferredTries + ExtraSpawnTries);
+            found = SelectPool(bandMinSteps, preferredTries, extraEnd);
+            for (int relax = 2; relax <= 4 && !found; relax += 2)
+            {
+                found = SelectPool(Math.Max(2, bandMinSteps - relax), 0, extraEnd);
+            }
+        }
+        if (!found || goalPool.Count == 0)
         {
             reason = "地形缺少足够远的终点";
             return null;
         }
-        goalPool.Sort((a, b) =>
-        {
-            int da = Math.Abs(distMap[a] - targetSteps);
-            int db = Math.Abs(distMap[b] - targetSteps);
-            return da != db ? da.CompareTo(db) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X);
-        });
+        SortGoalPool(goalPool, distMap, targetSteps, walkableSet, cfg.Difficulty, bounds);
         Cell goal = goalPool[rng.NextInt(Math.Min(goalPool.Count, 16))];
 
         return new BaseLayout
@@ -355,6 +478,7 @@ public partial class RouteFirstGenerator : RefCounted
         {
             return Fail(baseReason);
         }
+        GenerationTrace.Report("地形与障碍");
         List<Cell> floor = layout.Floor;
         List<Cell> obstacles = layout.Obstacles;
         GridModel grid = layout.Grid;
@@ -438,18 +562,19 @@ public partial class RouteFirstGenerator : RefCounted
 
         // v3：尝试把 1–2 片“面包屑”花瓣移到路线外侧，逼出真实绕行；
         // 只有精确求解仍可解且路线确实经过新位置时才保留。
-        ShiftFoodsOffPath(spec, walked, band);
+        ShiftFoodsOffPath(spec, walked, band, cfg.ProbeSolveBudget);
 
         int decoyMin = cfg.Difficulty is "hard" or "expert" ? 1 : 0;
         AddDecoyFoods(rng, spec, walked, route.Length, decoyMin, 2);
 
         // v3：用精确求解器的最短路作为规范路线（真实难度）；UNKNOWN 的 hard/expert 候选直接丢弃。
+        GenerationTrace.Report("精确求解");
         int solveStates = 0;
         RuleState solveState = GetSolveState();
         solveState.Setup(spec);
         solveState.Start();
         var solver = GetSolver();
-        Godot.Collections.Dictionary solved = solver.Solve(solveState, 1_200_000);
+        Godot.Collections.Dictionary solved = solver.Solve(solveState, cfg.SolveBudget);
         string solveStatus = solved["status"].AsString();
         if (solveStatus == "SOLVABLE")
         {
@@ -470,15 +595,51 @@ public partial class RouteFirstGenerator : RefCounted
             return Fail("精确求解超预算");
         }
 
+        // v4 结构注入（最小版）：在规范路线旁加 1–2 个死胡同假岔路，末端放花瓣制造“看起来更近”的诱饵。
+        // 死胡同只与路线单点相连，理论上不改变最短路；仍用一次重解兜底，异常时回滚。
+        int injectedForks = 0;
+        int forkTarget = cfg.Difficulty switch
+        {
+            "expert" => 2,
+            "hard" => 1,
+            _ => 0,
+        };
+        if (forkTarget > 0)
+        {
+            int floorBefore = spec.Floor.Count;
+            var foodsBefore = new List<Cell>(spec.Foods);
+            injectedForks = InjectDeadEndForks(rng, spec, route, forkTarget);
+            if (injectedForks > 0)
+            {
+                GenerationTrace.Report("结构复核");
+                RuleState checkState = GetProbeState();
+                checkState.Setup(spec);
+                checkState.Start();
+                Godot.Collections.Dictionary recheck = GetSolver().Solve(checkState, 1_200_000);
+                bool ok = recheck["status"].AsString() == "SOLVABLE"
+                    && recheck["steps"].AsInt32() == route.Length;
+                if (!ok)
+                {
+                    spec.Floor.RemoveRange(floorBefore, spec.Floor.Count - floorBefore);
+                    spec.Foods.Clear();
+                    spec.Foods.AddRange(foodsBefore);
+                    injectedForks = 0;
+                }
+            }
+        }
+
         if (!ReplayVerify(spec, route))
         {
             return Fail("路线重放失败");
         }
 
+        GenerationTrace.Report("评分");
         var result = new GenerationResult
         {
             Success = true,
             Spec = spec,
+            GenerationMode = "route_first",
+            TemplateId = "route_first",
             Solution = new LevelSolution
             {
                 Status = "SOLVABLE",
@@ -488,6 +649,11 @@ public partial class RouteFirstGenerator : RefCounted
         };
         result.Score = ComputeScore(spec, route, result.Metrics,
             BuildScoreOptions(Math.Max(width, height)), solveStates);
+        if (injectedForks > 0)
+        {
+            result.Metrics["injected_forks"] = injectedForks;
+            result.Score.Metrics["injected_forks"] = injectedForks;
+        }
         return result;
     }
 
@@ -507,6 +673,10 @@ public partial class RouteFirstGenerator : RefCounted
         var noMech = new HashSet<Cell>();
         for (int i = 2; i < path.Count - 1; i++)
         {
+            if (GenerationTrace.Expired)
+            {
+                return Cell.Zero;
+            }
             Cell c = path[i];
             if (c.Equals(spawn) || c.Equals(goal))
             {
@@ -532,7 +702,8 @@ public partial class RouteFirstGenerator : RefCounted
     /// 把路径上的花瓣移到相邻的路线外格：精确求解仍可解且确实经过新格才保留，
     /// 用来制造“必须绕路吃花”的真实路线（而不是沿路面包屑）。
     /// </summary>
-    private static void ShiftFoodsOffPath(LevelSpec spec, HashSet<Cell> walked, Band band)
+    private static void ShiftFoodsOffPath(LevelSpec spec, HashSet<Cell> walked, Band band,
+        int probeBudget)
     {
         var floorSet = new HashSet<Cell>(spec.Floor);
         var obstacleSet = new HashSet<Cell>(spec.Obstacles);
@@ -544,6 +715,10 @@ public partial class RouteFirstGenerator : RefCounted
         int shifted = 0;
         for (int i = spec.Foods.Count - 1; i >= 0 && shifted < 2; i--)
         {
+            if (GenerationTrace.Expired)
+            {
+                break;
+            }
             Cell food = spec.Foods[i];
             if (!walked.Contains(food))
             {
@@ -566,7 +741,7 @@ public partial class RouteFirstGenerator : RefCounted
                 continue;
             }
             spec.Foods[i] = replacement;
-            if (ProbeSolveVisits(spec, replacement, band.MinSteps))
+            if (ProbeSolveVisits(spec, replacement, band.MinSteps, probeBudget))
             {
                 shifted++;
             }
@@ -578,13 +753,13 @@ public partial class RouteFirstGenerator : RefCounted
     }
 
     /// <summary>探测：完整规则下可解、步数达标、且路线确实经过 target。</summary>
-    private static bool ProbeSolveVisits(LevelSpec spec, Cell target, int minSteps)
+    private static bool ProbeSolveVisits(LevelSpec spec, Cell target, int minSteps, int budget)
     {
         var state = GetProbeState();
         state.Setup(spec);
         state.Start();
         var solver = GetSolver();
-        Godot.Collections.Dictionary solved = solver.Solve(state, 300_000);
+        Godot.Collections.Dictionary solved = solver.Solve(state, Math.Max(1, budget));
         if (solved["status"].AsString() != "SOLVABLE" || solved["steps"].AsInt32() < minSteps)
         {
             return false;
@@ -605,7 +780,7 @@ public partial class RouteFirstGenerator : RefCounted
     }
 
     /// <summary>出生点候选：优先远离地形质心的外围格（随机打散前 32 个）。</summary>
-    private static List<Cell> PeripheralSpawns(IReadOnlyList<Cell> floor, DeterministicRng rng)
+    internal static List<Cell> PeripheralSpawns(IReadOnlyList<Cell> floor, DeterministicRng rng)
     {
         double cx = 0;
         double cy = 0;
@@ -629,6 +804,212 @@ public partial class RouteFirstGenerator : RefCounted
         var head = ordered.GetRange(0, pool);
         rng.Shuffle(head);
         return head;
+    }
+
+    /// <summary>可走区外接框（端点边距用）。</summary>
+    internal readonly struct WalkBounds
+    {
+        public readonly int MinX;
+        public readonly int MinY;
+        public readonly int MaxX;
+        public readonly int MaxY;
+
+        public WalkBounds(int minX, int minY, int maxX, int maxY)
+        {
+            MinX = minX;
+            MinY = minY;
+            MaxX = maxX;
+            MaxY = maxY;
+        }
+    }
+
+    internal static WalkBounds BoundsOf(IReadOnlyList<Cell> cells)
+    {
+        if (cells.Count == 0)
+        {
+            return new WalkBounds(0, 0, 0, 0);
+        }
+        int minX = cells[0].X;
+        int minY = cells[0].Y;
+        int maxX = minX;
+        int maxY = minY;
+        foreach (Cell c in cells)
+        {
+            minX = Math.Min(minX, c.X);
+            minY = Math.Min(minY, c.Y);
+            maxX = Math.Max(maxX, c.X);
+            maxY = Math.Max(maxY, c.Y);
+        }
+        return new WalkBounds(minX, minY, maxX, maxY);
+    }
+
+    /// <summary>到可走区外接框四边的最小距离（0 = 贴边）。</summary>
+    internal static int BorderMargin(Cell c, WalkBounds bounds)
+    {
+        return Math.Min(
+            Math.Min(c.X - bounds.MinX, bounds.MaxX - c.X),
+            Math.Min(c.Y - bounds.MinY, bounds.MaxY - c.Y));
+    }
+
+    internal static int WalkableDegree(Cell c, HashSet<Cell> walkable)
+    {
+        int degree = 0;
+        foreach (Cell n in GridModel.Neighbors(c))
+        {
+            if (walkable.Contains(n))
+            {
+                degree++;
+            }
+        }
+        return degree;
+    }
+
+    /// <summary>
+    /// 出生点候选顺序：easy 保持外围优先；normal/hard/expert 交替“内部多路格 / 外围格”，
+    /// 让关卡也能从中央区域起步（内部格更容易形成多方向进入、避免单路解）。
+    /// </summary>
+    internal static List<Cell> SpawnOrder(IReadOnlyList<Cell> walkable, DeterministicRng rng, string tier)
+    {
+        List<Cell> peripheral = PeripheralSpawns(walkable, rng);
+        if (tier != "normal" && tier != "hard" && tier != "expert")
+        {
+            return peripheral;
+        }
+        var set = new HashSet<Cell>(walkable);
+        WalkBounds bounds = BoundsOf(walkable);
+        int minMargin = tier == "expert" ? 3 : 2;
+        List<Cell> interior = CollectInterior(walkable, set, bounds, minMargin);
+        if (interior.Count < 4 && minMargin > 2)
+        {
+            interior = CollectInterior(walkable, set, bounds, 2);
+        }
+        if (interior.Count == 0)
+        {
+            return peripheral;
+        }
+        // 不消耗 rng：按边距“低—高—次低—次高”交替，既先试最容易满足步数带的内部格，
+        // 也覆盖更靠中央的格；同时保持与旧版一致的随机流，避免整批 seed 的尝试序列漂移。
+        interior.Sort((a, b) =>
+        {
+            int ma = BorderMargin(a, bounds);
+            int mb = BorderMargin(b, bounds);
+            if (ma != mb)
+            {
+                return ma.CompareTo(mb);
+            }
+            return a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X);
+        });
+        var orderedInterior = new List<Cell>(interior.Count);
+        int lo = 0;
+        int hi = interior.Count - 1;
+        while (lo <= hi)
+        {
+            orderedInterior.Add(interior[lo++]);
+            if (lo <= hi)
+            {
+                orderedInterior.Add(interior[hi--]);
+            }
+        }
+        interior = orderedInterior;
+        var used = new HashSet<Cell>();
+        var result = new List<Cell>(walkable.Count);
+        int pi = 0;
+        int ii = 0;
+        bool takeInterior = true;
+        while (ii < interior.Count || pi < peripheral.Count)
+        {
+            if (takeInterior && ii < interior.Count)
+            {
+                Cell c = interior[ii++];
+                if (used.Add(c))
+                {
+                    result.Add(c);
+                }
+            }
+            else if (pi < peripheral.Count)
+            {
+                Cell c = peripheral[pi++];
+                if (used.Add(c))
+                {
+                    result.Add(c);
+                }
+            }
+            else if (ii < interior.Count)
+            {
+                Cell c = interior[ii++];
+                if (used.Add(c))
+                {
+                    result.Add(c);
+                }
+            }
+            takeInterior = !takeInterior;
+        }
+        // 末尾补全所有剩余格：极端地形下 BuildBase 需要穷尽候选才能找到可行步数带。
+        foreach (Cell c in walkable)
+        {
+            if (used.Add(c))
+            {
+                result.Add(c);
+            }
+        }
+        return result;
+    }
+
+    private static List<Cell> CollectInterior(IReadOnlyList<Cell> walkable, HashSet<Cell> set,
+        WalkBounds bounds, int minMargin)
+    {
+        var interior = new List<Cell>();
+        foreach (Cell c in walkable)
+        {
+            if (BorderMargin(c, bounds) >= minMargin && WalkableDegree(c, set) >= 2)
+            {
+                interior.Add(c);
+            }
+        }
+        return interior;
+    }
+
+    /// <summary>
+    /// 终点池排序：先看与目标步数的差；normal/hard/expert 在差 ≤ 2 步时优先
+    /// “外接框边距 ≥ 2 且度数 ≥ 2”的格，避免终点落在单入口死角。
+    /// </summary>
+    internal static void SortGoalPool(List<Cell> pool, Dictionary<Cell, int> dist, int targetSteps,
+        HashSet<Cell> walkable, string tier, WalkBounds bounds)
+    {
+        bool preferInterior = tier == "normal" || tier == "hard" || tier == "expert";
+        int InteriorRank(Cell c)
+        {
+            if (!preferInterior)
+            {
+                return 0;
+            }
+            int margin = BorderMargin(c, bounds);
+            int degree = WalkableDegree(c, walkable);
+            return (degree >= 2 ? 0 : 10) + (margin >= 2 ? 0 : 4) + Math.Max(0, 2 - margin);
+        }
+
+        pool.Sort((a, b) =>
+        {
+            int deltaA = Math.Abs(dist[a] - targetSteps);
+            int deltaB = Math.Abs(dist[b] - targetSteps);
+            int rankA = InteriorRank(a);
+            int rankB = InteriorRank(b);
+            bool interiorA = rankA == 0;
+            bool interiorB = rankB == 0;
+            if (interiorA != interiorB && Math.Abs(deltaA - deltaB) <= 2)
+            {
+                return interiorA ? -1 : 1;
+            }
+            if (deltaA != deltaB)
+            {
+                return deltaA.CompareTo(deltaB);
+            }
+            if (rankA != rankB)
+            {
+                return rankA.CompareTo(rankB);
+            }
+            return a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X);
+        });
     }
 
     /// <summary>BFS 最短路（含起点与终点）；不可达返回 null。</summary>
@@ -899,6 +1280,10 @@ public partial class RouteFirstGenerator : RefCounted
         int placed = 0;
         for (int seg = 0; seg < segments && placed < count; seg++)
         {
+            if (GenerationTrace.Expired)
+            {
+                break;
+            }
             foreach ((Cell c, int _) in buckets[seg])
             {
                 if (TryPlaceMechanism(spec, state, trailOrder, c, placed, initialLevels))
@@ -913,7 +1298,7 @@ public partial class RouteFirstGenerator : RefCounted
             rng.Shuffle(pool);
             foreach ((Cell c, int _) in pool)
             {
-                if (placed >= count)
+                if (placed >= count || GenerationTrace.Expired)
                 {
                     break;
                 }
@@ -937,7 +1322,7 @@ public partial class RouteFirstGenerator : RefCounted
             }
         }
         int initial = index < initialLevels.Count ? initialLevels[index] : 0;
-        initial = Math.Clamp(initial, 0, Math.Max(spec.MechanismCap - 1, 0));
+        initial = Math.Clamp(initial, MechanicShapes.MinLevel, Math.Max(spec.MechanismCap - 1, 0));
         spec.MechCenters.Add(c);
         spec.MechInitialLevels.Add(initial);
         state.ResetToSpec(spec);
@@ -1026,11 +1411,265 @@ public partial class RouteFirstGenerator : RefCounted
                 pool.Add(c);
             }
         }
-        rng.Shuffle(pool);
-        for (int i = 0; i < pool.Count && i < count; i++)
+        // 诱饵优先靠终点侧：按 dist(S,·) 分三段，后段优先，
+        // 避免诱饵全挤在起点附近（起点附近诱饵几乎不产生决策压力）。
+        var buckets = new List<Cell>[3];
+        for (int b = 0; b < buckets.Length; b++)
         {
-            spec.Foods.Add(pool[i]);
+            buckets[b] = new List<Cell>();
         }
+        foreach (Cell c in pool)
+        {
+            int bucket = Math.Min(2, distS[c] * 3 / Math.Max(1, steps));
+            buckets[bucket].Add(c);
+        }
+        int added = 0;
+        for (int b = buckets.Length - 1; b >= 0 && added < count; b--)
+        {
+            rng.Shuffle(buckets[b]);
+            foreach (Cell c in buckets[b])
+            {
+                if (added >= count)
+                {
+                    break;
+                }
+                spec.Foods.Add(c);
+                added++;
+            }
+        }
+    }
+
+    // ── v4 结构注入 ──────────────────────────────────────────
+    /// <summary>
+    /// 在规范路线旁开 1–maxForks 个死胡同假岔路，末端放一片花瓣当诱饵。
+    /// 只开“与路线单点相连、4 邻域不碰其它地板”的格，保证不会形成环路或意外捷径；
+    /// 返回实际注入数量。纯确定性，调用方负责在异常时回滚。
+    /// </summary>
+    internal static int InjectDeadEndForks(DeterministicRng rng, LevelSpec spec,
+        string canonicalRoute, int maxForks)
+    {
+        if (spec == null || rng == null || maxForks <= 0 || string.IsNullOrEmpty(canonicalRoute))
+        {
+            return 0;
+        }
+        List<Cell> routeCells = RouteCellsFrom(spec, canonicalRoute);
+        if (routeCells.Count < 4)
+        {
+            return 0;
+        }
+        var floor = new HashSet<Cell>(spec.Floor);
+        var obstacles = new HashSet<Cell>(spec.Obstacles);
+        var foods = new HashSet<Cell>(spec.Foods);
+        Cell[] dirs =
+        {
+            new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+        };
+
+        var candidates = new List<ForkCandidate>();
+        var earlyCandidates = new List<ForkCandidate>();
+        for (int i = 1; i < routeCells.Count - 1; i++)
+        {
+            Cell attach = routeCells[i];
+            if (attach.Equals(spec.Spawn) || attach.Equals(spec.Goal))
+            {
+                continue;
+            }
+            // 前 1/4 路线只作兜底：诱饵全挤在起点附近时玩家几乎没有决策压力。
+            bool early = i * 4 < routeCells.Count;
+            for (int di = 0; di < dirs.Length; di++)
+            {
+                Cell dir = dirs[di];
+                Cell c1 = new(attach.X + dir.X, attach.Y + dir.Y);
+                if (!IsForkCell(c1, spec, floor, obstacles, foods))
+                {
+                    continue;
+                }
+                var allowed = new HashSet<Cell> { attach };
+                if (TouchesOtherFloor(c1, floor, allowed))
+                {
+                    continue;
+                }
+                // 只注入深度 2 的死胡同：来回 4 步，吃诱饵后必然超过规范解 +2 步，
+                // 才能作为“必败诱饵”通过严格公平门；深度 1 会天然是“无害诱饵”。
+                Cell deepest = new(attach.X + dir.X * 2, attach.Y + dir.Y * 2);
+                if (!IsForkCell(deepest, spec, floor, obstacles, foods))
+                {
+                    continue;
+                }
+                allowed.Add(c1);
+                if (TouchesOtherFloor(deepest, floor, allowed))
+                {
+                    continue;
+                }
+                // 诱饵岔路优先落在路线中后段（相位 1/2 加分），避免全部贴起点；
+                // 朝向终点的一侧额外加分，看起来更像“捷径”。
+                int phase = i * 3 / routeCells.Count;
+                int score = 8 + phase * 2;
+                int dot = (spec.Goal.X - attach.X) * dir.X + (spec.Goal.Y - attach.Y) * dir.Y;
+                if (dot > 0)
+                {
+                    score += 3;
+                }
+                var candidate = new ForkCandidate(attach, c1, deepest, 2, deepest, score);
+                (early ? earlyCandidates : candidates).Add(candidate);
+            }
+        }
+        if (candidates.Count == 0)
+        {
+            candidates = earlyCandidates;
+        }
+        candidates.Sort((a, b) =>
+        {
+            int cmp = b.Score.CompareTo(a.Score);
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+            cmp = a.Attach.Y.CompareTo(b.Attach.Y);
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+            cmp = a.Attach.X.CompareTo(b.Attach.X);
+            return cmp != 0 ? cmp : a.C1.Y != b.C1.Y
+                ? a.C1.Y.CompareTo(b.C1.Y)
+                : a.C1.X.CompareTo(b.C1.X);
+        });
+
+        var usedAttach = new List<Cell>();
+        int placed = 0;
+        foreach (ForkCandidate candidate in candidates)
+        {
+            if (placed >= maxForks)
+            {
+                break;
+            }
+            if (NearAny(candidate.Attach, usedAttach, 3))
+            {
+                continue;
+            }
+            var allowed = new HashSet<Cell> { candidate.Attach };
+            if (!IsForkCell(candidate.C1, spec, floor, obstacles, foods)
+                || TouchesOtherFloor(candidate.C1, floor, allowed))
+            {
+                continue;
+            }
+            if (candidate.Depth == 2)
+            {
+                allowed.Add(candidate.C1);
+                if (!IsForkCell(candidate.C2, spec, floor, obstacles, foods)
+                    || TouchesOtherFloor(candidate.C2, floor, allowed))
+                {
+                    continue;
+                }
+            }
+
+            AddFloorCell(spec, floor, candidate.C1);
+            if (candidate.Depth == 2)
+            {
+                AddFloorCell(spec, floor, candidate.C2);
+            }
+            if (foods.Add(candidate.Deepest))
+            {
+                spec.Foods.Add(candidate.Deepest);
+            }
+            usedAttach.Add(candidate.Attach);
+            placed++;
+        }
+        return placed;
+    }
+
+    private readonly struct ForkCandidate
+    {
+        public readonly Cell Attach;
+        public readonly Cell C1;
+        public readonly Cell C2;
+        public readonly int Depth;
+        public readonly Cell Deepest;
+        public readonly int Score;
+
+        public ForkCandidate(Cell attach, Cell c1, Cell c2, int depth, Cell deepest, int score)
+        {
+            Attach = attach;
+            C1 = c1;
+            C2 = c2;
+            Depth = depth;
+            Deepest = deepest;
+            Score = score;
+        }
+    }
+
+    private static bool IsForkCell(Cell c, LevelSpec spec, HashSet<Cell> floor,
+        HashSet<Cell> obstacles, HashSet<Cell> foods)
+    {
+        if (c.X < spec.Origin.X || c.Y < spec.Origin.Y
+            || c.X >= spec.Origin.X + spec.Width || c.Y >= spec.Origin.Y + spec.Height)
+        {
+            return false;
+        }
+        if (c.Equals(spec.Spawn) || c.Equals(spec.Goal))
+        {
+            return false;
+        }
+        return !floor.Contains(c) && !obstacles.Contains(c) && !foods.Contains(c);
+    }
+
+    /// <summary>
+    /// 新格是否与“非预期”地板正交相邻（会形成环路 / 意外捷径）。
+    /// 只查 4 邻接：斜角相邻不会连通，且 1 格宽走廊的凹室必然与走廊斜角相邻。
+    /// </summary>
+    private static bool TouchesOtherFloor(Cell c, HashSet<Cell> floor, HashSet<Cell> allowed)
+    {
+        Cell[] orthogonal =
+        {
+            new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+        };
+        foreach (Cell d in orthogonal)
+        {
+            var n = new Cell(c.X + d.X, c.Y + d.Y);
+            if (allowed.Contains(n))
+            {
+                continue;
+            }
+            if (floor.Contains(n))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void AddFloorCell(LevelSpec spec, HashSet<Cell> floor, Cell c)
+    {
+        if (floor.Add(c))
+        {
+            spec.Floor.Add(c);
+        }
+    }
+
+    private static bool NearAny(Cell c, List<Cell> cells, int radius)
+    {
+        foreach (Cell other in cells)
+        {
+            if (Math.Abs(c.X - other.X) <= radius && Math.Abs(c.Y - other.Y) <= radius)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Cell> RouteCellsFrom(LevelSpec spec, string route)
+    {
+        var cells = new List<Cell> { spec.Spawn };
+        Cell head = spec.Spawn;
+        foreach (char ch in route)
+        {
+            Cell d = DirCellForChar(ch);
+            head = new Cell(head.X + d.X, head.Y + d.Y);
+            cells.Add(head);
+        }
+        return cells;
     }
 
     // ── 验证与评分 ──────────────────────────────────────────
