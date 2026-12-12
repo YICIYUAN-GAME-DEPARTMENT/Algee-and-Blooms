@@ -62,6 +62,7 @@
 | 导入美术 / 音频、LFS、资产登记 | [开发文档](docs/开发文档.md) §3 + 技能 [resource-mgmt](docs/agents/skills/resource-mgmt.md) |
 | 引入外部代码 / 插件 / 素材 / 字体，或方案不确定 | 技能 [research-first](docs/agents/skills/research-first.md)（先调研 + 许可证判定，再确认） |
 | 跑 `tools/`、headless 生成 / 迁移 / 验证、瓦片贴图 | 技能 [godot-tooling](docs/agents/skills/godot-tooling.md)（**先读，防坑**） |
+| 生成器 / Motif 结构验收、L1–L7 校准、跑批报告 | `tools/AcceptancePanel.tscn`（F6 面板）或 `tools/GeneratorBench.tscn --mode=abstract` |
 | 跨模块 / 架构改动、不确定"该怎么做" | 技能 [architect](docs/agents/skills/architect.md) + [架构说明](docs/architecture/架构说明.md) + 开发文档 §2.3 扩展点 |
 | C# 规则 / 算法 / 求解器 / 生成器 / 评分 | [随机关卡算法 v4](docs/planning/随机关卡算法v4-整体改造方案.md) + [正式上线待办](docs/planning/正式上线待办.md) + [架构说明](docs/architecture/架构说明.md) §1.1 + [coding-rules.md](docs/agents/rules/coding-rules.md) |
 | PR 前回归 / 疑难 bug / 导出验证 | 功能需求 §8 验收（C-通用 / C-Lnn）+ 技能 [qa](docs/agents/skills/qa.md) |
@@ -172,6 +173,9 @@
 | 关卡 | `Scenes/Levels/Level_<nn>_<名>.tscn` | **每关一个场景，直编**；`LevelTemplate.tscn` 为模板 |
 | 工具 | `tools/` | headless 生成 / 迁移 / 校验 / 求解器（`LevelSolver`），不参与游戏运行 |
 | 算法与规则 | `Scripts/Algorithms/`（C#） | 规则唯一实现 / 网格模型 / 搜索 / 生成 / 评分；不访问节点 / 场景 / 信号 |
+| Motif 2.0 组合 | `Scripts/Algorithms/Generation/Motifs/` + `MotifComposer.cs` | 8 类结构 gadget、端口 / 前后置、ProtectedFill、FillValidator；hard / expert **当前临时**复用 L6 / L7 锚点（待参数化环岛 gadget 替换）；只产出舞台，节点仍由重放提取 |
+| 验收面板 | `tools/AcceptancePanel.tscn` + `AcceptanceRunner.cs` | 编辑器内 F6 可操作：Motif 跑批 / L1–L7 校准 / 报告保存 / 指定 seed 试玩 |
+| 算法分析（v6.2） | `Scripts/Algorithms/Analysis/` | 目的节点 DAG / 拓扑层 / 抽象多重解 / `SolutionAnalysis`；纯数据，不访问节点 |
 | 测试 | `tests/` | 引擎内 headless：`tests/core/` C# 断言场景 + `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
 | Web 演示 | `webapp/` | L1–L7 独立 HTML5 复刻 Demo（分享试玩；规则为 C# 镜像，非权威）；数据由 `webapp/tools/export_levels.mjs` 从场景导出；Godot 经 `.gdignore` 跳过；素材副本不走 LFS |
 | 美术 / 音频 | `Art/` / `Audio/` / `UI/` | 正式资源 + 占位；登记见开发文档 §3.9 |
@@ -269,3 +273,5 @@
 | 2026-11-26 | 新增随机关卡算法 v4 整体改造方案；v3 生成 / 评分 / 自由模式 / 训练集 / 状态机等规划稿移入 `docs/planning/过时/`；同步规划稿索引 | 架构组 |
 | 2026-11-27 | 新增随机关卡算法 v5 DMC 开发方案（动态母题 / 参数域解耦 / 时间表合成 / 证明携带评分）；同步 §4.3 规划稿索引 | 架构组 |
 | 2026-11-28 | 新增随机关卡算法 v6 时序强制承诺方案（强制/战术区分、shield 反事实、多重解、A\* incumbent、承诺优先生成）；同步 §4.3 规划稿索引 | 架构组 |
+| 2026-12-12 | hard / expert 环岛锚点家族落地（临时方案；L6 witness + TE1 / L7 FC1 + 路线外装饰），gv26 三档 300 seeds band 100% 命中；验收面板与自然度口径同步 | 架构组 |
+| 2026-12-12 | 修正验收指标：结构 hash 去 seed / 名称、新增核心结构 hash、参数签名去盐；hard / expert 锚点实现标记为临时，目标改为参数化环岛 gadget | 架构组 |
