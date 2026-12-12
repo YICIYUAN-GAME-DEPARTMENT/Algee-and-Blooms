@@ -24,10 +24,10 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -36
+offset_left = -36.0
 offset_top = -10.5
 offset_right = 361.3334
-offset_bottom = 213
+offset_bottom = 213.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -43,17 +43,14 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 0.922, 0.745, 0.08)
+color = Color(0.03, 0.06, 0.1, 0.1)
 
 [node name="TitleStack" type="Control" parent="." unique_id=689379157]
 layout_mode = 1
-anchors_preset = 9
-anchor_bottom = 1.0
-offset_left = 483
-offset_top = -331.5
-offset_right = 483
-offset_bottom = -331.5
-grow_vertical = 2
+offset_left = 112.0
+offset_top = 112.0
+offset_right = 880.0
+offset_bottom = 282.0
 mouse_filter = 2
 
 [node name="Back" type="Label" parent="TitleStack" unique_id=700103778]
@@ -61,16 +58,15 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 21
-offset_top = 24
-offset_right = 21
-offset_bottom = 24
+offset_left = 18.0
+offset_top = 20.0
+offset_right = 18.0
+offset_bottom = 20.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.278, 0.447, 0.322, 0.5)
-theme_override_font_sizes/font_size = 156
+theme_override_colors/font_color = Color(0.14, 0.28, 0.2, 0.55)
+theme_override_font_sizes/font_size = 152
 text = "阿吉与花海"
-horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Depth" type="Label" parent="TitleStack" unique_id=935583032]
@@ -78,16 +74,15 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 10.5
-offset_top = 12
-offset_right = 10.5
-offset_bottom = 12
+offset_left = 9.0
+offset_top = 10.0
+offset_right = 9.0
+offset_bottom = 10.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.745, 0.443, 0.9)
-theme_override_font_sizes/font_size = 156
+theme_override_colors/font_color = Color(1, 0.72, 0.42, 0.92)
+theme_override_font_sizes/font_size = 152
 text = "阿吉与花海"
-horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Front" type="Label" parent="TitleStack" unique_id=1219899723]
@@ -97,83 +92,76 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.966, 0.82, 1)
-theme_override_colors/font_outline_color = Color(0.188, 0.4, 0.278, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 156
+theme_override_colors/font_color = Color(1, 0.97, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.16, 0.36, 0.25, 1)
+theme_override_constants/outline_size = 9
+theme_override_font_sizes/font_size = 152
 text = "阿吉与花海"
-horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Subtitle" type="Label" parent="." unique_id=536298349]
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -756
-offset_top = 304.5
-offset_right = 144
-offset_bottom = 367.5
-grow_horizontal = 2
-theme_override_colors/font_color = Color(0.87413085, 0.7436294, 0.78788245, 0.9411765)
-theme_override_colors/font_shadow_color = Color(0.329, 0.184, 0.11, 0.24)
-theme_override_colors/font_outline_color = Color(1, 0.919, 0.706, 0.88)
-theme_override_constants/shadow_offset_x = 3
-theme_override_constants/shadow_offset_y = 5
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 41
+offset_left = 124.0
+offset_top = 286.0
+offset_right = 680.0
+offset_bottom = 342.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.78, 0.94)
+theme_override_colors/font_shadow_color = Color(0.08, 0.16, 0.12, 0.65)
+theme_override_colors/font_outline_color = Color(0.14, 0.3, 0.22, 0.92)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 4
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 38
 text = "algee & blooms"
 vertical_alignment = 1
 
 [node name="MenuFrame" type="PanelContainer" parent="." unique_id=1662679705]
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -840
-offset_top = -216
-offset_right = -366
-offset_bottom = 216
-grow_horizontal = 2
-grow_vertical = 2
+offset_left = 112.0
+offset_top = 386.0
+offset_right = 586.0
+offset_bottom = 834.0
 theme_type_variation = &"GardenPanel"
 theme_override_styles/panel = SubResource("StyleBoxEmpty_jex3y")
 
 [node name="Margin" type="MarginContainer" parent="MenuFrame" unique_id=1741120943]
 layout_mode = 2
-theme_override_constants/margin_left = 12
+theme_override_constants/margin_left = 10
 theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 12
+theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 6
 
 [node name="Content" type="VBoxContainer" parent="MenuFrame/Margin" unique_id=911998848]
 layout_mode = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 22
 
 [node name="StartButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1316976107]
-custom_minimum_size = Vector2(450, 90)
+custom_minimum_size = Vector2(450, 92)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
+theme_override_font_sizes/font_size = 38
 text = "开始游戏"
 script = ExtResource("4_button")
 
 [node name="RandomButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1316976108]
-custom_minimum_size = Vector2(450, 90)
+custom_minimum_size = Vector2(450, 86)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "随机关卡"
 script = ExtResource("4_button")
 
 [node name="SettingsButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1616432765]
-custom_minimum_size = Vector2(450, 90)
+custom_minimum_size = Vector2(450, 86)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "设置"
 script = ExtResource("4_button")
 
 [node name="QuitButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=684709758]
-custom_minimum_size = Vector2(450, 90)
+custom_minimum_size = Vector2(450, 86)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "退出"
 script = ExtResource("4_button")
 

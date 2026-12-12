@@ -17,6 +17,19 @@ const KEY_ACTIONS := [
 	["pause", "暂停"],
 ]
 
+const KEY_DISPLAY_MAP := {
+	"Up": "↑",
+	"Down": "↓",
+	"Left": "←",
+	"Right": "→",
+	"Escape": "Esc",
+	"Space": "Space",
+	"Backspace": "⌫",
+	"Enter": "Enter",
+}
+
+@onready var _dim: ColorRect = $Dim
+@onready var _panel: PanelContainer = $Center/Panel
 @onready var _tabs: TabContainer = $Center/Panel/Content/Tabs
 @onready var _fullscreen: CheckButton = $Center/Panel/Content/Tabs/Video/FullscreenRow/FullscreenToggle
 @onready var _vsync: CheckButton = $Center/Panel/Content/Tabs/Video/VsyncRow/VsyncToggle
@@ -31,6 +44,7 @@ const KEY_ACTIONS := [
 var _key_buttons: Dictionary = {}
 var _listening_action := ""
 var _refreshing := false
+var _open_tween: Tween = null
 
 
 func _ready() -> void:
@@ -62,6 +76,16 @@ func open() -> void:
 	visible = true
 	_listening_action = ""
 	_refresh()
+	if is_instance_valid(_open_tween):
+		_open_tween.kill()
+	_panel.pivot_offset = _panel.size * 0.5
+	_dim.modulate.a = 0.0
+	_panel.modulate.a = 0.0
+	_panel.scale = Vector2(0.93, 0.93)
+	_open_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_open_tween.tween_property(_dim, "modulate:a", 1.0, 0.16)
+	_open_tween.tween_property(_panel, "modulate:a", 1.0, 0.18)
+	_open_tween.tween_property(_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_back.grab_focus()
 
 
@@ -95,7 +119,7 @@ func _refresh() -> void:
 	_sfx.value = roundf(SettingsManager.sfx_volume * 100.0)
 	_refreshing = false
 	_update_volume_labels()
-	_key_hint.text = ""
+	_key_hint.text = "点击按键后按下新键；Esc 取消。"
 	_refresh_key_labels()
 
 
@@ -134,7 +158,8 @@ func _update_volume_labels() -> void:
 func _refresh_key_labels() -> void:
 	for action: String in _key_buttons.keys():
 		var button := _key_buttons[action] as Button
-		button.text = SettingsManager.key_label(action)
+		var raw: String = SettingsManager.key_label(action)
+		button.text = str(KEY_DISPLAY_MAP.get(raw, raw))
 
 
 func _on_rebind_pressed(action: String) -> void:

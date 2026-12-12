@@ -1,46 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://Scripts/UI/LoadingScreen.gd" id="1_script"]
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="2_theme"]
-[ext_resource type="Script" uid="uid://dqob88e71yqmj" path="res://Scripts/UI/JuicyButton.gd" id="3_button"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_panel"]
-content_margin_left = 54
-content_margin_top = 42
-content_margin_right = 54
-content_margin_bottom = 42
-bg_color = Color(1, 0.976, 0.886, 0.98)
-border_width_left = 5
-border_width_top = 5
-border_width_right = 5
-border_width_bottom = 5
-border_color = Color(0.314, 0.514, 0.365, 0.82)
-corner_radius_top_left = 39
-corner_radius_top_right = 39
-corner_radius_bottom_right = 39
-corner_radius_bottom_left = 39
-shadow_color = Color(0.18, 0.31, 0.22, 0.2)
-shadow_size = 14
-shadow_offset = Vector2(0, 9)
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_bar_bg"]
-bg_color = Color(0.87, 0.9, 0.8, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.314, 0.514, 0.365, 0.55)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_bar_fill"]
-bg_color = Color(0.949, 0.62, 0.373, 1)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+[ext_resource type="Script" path="res://Scripts/UI/JuicyButton.gd" id="3_button"]
+[ext_resource type="Texture2D" uid="uid://bq7jowfomnnco" path="res://Art/UI/MainMenu_Bg.png" id="4_bg"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_BudEmpty.svg" id="5_bud"]
 
 [node name="LoadingScreen" type="Control"]
 layout_mode = 3
@@ -52,7 +16,7 @@ grow_vertical = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_script")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -60,7 +24,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.98, 0.94, 0.84, 1)
+texture = ExtResource("4_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.055, 0.135, 0.095, 0.62)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -71,124 +47,169 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(1080, 0)
+custom_minimum_size = Vector2(860, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBox_panel")
+theme_type_variation = &"ResultPanel"
 
 [node name="Content" type="VBoxContainer" parent="Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 21
+theme_override_constants/separation = 18
 
 [node name="Title" type="Label" parent="Center/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.24, 0.42, 0.28, 1)
-theme_override_font_sizes/font_size = 51
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 48
 text = "花海正在生长…"
 horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="Center/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.31, 0.45, 0.34, 1)
-theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 28
 text = "正在生成花海…"
 horizontal_alignment = 1
 
-[node name="Progress" type="ProgressBar" parent="Center/Panel/Content"]
-custom_minimum_size = Vector2(930, 39)
+[node name="ProgressRow" type="HBoxContainer" parent="Center/Panel/Content"]
 layout_mode = 2
 size_flags_horizontal = 4
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Progress" type="ProgressBar" parent="Center/Panel/Content/ProgressRow"]
+custom_minimum_size = Vector2(640, 32)
+layout_mode = 2
+size_flags_vertical = 4
 show_percentage = false
-theme_override_styles/background = SubResource("StyleBox_bar_bg")
-theme_override_styles/fill = SubResource("StyleBox_bar_fill")
 
-[node name="Percent" type="Label" parent="Center/Panel/Content"]
+[node name="Percent" type="Label" parent="Center/Panel/Content/ProgressRow"]
+custom_minimum_size = Vector2(84, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.52, 0.42, 1)
-theme_override_font_sizes/font_size = 27
+theme_override_colors/font_color = Color(0.24, 0.42, 0.3, 1)
+theme_override_font_sizes/font_size = 28
 text = "0%"
-horizontal_alignment = 1
+horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="MiniTitle" type="Label" parent="Center/Panel/Content"]
+[node name="Divider" type="HSeparator" parent="Center/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.52, 0.42, 1)
-theme_override_font_sizes/font_size = 27
+
+[node name="MiniTray" type="PanelContainer" parent="Center/Panel/Content"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"InsetCard"
+
+[node name="MiniBox" type="VBoxContainer" parent="Center/Panel/Content/MiniTray"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="MiniTitle" type="Label" parent="Center/Panel/Content/MiniTray/MiniBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 24
 text = "等花的时候：先采点花吧"
 horizontal_alignment = 1
 
-[node name="MiniGrid" type="GridContainer" parent="Center/Panel/Content"]
+[node name="MiniGrid" type="GridContainer" parent="Center/Panel/Content/MiniTray/MiniBox"]
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_constants/h_separation = 15
-theme_override_constants/v_separation = 15
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
 columns = 3
 
-[node name="Petal0" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal0" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal1" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal1" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal2" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal2" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal3" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal3" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal4" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal4" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal5" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal5" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal6" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal6" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal7" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal7" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="Petal8" type="Button" parent="Center/Panel/Content/MiniGrid"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Petal8" type="Button" parent="Center/Panel/Content/MiniTray/MiniBox/MiniGrid"]
+texture_filter = 1
+custom_minimum_size = Vector2(86, 86)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 39
-text = "·"
+theme_type_variation = &"PlotButton"
+icon = ExtResource("5_bud")
+icon_alignment = 1
+expand_icon = true
 
-[node name="MiniScore" type="Label" parent="Center/Panel/Content"]
+[node name="MiniScore" type="Label" parent="Center/Panel/Content/MiniTray/MiniBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.49, 0.56, 0.47, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 24
 text = "顺手点花：0 朵"
 horizontal_alignment = 1
 
@@ -197,7 +218,7 @@ layout_mode = 2
 alignment = 1
 
 [node name="BackButton" type="Button" parent="Center/Panel/Content/Buttons"]
-custom_minimum_size = Vector2(300, 78)
+custom_minimum_size = Vector2(280, 72)
 layout_mode = 2
 text = "返回主菜单"
 script = ExtResource("3_button")

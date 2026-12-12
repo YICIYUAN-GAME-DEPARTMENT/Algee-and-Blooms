@@ -9,24 +9,25 @@ extends Control
 const POLL_BUDGET_MS := 4.0
 const MINI_INTERVAL := 0.85
 ## 小游戏点亮项使用机关核心贴图（与关卡内机关一致）
-const CORE_TEXTURE := preload("res://Art/Sprites/core.png")
+const CORE_TEXTURE: Texture2D = preload("res://Art/Sprites/core.png")
+const BUD_EMPTY_TEXTURE: Texture2D = preload("res://Art/UI/Icons/ICON_BudEmpty.svg")
 
 @onready var _status: Label = $Center/Panel/Content/Status
-@onready var _progress: ProgressBar = $Center/Panel/Content/Progress
-@onready var _percent: Label = $Center/Panel/Content/Percent
-@onready var _mini_score: Label = $Center/Panel/Content/MiniScore
+@onready var _progress: ProgressBar = $Center/Panel/Content/ProgressRow/Progress
+@onready var _percent: Label = $Center/Panel/Content/ProgressRow/Percent
+@onready var _mini_score: Label = $Center/Panel/Content/MiniTray/MiniBox/MiniScore
 @onready var _back: Button = $Center/Panel/Content/Buttons/BackButton
 @onready var _mini_timer: Timer = $MiniTimer
 @onready var _petals: Array[Button] = [
-	$Center/Panel/Content/MiniGrid/Petal0,
-	$Center/Panel/Content/MiniGrid/Petal1,
-	$Center/Panel/Content/MiniGrid/Petal2,
-	$Center/Panel/Content/MiniGrid/Petal3,
-	$Center/Panel/Content/MiniGrid/Petal4,
-	$Center/Panel/Content/MiniGrid/Petal5,
-	$Center/Panel/Content/MiniGrid/Petal6,
-	$Center/Panel/Content/MiniGrid/Petal7,
-	$Center/Panel/Content/MiniGrid/Petal8,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal0,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal1,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal2,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal3,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal4,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal5,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal6,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal7,
+	$Center/Panel/Content/MiniTray/MiniBox/MiniGrid/Petal8,
 ]
 
 var _active := -1
@@ -41,9 +42,9 @@ func _ready() -> void:
 	_mini_timer.timeout.connect(_on_mini_tick)
 	for i in _petals.size():
 		_petals[i].pressed.connect(_on_petal_pressed.bind(i))
-		_petals[i].text = "·"
-		_petals[i].icon = null
-		_petals[i].add_theme_color_override("font_color", Color(0.68, 0.75, 0.66, 0.7))
+		_petals[i].text = ""
+		_petals[i].icon = BUD_EMPTY_TEXTURE
+		_petals[i].theme_type_variation = &"PlotButton"
 	_mini_timer.start()
 	_start_flow()
 
@@ -70,7 +71,7 @@ func _start_flow() -> void:
 	var base_seed := int(ctx.get("seed", 0))
 	service.call("SetLevelIndex", int(ctx.get("index", 0)))
 	service.call("SetObstacleModel", str(ctx.get("obstacle_model", "poisson")))
-	service.call("SetGeneratorModel", str(ctx.get("generator_model", "existence")))
+	service.call("SetGeneratorModel", str(ctx.get("generator_model", "evolution")))
 
 	for retry in range(retries + 1):
 		if _done:
@@ -112,10 +113,13 @@ func _refresh_progress(json: String) -> void:
 	var phase := str(data.get("phase", ""))
 	if phase.is_empty():
 		return
+	var attempts := int(data.get("attempts", 0))
 	if bool(data.get("from_cache", false)):
 		_status.text = "缓存命中 · 即刻出发"
+	elif attempts > 0:
+		_status.text = "%s · 第 %d 次尝试" % [phase, attempts]
 	else:
-		_status.text = "%s · 第 %d 次尝试" % [phase, int(data.get("attempts", 0))]
+		_status.text = phase
 
 
 # ── 小游戏：点亮花瓣 ────────────────────────────────────────────
@@ -131,14 +135,15 @@ func _on_mini_tick() -> void:
 
 func _set_active(index: int) -> void:
 	if _active >= 0 and _active < _petals.size():
-		_petals[_active].text = "·"
-		_petals[_active].icon = null
-		_petals[_active].add_theme_color_override("font_color", Color(0.68, 0.75, 0.66, 0.7))
+		_petals[_active].text = ""
+		_petals[_active].icon = BUD_EMPTY_TEXTURE
+		_petals[_active].theme_type_variation = &"PlotButton"
 	_active = index
 	if _active >= 0 and _active < _petals.size():
 		_petals[_active].text = ""
 		_petals[_active].icon = CORE_TEXTURE
 		_petals[_active].expand_icon = true
+		_petals[_active].theme_type_variation = &"PlotButtonActive"
 
 
 func _on_petal_pressed(index: int) -> void:

@@ -4,28 +4,17 @@
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="3_theme"]
 [ext_resource type="Script" uid="uid://dqob88e71yqmj" path="res://Scripts/UI/JuicyButton.gd" id="4_button"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsOverlay.tscn" id="5_settings"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Length.svg" id="6_ico_len"]
+[ext_resource type="Texture2D" path="res://Art/Sprites/pental.png" id="7_ico_petal"]
+[ext_resource type="Texture2D" path="res://Art/Sprites/core.png" id="8_ico_core"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_BudEmpty.svg" id="9_bud_empty"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Restart.svg" id="10_ico_restart"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Levels.svg" id="11_ico_levels"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Hint.svg" id="12_ico_hint"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Pause.svg" id="13_ico_pause"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_CheckFlower.svg" id="14_ico_flower"]
 
-[sub_resource type="StyleBoxLine" id="StyleBoxLine_8yrgd"]
-thickness = 3
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g8mpj"]
-content_margin_left = 36
-content_margin_top = 18
-content_margin_right = 36
-content_margin_bottom = 18
-bg_color = Color(0.9490196, 0.61960787, 0.37254903, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.314, 0.514, 0.365, 0.7)
-corner_radius_top_left = 27
-corner_radius_top_right = 27
-corner_radius_bottom_right = 27
-corner_radius_bottom_left = 27
-shadow_color = Color(0.18, 0.31, 0.22, 0.16)
-shadow_size = 8
-shadow_offset = Vector2(0, 6)
+[sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
 
 [node name="LevelHUD" type="CanvasLayer" unique_id=1149394797]
 process_mode = 3
@@ -46,133 +35,422 @@ theme = ExtResource("3_theme")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 192
+offset_bottom = 132.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="StatsPanel" type="PanelContainer" parent="Root/TopArea" unique_id=1005584400]
-layout_mode = 0
-offset_left = 34.5
-offset_top = 27
-offset_right = 579
-offset_bottom = 153
+layout_mode = 1
+offset_left = 28.0
+offset_top = 22.0
+offset_right = 28.0
+offset_bottom = 22.0
 mouse_filter = 2
 theme_type_variation = &"SoftPanel"
 
 [node name="StatsRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel" unique_id=1005584401]
 layout_mode = 2
-theme_override_constants/separation = 27
+theme_override_constants/separation = 22
 
-[node name="LengthBlock" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584405]
-custom_minimum_size = Vector2(144, 0)
+[node name="LengthBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584405]
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 12
+alignment = 1
 
-[node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584406]
+[node name="LengthIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584420]
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.35, 0.45, 0.38, 1)
-theme_override_font_sizes/font_size = 24
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_ico_len")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LengthInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584421]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+
+[node name="HeaderRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584422]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584406]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 22
 text = "身长"
 
-[node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584407]
+[node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584407]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.157, 0.345, 0.231, 1)
-theme_override_font_sizes/font_size = 39
+theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_font_sizes/font_size = 34
 text = "0/0"
 
-[node name="PetalBlock" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584408]
-custom_minimum_size = Vector2(144, 0)
+[node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584423]
+custom_minimum_size = Vector2(126, 10)
 layout_mode = 2
+theme_type_variation = &"LengthBar"
+max_value = 100.0
+value = 25.0
+show_percentage = false
+
+[node name="PetalSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584424]
+custom_minimum_size = Vector2(2, 46)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.353, 0.565, 0.4, 0.3)
+
+[node name="PetalBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584408]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="PetalIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584425]
+texture_filter = 1
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_ico_petal")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PetalInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584426]
+layout_mode = 2
+size_flags_vertical = 4
 theme_override_constants/separation = 0
 
-[node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584409]
+[node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584409]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.35, 0.45, 0.38, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 21
 text = "花瓣效益"
 
-[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584410]
+[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584410]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.157, 0.345, 0.231, 1)
-theme_override_font_sizes/font_size = 39
-text = "0"
+theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_font_sizes/font_size = 34
+text = "+0"
 
-[node name="GrowBlock" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584411]
-custom_minimum_size = Vector2(144, 0)
+[node name="GrowSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584427]
+custom_minimum_size = Vector2(2, 46)
 layout_mode = 2
-theme_override_constants/separation = 0
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.353, 0.565, 0.4, 0.3)
 
-[node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584412]
+[node name="GrowBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584411]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.35, 0.45, 0.38, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="GrowIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584428]
+texture_filter = 1
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("8_ico_core")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GrowInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584429]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+
+[node name="GrowHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584430]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584412]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 22
 text = "距生长"
 
-[node name="GrowValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584413]
+[node name="GrowValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584413]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.157, 0.345, 0.231, 1)
-theme_override_font_sizes/font_size = 39
-text = "0"
+theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_font_sizes/font_size = 34
+text = "6"
+
+[node name="GrowDots" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584431]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Dot0" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584440]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot1" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584441]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot2" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584442]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot3" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584443]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot4" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584444]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot5" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584445]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot6" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584446]
+visible = false
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Dot7" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584447]
+visible = false
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("9_bud_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitlePill" type="PanelContainer" parent="Root/TopArea" unique_id=1229292180]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 24.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"TitlePill"
+
+[node name="LevelTitle" type="Label" parent="Root/TopArea/TitlePill" unique_id=1229292185]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="ActionsPanel" type="PanelContainer" parent="Root/TopArea" unique_id=1118754327]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -645
-offset_top = 28.5
-offset_right = -33
-offset_bottom = 126
+offset_left = -344.0
+offset_top = 22.0
+offset_right = -28.0
+offset_bottom = 90.0
 grow_horizontal = 0
-mouse_filter = 1
-theme_type_variation = &"SoftPanel"
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleEmptyActions")
 
 [node name="Actions" type="HBoxContainer" parent="Root/TopArea/ActionsPanel" unique_id=43556367]
 layout_mode = 2
-theme_override_constants/separation = 9
+theme_override_constants/separation = 12
+alignment = 2
 
 [node name="RestartBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=216658123]
-custom_minimum_size = Vector2(165, 63)
+custom_minimum_size = Vector2(68, 68)
 layout_mode = 2
+tooltip_text = "重新开始 (R)"
 focus_mode = 0
-text = "重新开始"
+theme_type_variation = &"IconButton"
+icon = ExtResource("10_ico_restart")
+icon_alignment = 1
+expand_icon = true
 script = ExtResource("4_button")
 
-[node name="BackBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=1375779957]
-custom_minimum_size = Vector2(129, 63)
+[node name="KeyBadge" type="PanelContainer" parent="Root/TopArea/ActionsPanel/Actions/RestartBtn" unique_id=216658190]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -22.0
+offset_top = -18.0
+offset_right = 4.0
+offset_bottom = 4.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"KeyHintBadge"
+
+[node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/RestartBtn/KeyBadge" unique_id=216658191]
 layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.984, 0.902, 1)
+theme_override_font_sizes/font_size = 15
+text = "R"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BackBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=1375779957]
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
+tooltip_text = "选关"
 focus_mode = 0
-text = "选关"
+theme_type_variation = &"IconButton"
+icon = ExtResource("11_ico_levels")
+icon_alignment = 1
+expand_icon = true
 script = ExtResource("4_button")
 
 [node name="HintBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000001]
-custom_minimum_size = Vector2(129, 63)
+custom_minimum_size = Vector2(68, 68)
 layout_mode = 2
+tooltip_text = "提示"
 focus_mode = 0
-text = "提示"
+theme_type_variation = &"IconButton"
+icon = ExtResource("12_ico_hint")
+icon_alignment = 1
+expand_icon = true
 script = ExtResource("4_button")
 
 [node name="PauseBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000035]
-custom_minimum_size = Vector2(129, 63)
+custom_minimum_size = Vector2(68, 68)
 layout_mode = 2
+tooltip_text = "暂停 (Esc)"
 focus_mode = 0
-text = "暂停"
+theme_type_variation = &"IconButton"
+icon = ExtResource("13_ico_pause")
+icon_alignment = 1
+expand_icon = true
 script = ExtResource("4_button")
 
-[node name="LevelTitle" type="Label" parent="Root/TopArea" unique_id=1229292185]
+[node name="KeyBadge" type="PanelContainer" parent="Root/TopArea/ActionsPanel/Actions/PauseBtn" unique_id=300000090]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -30.0
+offset_top = -18.0
+offset_right = 4.0
+offset_bottom = 4.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"KeyHintBadge"
+
+[node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/PauseBtn/KeyBadge" unique_id=300000091]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.984, 0.902, 1)
+theme_override_font_sizes/font_size = 13
+text = "Esc"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TagList" type="Label" parent="Root" unique_id=216658126]
 visible = false
 layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 15
-offset_top = 12
-offset_right = -15
-offset_bottom = 60
-grow_horizontal = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(1, 1, 1, 0.9)
+offset_left = 30.0
+offset_top = 132.0
+offset_right = 480.0
+offset_bottom = 720.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.988, 0.92, 0.95)
+theme_override_colors/font_outline_color = Color(0.12, 0.28, 0.19, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 45
+theme_override_font_sizes/font_size = 24
+
+[node name="DifficultyLabel" type="Label" parent="Root" unique_id=216658125]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -640.0
+offset_top = 104.0
+offset_right = -204.0
+offset_bottom = 160.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.988, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.28, 0.19, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
+text = "难度 0 · 0 步"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="SeedBtn" type="Button" parent="Root" unique_id=216658124]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -192.0
+offset_top = 104.0
+offset_right = -28.0
+offset_bottom = 158.0
+grow_horizontal = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "复制种子"
+script = ExtResource("4_button")
+
+[node name="FailBanner" type="PanelContainer" parent="Root" unique_id=300000101]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -104.0
+offset_right = 280.0
+offset_bottom = -34.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"FailBannerPanel"
+
+[node name="BannerRow" type="HBoxContainer" parent="Root/FailBanner" unique_id=300000102]
+layout_mode = 2
+alignment = 1
+
+[node name="BannerText" type="Label" parent="Root/FailBanner/BannerRow" unique_id=300000103]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.93, 0.91, 1)
+theme_override_font_sizes/font_size = 30
+text = "本关已失败，按 R 重试本关卡"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -192,7 +470,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(1, 1, 1, 0)
+color = Color(0.055, 0.135, 0.085, 0.6)
 
 [node name="Center" type="CenterContainer" parent="Root/Overlay" unique_id=1930914322]
 layout_mode = 1
@@ -203,138 +481,178 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Overlay/Center" unique_id=1407226050]
-custom_minimum_size = Vector2(570, 990)
+custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
 
 [node name="Content" type="VBoxContainer" parent="Root/Overlay/Center/Panel" unique_id=56322919]
 layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="VictoryBadge" type="TextureRect" parent="Root/Overlay/Center/Panel/Content" unique_id=1058861310]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
 size_flags_horizontal = 4
-size_flags_vertical = 4
-theme_override_constants/separation = 21
+mouse_filter = 2
+texture = ExtResource("14_ico_flower")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Text" type="Label" parent="Root/Overlay/Center/Panel/Content" unique_id=1058861317]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.4, 0.5019608, 0.41568628, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.78, 0.34, 0.19, 1)
+theme_override_font_sizes/font_size = 52
 text = "胜利！"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
 
-[node name="Divider" type="HSeparator" parent="Root/Overlay/Center/Panel/Content" unique_id=374173490]
-custom_minimum_size = Vector2(450, 0)
+[node name="StatsRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=1058861320]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_styles/separator = SubResource("StyleBoxLine_8yrgd")
+theme_override_constants/separation = 14
+alignment = 1
 
-[node name="RatingPanel" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=300000010]
+[node name="StepsPill" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content/StatsRow" unique_id=1058861321]
+layout_mode = 2
+theme_type_variation = &"StatPill"
+
+[node name="StepsLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/StepsPill" unique_id=1058861322]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 28
+text = "步数 0"
+
+[node name="BestPill" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content/StatsRow" unique_id=1058861323]
 visible = false
+layout_mode = 2
+theme_type_variation = &"StatPill"
+
+[node name="BestLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/BestPill" unique_id=1058861324]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 28
+text = "最佳 0"
+
+[node name="Divider" type="HSeparator" parent="Root/Overlay/Center/Panel/Content" unique_id=374173490]
+layout_mode = 2
+
+[node name="RatingCard" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=300000009]
+visible = false
+layout_mode = 2
+theme_type_variation = &"InsetCard"
+
+[node name="RatingPanel" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content/RatingCard" unique_id=300000010]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RatingTitle" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingPanel" unique_id=300000011]
+[node name="RatingTitle" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000011]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.4, 0.5019608, 0.41568628, 1)
-theme_override_font_sizes/font_size = 33
+theme_override_colors/font_color = Color(0.24, 0.42, 0.3, 1)
+theme_override_font_sizes/font_size = 28
 text = "关卡评分（0–100）"
 horizontal_alignment = 1
 
-[node name="RatingOption" type="OptionButton" parent="Root/Overlay/Center/Panel/Content/RatingPanel" unique_id=300000012]
-custom_minimum_size = Vector2(390, 66)
+[node name="RatingOption" type="OptionButton" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000012]
+custom_minimum_size = Vector2(360, 58)
 layout_mode = 2
 size_flags_horizontal = 4
 
-[node name="RatingNote" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/RatingPanel" unique_id=300000013]
-custom_minimum_size = Vector2(450, 60)
+[node name="RatingNote" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000013]
+custom_minimum_size = Vector2(400, 54)
 layout_mode = 2
 size_flags_horizontal = 4
 placeholder_text = "备注（可选）"
 
-[node name="RatingButtons" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/RatingPanel" unique_id=300000014]
+[node name="RatingButtons" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000014]
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 12
 
-[node name="RatingConfirm" type="Button" parent="Root/Overlay/Center/Panel/Content/RatingPanel/RatingButtons" unique_id=300000015]
-custom_minimum_size = Vector2(210, 66)
+[node name="RatingConfirm" type="Button" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons" unique_id=300000015]
+custom_minimum_size = Vector2(200, 58)
 layout_mode = 2
 text = "确认记录"
 script = ExtResource("4_button")
 
-[node name="RatingSkip" type="Button" parent="Root/Overlay/Center/Panel/Content/RatingPanel/RatingButtons" unique_id=300000016]
-custom_minimum_size = Vector2(135, 66)
+[node name="RatingSkip" type="Button" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons" unique_id=300000016]
+custom_minimum_size = Vector2(130, 58)
 layout_mode = 2
 text = "跳过"
 script = ExtResource("4_button")
 
-[node name="RatingResult" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingPanel" unique_id=300000017]
+[node name="RatingResult" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000017]
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.4, 0.5019608, 0.41568628, 1)
-theme_override_font_sizes/font_size = 27
+theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_font_sizes/font_size = 24
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="NextConfig" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=300000020]
+[node name="NextConfigCard" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=300000019]
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = &"InsetCard"
 
-[node name="TierRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/NextConfig" unique_id=300000021]
+[node name="NextConfig" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content/NextConfigCard" unique_id=300000020]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="TierLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/NextConfig/TierRow" unique_id=300000022]
-custom_minimum_size = Vector2(135, 0)
+[node name="TierRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig" unique_id=300000021]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TierLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/TierRow" unique_id=300000022]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 text = "下一关难度"
 vertical_alignment = 1
 
-[node name="NextTierOption" type="OptionButton" parent="Root/Overlay/Center/Panel/Content/NextConfig/TierRow" unique_id=300000023]
-custom_minimum_size = Vector2(300, 60)
+[node name="NextTierOption" type="OptionButton" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/TierRow" unique_id=300000023]
+custom_minimum_size = Vector2(260, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SeedRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/NextConfig" unique_id=300000024]
+[node name="SeedRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig" unique_id=300000024]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="SeedLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/NextConfig/SeedRow" unique_id=300000025]
-custom_minimum_size = Vector2(135, 0)
+[node name="SeedLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/SeedRow" unique_id=300000025]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 text = "种子"
 vertical_alignment = 1
 
-[node name="NextSeedInput" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/NextConfig/SeedRow" unique_id=300000026]
-custom_minimum_size = Vector2(300, 60)
+[node name="NextSeedInput" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/SeedRow" unique_id=300000026]
+custom_minimum_size = Vector2(260, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "留空随机"
 max_length = 10
 
-[node name="space" type="Control" parent="Root/Overlay/Center/Panel/Content" unique_id=1836656232]
-custom_minimum_size = Vector2(0, 15)
-layout_mode = 2
-
-[node name="NextBtn" type="Button" parent="Root/Overlay/Center/Panel/Content" unique_id=1028032292]
-custom_minimum_size = Vector2(300, 81)
+[node name="ActionButtons" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=1836656232]
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_styles/normal = SubResource("StyleBoxFlat_g8mpj")
+theme_override_constants/separation = 14
+
+[node name="NextBtn" type="Button" parent="Root/Overlay/Center/Panel/Content/ActionButtons" unique_id=1028032292]
+custom_minimum_size = Vector2(360, 78)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"PrimaryButton"
 text = "下一关"
 script = ExtResource("4_button")
 
-[node name="RestartBtn" type="Button" parent="Root/Overlay/Center/Panel/Content" unique_id=1038022291]
-custom_minimum_size = Vector2(300, 81)
+[node name="RestartBtn" type="Button" parent="Root/Overlay/Center/Panel/Content/ActionButtons" unique_id=1038022291]
+custom_minimum_size = Vector2(360, 70)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "重开本关"
 script = ExtResource("4_button")
 
-[node name="BackBtn" type="Button" parent="Root/Overlay/Center/Panel/Content" unique_id=2144155438]
-custom_minimum_size = Vector2(300, 75)
+[node name="BackBtn" type="Button" parent="Root/Overlay/Center/Panel/Content/ActionButtons" unique_id=2144155438]
+custom_minimum_size = Vector2(360, 70)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "返回选关"
@@ -356,7 +674,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.075600006, 0.18, 0.11910002, 0)
+color = Color(0.055, 0.135, 0.085, 0.6)
 
 [node name="Center" type="CenterContainer" parent="Root/PauseOverlay" unique_id=2036692061]
 layout_mode = 1
@@ -367,176 +685,100 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/PauseOverlay/Center" unique_id=869937838]
-custom_minimum_size = Vector2(630, 750)
+custom_minimum_size = Vector2(490, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
 
 [node name="Content" type="VBoxContainer" parent="Root/PauseOverlay/Center/Panel" unique_id=417648455]
 layout_mode = 2
-theme_override_constants/separation = 21
+theme_override_constants/separation = 16
 alignment = 1
 
 [node name="Title" type="Label" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1460466687]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15294118, 0.30980393, 0.22352941, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_font_sizes/font_size = 46
 text = "暂停"
 horizontal_alignment = 1
 
 [node name="Divider" type="HSeparator" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1254748910]
 layout_mode = 2
 
-[node name="space" type="Control" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=166202613]
-custom_minimum_size = Vector2(0, 75)
-layout_mode = 2
-
-[node name="ContinueButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1372207752]
-custom_minimum_size = Vector2(300, 81)
-layout_mode = 2
-size_flags_horizontal = 4
-theme_type_variation = &"PrimaryButton"
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-text = "继续"
-script = ExtResource("4_button")
-
-[node name="RestartButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1255128981]
-custom_minimum_size = Vector2(300, 81)
-layout_mode = 2
-size_flags_horizontal = 4
-text = "重开"
-script = ExtResource("4_button")
-
-[node name="PauseNextConfig" type="VBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=300000027]
+[node name="PauseConfigCard" type="PanelContainer" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=300000026]
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_type_variation = &"InsetCard"
 
-[node name="TierRow" type="HBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig" unique_id=300000028]
+[node name="PauseNextConfig" type="VBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard" unique_id=300000027]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="TierLabel" type="Label" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/TierRow" unique_id=300000029]
-custom_minimum_size = Vector2(135, 0)
+[node name="TierRow" type="HBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig" unique_id=300000028]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TierLabel" type="Label" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/TierRow" unique_id=300000029]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 text = "下一关难度"
 vertical_alignment = 1
 
-[node name="PauseTierOption" type="OptionButton" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/TierRow" unique_id=300000030]
-custom_minimum_size = Vector2(300, 60)
+[node name="PauseTierOption" type="OptionButton" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/TierRow" unique_id=300000030]
+custom_minimum_size = Vector2(240, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SeedRow" type="HBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig" unique_id=300000031]
+[node name="SeedRow" type="HBoxContainer" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig" unique_id=300000031]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="SeedLabel" type="Label" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/SeedRow" unique_id=300000032]
-custom_minimum_size = Vector2(135, 0)
+[node name="SeedLabel" type="Label" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/SeedRow" unique_id=300000032]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 text = "种子"
 vertical_alignment = 1
 
-[node name="PauseSeedInput" type="LineEdit" parent="Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/SeedRow" unique_id=300000033]
-custom_minimum_size = Vector2(300, 60)
+[node name="PauseSeedInput" type="LineEdit" parent="Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/SeedRow" unique_id=300000033]
+custom_minimum_size = Vector2(240, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "留空随机"
 max_length = 10
 
+[node name="ContinueButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1372207752]
+custom_minimum_size = Vector2(340, 76)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"PrimaryButton"
+text = "继续"
+script = ExtResource("4_button")
+
+[node name="RestartButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1255128981]
+custom_minimum_size = Vector2(340, 68)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "重开"
+script = ExtResource("4_button")
+
 [node name="NextButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=300000034]
-custom_minimum_size = Vector2(300, 81)
+custom_minimum_size = Vector2(340, 68)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "下一关"
 script = ExtResource("4_button")
 
 [node name="SettingsButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=300000036]
-custom_minimum_size = Vector2(300, 81)
+custom_minimum_size = Vector2(340, 68)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "设置"
 script = ExtResource("4_button")
 
 [node name="ExitButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1595939876]
-custom_minimum_size = Vector2(300, 81)
+custom_minimum_size = Vector2(340, 68)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "退出"
 script = ExtResource("4_button")
-
-[node name="TagList" type="Label" parent="Root" unique_id=216658126]
-visible = false
-layout_mode = 1
-offset_left = 27
-offset_top = 210
-offset_right = 510
-offset_bottom = 780
-theme_override_colors/font_color = Color(1, 1, 1, 0.95)
-theme_override_colors/font_outline_color = Color(0.188, 0.4, 0.278, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 27
-
-[node name="DifficultyLabel" type="Label" parent="Root" unique_id=216658125]
-visible = false
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -591
-offset_top = 138
-offset_right = -279
-offset_bottom = 207
-grow_horizontal = 0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.188, 0.4, 0.278, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 33
-text = "难度 0 · 0 步"
-horizontal_alignment = 2
-vertical_alignment = 1
-
-[node name="SeedBtn" type="Button" parent="Root" unique_id=216658124]
-visible = false
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -261
-offset_top = 138
-offset_right = -39
-offset_bottom = 207
-grow_horizontal = 0
-focus_mode = 0
-text = "复制种子"
-script = ExtResource("4_button")
-
-[node name="FailBanner" type="MarginContainer" parent="Root" unique_id=300000101]
-visible = false
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 450
-offset_top = -144
-offset_right = -450
-offset_bottom = -27
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-
-[node name="BannerRow" type="HBoxContainer" parent="Root/FailBanner" unique_id=300000102]
-layout_mode = 2
-alignment = 1
-
-[node name="BannerText" type="Label" parent="Root/FailBanner/BannerRow" unique_id=300000103]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.86, 0.86, 1)
-theme_override_colors/font_outline_color = Color(0.35, 0.06, 0.06, 1)
-theme_override_constants/outline_size = 9
-theme_override_font_sizes/font_size = 36
-text = "本关已失败，按 R 重试本关卡"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="SettingsOverlay" parent="." unique_id=1358432799 instance=ExtResource("5_settings")]

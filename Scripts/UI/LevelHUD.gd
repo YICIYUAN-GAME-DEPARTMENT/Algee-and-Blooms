@@ -1,54 +1,82 @@
 class_name LevelHUD
 extends CanvasLayer
 ## ============================================================================
-## LevelHUD — 局内顶栏 + 结算覆盖（全部场景树布局；脚本只更新数值/显隐）
+## LevelHUD — 局内顶栏 + 结算 / 暂停覆盖（全部场景树布局；脚本只更新数值/显隐/动效）
 ## ============================================================================
 
 signal hint_toggled
 signal rating_submitted(score: int, confidence: String, notes: String)
 
-@onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthValue
-@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalValue
-@onready var _petal_block: VBoxContainer = $Root/TopArea/StatsPanel/StatsRow/PetalBlock
-@onready var _grow_block: VBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock
-@onready var _grow_value: Label = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowValue
-@onready var _fail_banner: MarginContainer = $Root/FailBanner
-@onready var _fail_banner_label: Label = $Root/FailBanner/BannerRow/BannerText
-@onready var _level_title: Label = $Root/TopArea/LevelTitle
-@onready var _overlay: Control = $Root/Overlay
-@onready var _overlay_text: Label = $Root/Overlay/Center/Panel/Content/Text
+const BUD_EMPTY: Texture2D = preload("res://Art/UI/Icons/ICON_BudEmpty.svg")
+const BUD_LIT: Texture2D = preload("res://Art/UI/Icons/ICON_BudLit.svg")
+const BUD_URGENT: Texture2D = preload("res://Art/UI/Icons/ICON_BudUrgent.svg")
+
+const COLOR_NORMAL := Color(0.14, 0.33, 0.22, 1.0)
+const COLOR_URGENT := Color(0.84, 0.27, 0.22, 1.0)
+const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
+
+@onready var _top_area: Control = $Root/TopArea
+@onready var _stats_panel: PanelContainer = $Root/TopArea/StatsPanel
+@onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow/LengthValue
+@onready var _length_bar: ProgressBar = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/LengthBar
+@onready var _petal_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/PetalSep
+@onready var _petal_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/PetalBlock
+@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalValue
+@onready var _grow_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/GrowSep
+@onready var _grow_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock
+@onready var _grow_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowIcon
+@onready var _grow_value: Label = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader/GrowValue
+@onready var _grow_dots_box: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots
+@onready var _title_pill: PanelContainer = $Root/TopArea/TitlePill
+@onready var _level_title: Label = $Root/TopArea/TitlePill/LevelTitle
 @onready var _restart: Button = $Root/TopArea/ActionsPanel/Actions/RestartBtn
 @onready var _back: Button = $Root/TopArea/ActionsPanel/Actions/BackBtn
+@onready var _hint_btn: Button = $Root/TopArea/ActionsPanel/Actions/HintBtn
+@onready var _pause_btn: Button = $Root/TopArea/ActionsPanel/Actions/PauseBtn
+
 @onready var _seed_btn: Button = $Root/SeedBtn
 @onready var _difficulty_label: Label = $Root/DifficultyLabel
 @onready var _tag_list: Label = $Root/TagList
-@onready var _overlay_restart: Button = $Root/Overlay/Center/Panel/Content/RestartBtn
-@onready var _overlay_back: Button = $Root/Overlay/Center/Panel/Content/BackBtn
-@onready var _next: Button = $Root/Overlay/Center/Panel/Content/NextBtn
+@onready var _fail_banner: PanelContainer = $Root/FailBanner
+@onready var _fail_banner_label: Label = $Root/FailBanner/BannerRow/BannerText
+
+@onready var _overlay: Control = $Root/Overlay
+@onready var _overlay_dim: ColorRect = $Root/Overlay/Dim
+@onready var _overlay_panel: PanelContainer = $Root/Overlay/Center/Panel
+@onready var _victory_badge: TextureRect = $Root/Overlay/Center/Panel/Content/VictoryBadge
+@onready var _overlay_text: Label = $Root/Overlay/Center/Panel/Content/Text
+@onready var _stats_row: HBoxContainer = $Root/Overlay/Center/Panel/Content/StatsRow
+@onready var _steps_label: Label = $Root/Overlay/Center/Panel/Content/StatsRow/StepsPill/StepsLabel
+@onready var _best_pill: PanelContainer = $Root/Overlay/Center/Panel/Content/StatsRow/BestPill
+@onready var _best_label: Label = $Root/Overlay/Center/Panel/Content/StatsRow/BestPill/BestLabel
+@onready var _rating_card: PanelContainer = $Root/Overlay/Center/Panel/Content/RatingCard
+@onready var _rating_option: OptionButton = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingOption
+@onready var _rating_note: LineEdit = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingNote
+@onready var _rating_buttons: HBoxContainer = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons
+@onready var _rating_confirm: Button = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons/RatingConfirm
+@onready var _rating_skip: Button = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons/RatingSkip
+@onready var _rating_result: Label = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingResult
+@onready var _next_config_card: PanelContainer = $Root/Overlay/Center/Panel/Content/NextConfigCard
+@onready var _next_tier_option: OptionButton = $Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/TierRow/NextTierOption
+@onready var _next_seed_input: LineEdit = $Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/SeedRow/NextSeedInput
+@onready var _next: Button = $Root/Overlay/Center/Panel/Content/ActionButtons/NextBtn
+@onready var _overlay_restart: Button = $Root/Overlay/Center/Panel/Content/ActionButtons/RestartBtn
+@onready var _overlay_back: Button = $Root/Overlay/Center/Panel/Content/ActionButtons/BackBtn
+
 @onready var _pause_overlay: Control = $Root/PauseOverlay
+@onready var _pause_dim: ColorRect = $Root/PauseOverlay/Dim
+@onready var _pause_panel: PanelContainer = $Root/PauseOverlay/Center/Panel
 @onready var _pause_continue: Button = $Root/PauseOverlay/Center/Panel/Content/ContinueButton
 @onready var _pause_restart: Button = $Root/PauseOverlay/Center/Panel/Content/RestartButton
-@onready var _pause_exit: Button = $Root/PauseOverlay/Center/Panel/Content/ExitButton
-@onready var _hint_btn: Button = $Root/TopArea/ActionsPanel/Actions/HintBtn
-@onready var _rating_panel: VBoxContainer = $Root/Overlay/Center/Panel/Content/RatingPanel
-@onready var _rating_option: OptionButton = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingOption
-@onready var _rating_note: LineEdit = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingNote
-@onready var _rating_buttons: HBoxContainer = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingButtons
-@onready var _rating_confirm: Button = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingButtons/RatingConfirm
-@onready var _rating_skip: Button = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingButtons/RatingSkip
-@onready var _rating_result: Label = $Root/Overlay/Center/Panel/Content/RatingPanel/RatingResult
-@onready var _next_config: VBoxContainer = $Root/Overlay/Center/Panel/Content/NextConfig
-@onready var _next_tier_option: OptionButton = $Root/Overlay/Center/Panel/Content/NextConfig/TierRow/NextTierOption
-@onready var _next_seed_input: LineEdit = $Root/Overlay/Center/Panel/Content/NextConfig/SeedRow/NextSeedInput
 @onready var _pause_next: Button = $Root/PauseOverlay/Center/Panel/Content/NextButton
 @onready var _pause_settings: Button = $Root/PauseOverlay/Center/Panel/Content/SettingsButton
-@onready var _pause_config: VBoxContainer = $Root/PauseOverlay/Center/Panel/Content/PauseNextConfig
-@onready var _pause_tier_option: OptionButton = $Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/TierRow/PauseTierOption
-@onready var _pause_seed_input: LineEdit = $Root/PauseOverlay/Center/Panel/Content/PauseNextConfig/SeedRow/PauseSeedInput
-@onready var _pause_btn: Button = $Root/TopArea/ActionsPanel/Actions/PauseBtn
+@onready var _pause_exit: Button = $Root/PauseOverlay/Center/Panel/Content/ExitButton
+@onready var _pause_config_card: PanelContainer = $Root/PauseOverlay/Center/Panel/Content/PauseConfigCard
+@onready var _pause_tier_option: OptionButton = $Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/TierRow/PauseTierOption
+@onready var _pause_seed_input: LineEdit = $Root/PauseOverlay/Center/Panel/Content/PauseConfigCard/PauseNextConfig/SeedRow/PauseSeedInput
 @onready var _settings: Control = $SettingsOverlay
 
-## 剧情演出期间由 Level 置位：忽略 Esc（交给剧情层做"跳过"），防误开暂停菜单
+## 剧情演出期间由 Level 置位：忽略 Esc（交给剧情层做"跳过"），并隐藏顶栏防遮挡立绘
 var dialogue_active := false
 
 const TAG_LABELS := {
@@ -72,23 +100,31 @@ const TIER_LABELS := {
 	"expert": "专家",
 }
 
-## 下一关难度选择（顺序与 GameManager 的档位一致）
 const TIER_CHOICES := ["easy", "normal", "hard", "expert"]
 const TIER_CHOICE_LABELS := ["简单", "普通", "困难", "专家"]
 
+var _grow_dots: Array[TextureRect] = []
+var _growth_interval: int = 6
 var _generated_seed := 0
 var _rating_algorithm_score := 0
 var _rating_generation_mode := ""
 var _rating_template_id := ""
+var _urgent_tween: Tween = null
+var _modal_tween: Tween = null
+var _fail_tween: Tween = null
 
 
 func _ready() -> void:
+	for child in _grow_dots_box.get_children():
+		if child is TextureRect:
+			_grow_dots.append(child as TextureRect)
 	_restart.pressed.connect(_restart_level)
 	_back.pressed.connect(_exit_level)
 	_seed_btn.pressed.connect(_copy_generated_seed)
 	_seed_btn.visible = false
 	_difficulty_label.visible = false
 	_tag_list.visible = false
+	_title_pill.visible = false
 	_overlay_restart.pressed.connect(_restart_level)
 	_overlay_back.pressed.connect(_exit_level)
 	_next.pressed.connect(_next_level_from_result)
@@ -106,8 +142,8 @@ func _ready() -> void:
 	for i in TIER_CHOICES.size():
 		_next_tier_option.add_item(TIER_CHOICE_LABELS[i])
 		_pause_tier_option.add_item(TIER_CHOICE_LABELS[i])
-	_next_config.visible = false
-	_pause_config.visible = false
+	_next_config_card.visible = false
+	_pause_config_card.visible = false
 	_setup_rating_options()
 	hide_result()
 	_close_pause_menu()
@@ -131,34 +167,78 @@ func is_modal_open() -> bool:
 	return _overlay.visible or _pause_overlay.visible or _settings.visible
 
 
-## 花瓣提供的步长：每片食物给最大身长增加的格数（Level 解析 override/全局后传入）
+## 花瓣提供的步长：每片食物给最大身长增加的格数
 func set_petal_gain(gain: int) -> void:
-	_petal_value.text = str(gain)
+	_petal_value.text = "+%d" % gain if gain > 0 else str(gain)
 
 
-## 本关没有花瓣时隐藏该信息块（避免显示无意义的全局占位值）
+## 本关没有花瓣时隐藏该信息块并收缩统计卡片
 func set_petal_visible(visible_now: bool) -> void:
 	_petal_block.visible = visible_now
+	_petal_sep.visible = visible_now
+	_stats_panel.reset_size()
 
 
-## 当前身长 / 身长上限
+## 当前身长 / 身长上限 + 进度条
 func set_length(current: int, maximum: int) -> void:
 	_length_value.text = "%d/%d" % [current, maximum]
+	var ratio := clampf(float(current) / float(maxi(maximum, 1)), 0.0, 1.0)
+	_length_bar.value = ratio * 100.0
+	var near_cap := maximum > 0 and current >= maximum
+	_length_value.add_theme_color_override("font_color", COLOR_URGENT if near_cap else COLOR_NORMAL)
 
 
-## 花丛（机关）距下次生长的剩余有效步数；每步后由 Level 传入
-func set_growth_countdown(steps_left: int) -> void:
+## 花丛（机关）距下次生长的剩余有效步数 + 花苞圆点
+func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
+	if interval > 0:
+		_growth_interval = interval
+	elif steps_left > _growth_interval:
+		_growth_interval = steps_left
 	_grow_value.text = str(steps_left)
+	var total := clampi(_growth_interval, 1, _grow_dots.size())
+	var elapsed := clampi(_growth_interval - steps_left, 0, total)
+	var urgent := steps_left <= 1 and _growth_interval > 1
+	for i in _grow_dots.size():
+		var dot := _grow_dots[i]
+		dot.visible = i < total
+		if not dot.visible:
+			continue
+		if urgent and i < elapsed:
+			dot.texture = BUD_URGENT
+		elif i < elapsed:
+			dot.texture = BUD_LIT
+		else:
+			dot.texture = BUD_EMPTY
+	_grow_value.add_theme_color_override("font_color", COLOR_URGENT if urgent else COLOR_NORMAL)
+	_set_growth_urgent_pulse(urgent)
 
 
-## 本关无机关时隐藏生长倒计时
+func _set_growth_urgent_pulse(active: bool) -> void:
+	if is_instance_valid(_urgent_tween):
+		_urgent_tween.kill()
+	_grow_icon.pivot_offset = _grow_icon.size * 0.5
+	_grow_icon.scale = Vector2.ONE
+	if not active or not _grow_block.visible:
+		return
+	_urgent_tween = create_tween().set_loops()
+	_urgent_tween.tween_property(_grow_icon, "scale", Vector2(1.18, 1.18), 0.32).set_trans(Tween.TRANS_SINE)
+	_urgent_tween.tween_property(_grow_icon, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_SINE)
+
+
+## 本关无机关时隐藏生长倒计时并收缩统计卡片
 func set_growth_visible(visible_now: bool) -> void:
 	_grow_block.visible = visible_now
+	_grow_sep.visible = visible_now
+	if not visible_now:
+		_set_growth_urgent_pulse(false)
+	_stats_panel.reset_size()
 
 
-## 顶栏关卡标题：第 N 关 · 关卡名（N = 场景 Level 根节点 level_id）
+## 顶栏关卡标题：第 N 关 · 关卡名
 func set_level_title(title: String) -> void:
 	_level_title.text = title
+	_title_pill.visible = not title.is_empty()
+	_title_pill.reset_size()
 
 
 ## 随机关卡：显示"复制种子"按钮并记录当前种子。
@@ -168,9 +248,7 @@ func set_generated_seed(seed_value: int) -> void:
 	_seed_btn.text = "复制种子"
 
 
-## 随机关卡：显示实测难度分（原始刻度 + 难度档）、真实最短步数、生成模型与障碍模型。
-## mode = template / fallback_physarum / fallback：降级结果用暖色提示，避免通关后才发现。
-## requested_tier = 玩家请求的档位；与实测档不一致时明确显示"请求X"。
+## 随机关卡：显示实测难度分、真实最短步数、生成模型与障碍模型。
 func set_difficulty(score: int, steps: int, model: String = "", generator: String = "",
 		tier: String = "", mode: String = "", requested_tier: String = "") -> void:
 	var text := "难度 %d" % score
@@ -188,7 +266,7 @@ func set_difficulty(score: int, steps: int, model: String = "", generator: Strin
 	if mode.begins_with("fallback"):
 		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45, 1.0))
 	else:
-		_difficulty_label.remove_theme_color_override("font_color")
+		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.988, 0.92, 1.0))
 
 
 ## 随机关卡：左上角纵向列出事后标签（每行一个）。
@@ -211,19 +289,30 @@ func _copy_generated_seed() -> void:
 		_seed_btn.text = "复制种子"
 
 
-## 结算面板：victory=true 时显示"下一关"按钮；失败隐藏。
-## 若是最后一关，"下一关"同样可用——GameManager 会返回选关界面。
-func show_result(text: String, victory := false) -> void:
+## 结算面板：victory=true 时显示"下一关"按钮与成绩胶囊；评分面板仅在随机关卡显示。
+func show_result(text: String, victory := false, steps: int = -1, best_steps: int = -1) -> void:
 	_close_pause_menu()
 	hide_fail_banner()
-	_overlay_text.text = text
+	_victory_badge.visible = victory
+	if victory and steps >= 0:
+		_overlay_text.text = "胜利！"
+		_stats_row.visible = true
+		_steps_label.text = "步数 %d" % steps
+		_best_pill.visible = best_steps > 0
+		if best_steps > 0:
+			_best_label.text = "最佳 %d" % best_steps
+	else:
+		_overlay_text.text = text
+		_stats_row.visible = false
+	_overlay_text.add_theme_color_override("font_color", COLOR_VICTORY if victory else COLOR_NORMAL)
 	_next.visible = victory
 	if victory:
 		_refresh_next_config()
 	else:
-		_next_config.visible = false
+		_next_config_card.visible = false
 	_reset_rating_panel()
 	_overlay.visible = true
+	_animate_modal(_overlay_dim, _overlay_panel)
 	if victory:
 		_next.grab_focus()
 	else:
@@ -232,7 +321,7 @@ func show_result(text: String, victory := false) -> void:
 
 func hide_result() -> void:
 	_overlay.visible = false
-	_rating_panel.visible = false
+	_rating_card.visible = false
 	hide_fail_banner()
 
 
@@ -241,6 +330,11 @@ func show_fail_banner(text := "本关已失败，按 R 重试本关卡") -> void
 	_close_pause_menu()
 	_fail_banner_label.text = text
 	_fail_banner.visible = true
+	if is_instance_valid(_fail_tween):
+		_fail_tween.kill()
+	_fail_banner.modulate.a = 0.0
+	_fail_tween = create_tween()
+	_fail_tween.tween_property(_fail_banner, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func hide_fail_banner() -> void:
@@ -250,11 +344,12 @@ func hide_fail_banner() -> void:
 func set_hint_available(value: bool) -> void:
 	_hint_btn.disabled = not value
 	if not value:
-		_hint_btn.text = "提示"
+		set_hint_active(false)
 
 
 func set_hint_active(value: bool) -> void:
-	_hint_btn.text = "隐藏提示" if value else "提示"
+	_hint_btn.tooltip_text = "隐藏提示" if value else "提示"
+	_hint_btn.theme_type_variation = &"IconButtonActive" if value else &"IconButton"
 
 
 func set_rating_context(algorithm_score: int, generation_mode: String, template_id: String) -> void:
@@ -287,7 +382,8 @@ func _setup_rating_options() -> void:
 
 
 func _reset_rating_panel() -> void:
-	_rating_panel.visible = true
+	# 评分收集仅针对随机关卡；手编主线关保持简洁的胜利结算体验。
+	_rating_card.visible = GameManager.generated_mode
 	_rating_option.visible = true
 	_rating_note.visible = true
 	_rating_buttons.visible = true
@@ -331,13 +427,29 @@ func _disable_rating_controls() -> void:
 
 func set_dialogue_active(value: bool) -> void:
 	dialogue_active = value
+	_top_area.visible = not value
 
 
 func _open_pause_menu() -> void:
 	_refresh_next_config()
 	_pause_overlay.visible = true
 	get_tree().paused = true
+	_animate_modal(_pause_dim, _pause_panel)
 	_pause_continue.grab_focus()
+
+
+func _animate_modal(dim: ColorRect, panel: PanelContainer) -> void:
+	if is_instance_valid(_modal_tween):
+		_modal_tween.kill()
+	panel.reset_size()
+	panel.pivot_offset = panel.size * 0.5
+	dim.modulate.a = 0.0
+	panel.modulate.a = 0.0
+	panel.scale = Vector2(0.92, 0.92)
+	_modal_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	_modal_tween.tween_property(dim, "modulate:a", 1.0, 0.16)
+	_modal_tween.tween_property(panel, "modulate:a", 1.0, 0.18)
+	_modal_tween.tween_property(panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _open_settings() -> void:
@@ -351,7 +463,6 @@ func _on_settings_closed() -> void:
 func _close_pause_menu() -> void:
 	get_tree().paused = false
 	_pause_overlay.visible = false
-	# 关闭菜单后释放按钮焦点，避免方向键继续在按钮间切换而不是移动玩家。
 	var vp := get_viewport()
 	if vp != null:
 		vp.gui_release_focus()
@@ -367,12 +478,10 @@ func _exit_level() -> void:
 	GameManager.back_to_level_select()
 
 
-## 结算面板"下一关"：读取结算页的难度 / 种子选择（手编关卡忽略）
 func _next_level_from_result() -> void:
 	_start_next(_selected_tier(_next_tier_option), _seed_value(_next_seed_input))
 
 
-## 暂停菜单"下一关"：读取暂停页的难度 / 种子选择（手编关卡忽略）
 func _next_level_from_pause() -> void:
 	_start_next(_selected_tier(_pause_tier_option), _seed_value(_pause_seed_input))
 
@@ -382,7 +491,6 @@ func _start_next(tier: String, seed_value: int) -> void:
 	GameManager.start_next_level_with(tier, seed_value)
 
 
-## 下一关选项：随机关卡显示并默认当前档位；手编关卡隐藏（按列表下一位）。
 func _refresh_next_config() -> void:
 	var tier_index := TIER_CHOICES.find(GameManager.generated_tier)
 	if tier_index < 0:
@@ -391,8 +499,8 @@ func _refresh_next_config() -> void:
 	_pause_tier_option.select(tier_index)
 	_next_seed_input.text = ""
 	_pause_seed_input.text = ""
-	_next_config.visible = GameManager.generated_mode
-	_pause_config.visible = GameManager.generated_mode
+	_next_config_card.visible = GameManager.generated_mode
+	_pause_config_card.visible = GameManager.generated_mode
 
 
 func _selected_tier(option: OptionButton) -> String:
@@ -400,7 +508,6 @@ func _selected_tier(option: OptionButton) -> String:
 	return TIER_CHOICES[index] if index >= 0 and index < TIER_CHOICES.size() else ""
 
 
-## 种子输入：空 / 非整数 / 非正数 = 随机（0）
 func _seed_value(input: LineEdit) -> int:
 	var text := input.text.strip_edges()
 	if not text.is_valid_int():
