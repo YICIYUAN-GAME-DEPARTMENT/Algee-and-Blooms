@@ -1,21 +1,75 @@
-MIT License
+Algee & Blooms（《阿吉与花海》）Dual License
+==========================================
 
-Copyright (c) 2026 YICIYUAN GAME DEPARTMENT
+Copyright (c) 2026 YICIYUAN GAME DEPARTMENT. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+本项目采用「代码与内容资产分离」的双协议授权。除下列明示的第三方组件外，
+本仓库的源代码与非代码资源分别适用不同许可证：
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+------------------------------------------------------------------------------
+1. 源代码（Source Code）— GNU Affero General Public License v3.0 (AGPLv3)
+------------------------------------------------------------------------------
+以下目录与文件类型中的自研源代码、着色器与构建/工具脚本，均依据
+GNU Affero General Public License v3.0（AGPLv3）授权发布：
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+- 目录：`Scripts/`、`tools/`、`tests/`，以及（如存在）`webapp/src/`、
+  `webapp/functions/`、`webapp/wasm/`、`webapp/tools/`、`webapp/db/`
+- 文件类型：`.gd`、`.cs`、`.gdshader`、`.js`、`.mjs`、`.html`、`.css`、
+  `.sql`、`.py`、`.ps1`、`.sh`、`.csproj`、`.sln`
+
+完整许可条款见本目录 `LICENSE-CODE`（https://www.gnu.org/licenses/agpl-3.0.txt）。
+
+------------------------------------------------------------------------------
+2. 其余资源与创作内容（Assets & Content）— CC BY-NC-ND 4.0
+------------------------------------------------------------------------------
+除上述代码与第三方组件外，本仓库中的全部非代码资源与创作内容，均依据
+Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
+（署名-非商业性使用-禁止演绎 4.0 国际，CC BY-NC-ND 4.0）授权发布：
+
+- 目录：`Art/`、`Audio/`、`UI/`、`Resources/`、`Scenes/`、`docs/`、
+  `packaging/`，以及（如存在）`webapp/assets/`、`webapp/data/`
+- 涵盖内容：美术图像、立绘、精灵表、瓦片、音效、音乐、UI 皮肤、字体排版、
+  剧情与对话文本、手编关卡场景与设计、数值配置、角色形象与命名、世界观设定
+  及全部设计/工程文档。
+
+未经版权方另行书面授权，不得将上述资源与内容用于任何商业用途，亦不得分发
+基于上述资源修改或衍生的作品。
+完整许可条款见本目录 `LICENSE-ASSETS`
+（https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.txt）。
+
+------------------------------------------------------------------------------
+3. 第三方组件（Third-Party Components）
+------------------------------------------------------------------------------
+本项目中包含的第三方引擎、运行时与字体等组件，各自仍遵循其原始开源许可证
+（如 Godot Engine MIT、.NET Runtime MIT、ZCOOL KuaiLe SIL OFL 1.1 等），
+详情见 `packaging/LICENSES.txt`、`packaging/GODOT_LICENSE.txt` 及
+`UI/Fonts/ZCOOLKuaiLe-OFL.txt`。
+
+------------------------------------------------------------------------------
+4. 生效范围与独立商业授权声明
+------------------------------------------------------------------------------
+本双协议自本次协议更新提交起对本仓库及后续所有版本生效；此前已发布的早期
+版本仍受其当时所附许可证条款约束。作为唯一版权方，YICIYUAN GAME DEPARTMENT
+不受本双协议对第三方受众的限制，并保留在任何时候以其他商业或专有条款对外
+单独授权本作品（含全部代码与资源）的权利。
+
+==============================================================================
+English Summary
+==============================================================================
+Unless explicitly stated otherwise for third-party components:
+- Source code (`Scripts/`, `tools/`, `tests/`, `webapp/src/`, `webapp/functions/`,
+  `webapp/wasm/`, `webapp/tools/`, and source/build scripts such as `.gd`, `.cs`,
+  `.gdshader`, `.js`, `.mjs`, `.html`, `.css`, `.sql`, `.py`, `.ps1`, `.sh`,
+  `.csproj`, `.sln`) is licensed under the GNU Affero General Public License
+  v3.0 (AGPLv3). See `LICENSE-CODE` for the full license text.
+- All non-code assets and creative content (`Art/`, `Audio/`, `UI/`, `Resources/`,
+  `Scenes/`, `docs/`, `packaging/`, `webapp/assets/`, `webapp/data/`, including
+  art, sprites, tiles, audio, UI assets, dialogue, levels, game design,
+  characters, lore, and documentation) are licensed under the Creative Commons
+  Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0).
+  See `LICENSE-ASSETS` for the full license text.
+- Third-party components remain under their respective original licenses; see
+  `packaging/LICENSES.txt`.
+- This dual license applies from the commit introducing this notice onward. The
+  copyright holder reserves the right to commercially distribute or separately
+  license the project under alternative terms.

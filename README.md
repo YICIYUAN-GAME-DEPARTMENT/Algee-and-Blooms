@@ -69,4 +69,10 @@ Growth/
 - **剧情演出**：部分关卡带 AVG 对话（进关 / 胜利 / 失败触发点可选挂剧情），数据在 `Resources/Dialogue/`，覆盖层运行时懒实例。
 
 ## 许可
-见 [LICENSE](LICENSE)。
+
+本项目采用「代码与内容资产分离」的双协议授权：
+
+- **源代码**：[GNU AGPLv3](LICENSE-CODE)
+- **美术 / 音频 / 剧情 / 关卡 / 文档等其余资源**：[CC BY-NC-ND 4.0](LICENSE-ASSETS)
+- **总览与目录边界**：见 [LICENSE](LICENSE)
+- **第三方组件许可证**：见 [packaging/LICENSES.txt](packaging/LICENSES.txt)
