@@ -181,7 +181,6 @@
 | 验收面板 | `tools/AcceptancePanel.tscn` + `AcceptanceRunner.cs` | 编辑器内 F6 可操作：Motif 跑批 / L1–L7 校准 / 报告保存 / 指定 seed 试玩 |
 | 算法分析（v6.2） | `Scripts/Algorithms/Analysis/` | 目的节点 DAG / 拓扑层 / 抽象多重解 / `SolutionAnalysis`；纯数据，不访问节点 |
 | 测试 | `tests/` | 引擎内 headless：`tests/core/` C# 断言场景 + `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
-| Web 演示 | `webapp/` | L1–L7 独立 HTML5 复刻 Demo（分享试玩；规则为 C# 镜像，非权威）；数据由 `webapp/tools/export_levels.mjs` 从场景导出；Godot 经 `.gdignore` 跳过；素材副本不走 LFS |
 | 美术 / 音频 | `Art/` / `Audio/` / `UI/` | 正式资源 + 占位；登记见开发文档 §3.9 |
 
 ---

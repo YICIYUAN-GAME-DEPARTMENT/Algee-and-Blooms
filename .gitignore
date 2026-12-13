@@ -10,7 +10,6 @@
 /ios/
 /web-builds/
 /builds/
-webapp/dist/
 
 # ── Export presets (build config; no secrets in this project) ─
 export.cfg
