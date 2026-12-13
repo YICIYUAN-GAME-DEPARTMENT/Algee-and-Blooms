@@ -19,7 +19,7 @@
 
 | 部位 | 权威视觉描述（以 `Charlie_illusitration.png` 为准） |
 | --- | --- |
-| **1. 方正装甲车身** | **方正厚重、略带划痕与铆钉的做旧板岩灰金属箱体**（`#6E7674`），顶部围绕一圈银灰色金属防撞护栏管、散热百叶窗格栅与斜插天线 |
+| **1. 方正装甲车身** | **方正厚重、略带划痕与铆钉的做旧板岩灰金属箱体**（`#6E7674`），顶部围绕一圈银灰色金属防撞护栏管、散热百叶窗格栅与斜插天线；**装甲面板一角刻有几道细微的金属计数划痕（`||||`）**，默默记录走过的迷宫次数 |
 | **2. 顶部 CRT 表情屏** | 车顶偏中央斜架着一台**厚边框复古小方屏显示器（CRT Monitor）**，黑色屏幕内显示发光的**荧光青蓝像素笑脸 `:)`**（由 2 条竖眼与弧形像素点嘴组成） |
 | **3. 正面双镜头与遥测屏** | 车体正面左上为**硕大的内凹圆形黑框主摄影镜头**，其左下方配有一枚带橙红微光的辅助小镜头；主镜头右侧嵌有**方形网格面板 + 蓝色条状数据遥测小屏** |
 | **4. 橙色 AED 急救包** | 主镜头正下方有一条**银色金属保护横杆**，横杆后固定着一个**醒目的亮橙色方扣急救工具包（`#D95536` / `#F29E5F`）**，包盖上印有 **`AED` 字样与白色爱心+闪电图标**（注：主菜单背景中的版本为极简无字心碎贴纸，正式立绘/特写统一按 `Charlie_illusitration.png` 的 `AED + 白心闪电` 为准） |
@@ -49,13 +49,13 @@
 ### 英文锚点块（推荐给图像生成模型）
 
 ```text
-Charlie (must stay 100% faithful to reference Art/Portraits/Charlie_illusitration.png): a boxy, weathered slate-grey armored tracked rover (#6E7674) with silver tubular top guard rails, visible rivets, and cooling vents. Mounted on top is a tilted boxy retro CRT monitor displaying a glowing cyan-blue pixel smiley face ":)". The front face features a large recessed circular main camera lens with a smaller glowing-orange auxiliary lens on its left, a small square grid & blue telemetry readout to its right, a bright vermilion-orange AED pouch (#D95536) featuring "AED" text and a white heart-with-lightning emblem secured behind a silver front bar below the lens, and a turquoise-cyan corner armor plate on the lower right. Mounted along the side are twin vertical translucent glowing cyan-blue pressurized canisters held by dark metal straps. It rides on heavy triangular black rubber caterpillar treads on both sides, with a thick black ribbed umbilical hose patterned with glowing cyan stripes coiled out from its side/rear to tether Algee.
+Charlie (must stay 100% faithful to reference Art/Portraits/Charlie_illusitration.png): a boxy, weathered slate-grey armored tracked rover (#6E7674) with silver tubular top guard rails, visible rivets, cooling vents, and subtle carved metallic tally scratches (||||) on one corner of the armor plating. Mounted on top is a tilted boxy retro CRT monitor displaying a glowing cyan-blue pixel smiley face ":)". The front face features a large recessed circular main camera lens with a smaller glowing-orange auxiliary lens on its left, a small square grid & blue telemetry readout to its right, a bright vermilion-orange AED pouch (#D95536) featuring "AED" text and a white heart-with-lightning emblem secured behind a silver front bar below the lens, and a turquoise-cyan corner armor plate on the lower right. Mounted along the side are twin vertical translucent glowing cyan-blue pressurized canisters held by dark metal straps. It rides on heavy triangular black rubber caterpillar treads on both sides, with a thick black ribbed umbilical hose patterned with glowing cyan stripes coiled out from its side/rear to tether Algee.
 ```
 
 ### 中文锚点块
 
 ```text
-查理（严格对齐原稿 Art/Portraits/Charlie_illusitration.png）：方正笨重、表面带有铆钉与做旧磨损的板岩灰履带维生车（#6E7674），车顶装有一圈银色金属护栏管与斜置的复古方形 CRT 显示器，屏幕亮着荧光青蓝色像素笑脸 ":)"。车身正面左上是一个硕大的圆形黑框内凹主镜头（左旁配小辅助镜），右侧嵌有方格网与蓝色遥测小屏，主镜头下方银色横杆内挂着亮橙色 AED 急救包（印有 AED 与白心闪电图标），右下转角带有一块亮青蓝色涂装装甲板。车身右侧并排竖装两枚半透明荧光青蓝气瓶并用黑箍固定；两侧使用厚实的三角形橡胶履带；从车侧接出一条黑底带均匀发光青蓝环纹的粗壮脐带软管。
+查理（严格对齐原稿 Art/Portraits/Charlie_illusitration.png）：方正笨重、表面带有铆钉与做旧磨损的板岩灰履带维生车（#6E7674），装甲面板一角带有几道细微的金属计数划痕（||||）；车顶装有一圈银色金属护栏管与斜置的复古方形 CRT 显示器，屏幕亮着荧光青蓝色像素笑脸 ":)"。车身正面左上是一个硕大的圆形黑框内凹主镜头（左旁配小辅助镜），右侧嵌有方格网与蓝色遥测小屏，主镜头下方银色横杆内挂着亮橙色 AED 急救包（印有 AED 与白心闪电图标），右下转角带有一块亮青蓝色涂装装甲板。车身右侧并排竖装两枚半透明荧光青蓝气瓶并用黑箍固定；两侧使用厚实的三角形橡胶履带；从车侧接出一条黑底带均匀发光青蓝环纹的粗壮脐带软管。
 ```
 
 ---
