@@ -6,4 +6,4 @@ compatibility_date = "2025-10-01"
 binding = "TELEMETRY_DB"
 database_name = "algee-blooms-telemetry"
 # 创建 D1 后把 wrangler d1 create 返回的 database_id 填在这里：
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "37843b81-cecb-4770-9f7a-c8797ea45e8d"
