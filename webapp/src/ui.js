@@ -88,6 +88,7 @@ export class UI {
       growBlock: doc.getElementById('stat-grow-block'),
       levelTitle: doc.getElementById('level-title'),
       btnMenu: doc.getElementById('btn-menu'),
+      btnHint: doc.getElementById('btn-hint'),
       btnRestart: doc.getElementById('btn-restart'),
       btnPause: doc.getElementById('btn-pause'),
       btnSound: doc.getElementById('btn-sound'),
@@ -196,6 +197,7 @@ export class UI {
       });
     };
     click(this.el.btnMenu, () => this.callbacks.onMenu?.());
+    click(this.el.btnHint, () => this.callbacks.onToggleHint?.());
     click(this.el.btnRestart, () => this.callbacks.onRestart?.());
     click(this.el.btnPause, () => this.callbacks.onTogglePause?.());
     click(this.el.btnSound, () => this.callbacks.onToggleMute?.());
@@ -378,6 +380,16 @@ export class UI {
   setShareFeedback(text) {
     this.el.btnShare.textContent = text;
     this.el.btnPauseShare.textContent = text === '分享' ? '分享本关' : text;
+  }
+
+  setHintState({ available = true, active = false, loading = false } = {}) {
+    const btn = this.el.btnHint;
+    if (!btn) return;
+    btn.hidden = !available;
+    btn.disabled = !available || loading;
+    btn.classList.toggle('btn-hint-active', Boolean(active && !loading));
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.textContent = loading ? '求解中…' : active ? '隐藏提示' : '提示';
   }
 
   setPauseMeta(text) {

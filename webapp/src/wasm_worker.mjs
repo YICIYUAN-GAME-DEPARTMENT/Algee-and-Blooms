@@ -46,6 +46,14 @@ self.onmessage = async (event) => {
       self.postMessage({ id, ok: true, result: JSON.parse(json) });
       return;
     }
+    if (type === 'solve') {
+      const json = api.Solve(
+        String(payload?.specJson ?? ''),
+        Number(payload?.budget ?? 2000000),
+      );
+      self.postMessage({ id, ok: true, result: JSON.parse(json) });
+      return;
+    }
     throw new Error(`未知 Worker 消息类型: ${type}`);
   } catch (error) {
     self.postMessage({

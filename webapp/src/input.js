@@ -21,6 +21,7 @@ export function createInput({
   dpad,
   onStep,
   onRestart,
+  onToggleHint,
   onTogglePause,
   onToggleMute,
   onGesture,
@@ -54,6 +55,10 @@ export function createInput({
     }
     if (event.code === 'KeyR') {
       onRestart();
+      return;
+    }
+    if (event.code === 'KeyH') {
+      onToggleHint?.();
       return;
     }
     if (event.code === 'Escape' || event.code === 'KeyP') {

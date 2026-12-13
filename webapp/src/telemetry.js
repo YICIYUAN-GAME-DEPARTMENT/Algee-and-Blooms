@@ -190,6 +190,8 @@ export class TelemetryClient {
       completed: Boolean(data.completed),
       steps: Number(data.steps || 0),
       player_route: String(data.player_route || '').slice(0, 512),
+      hint_used: Boolean(data.hint_used),
+      hint_count: Number(data.hint_count || 0),
       time_sec: Math.max(0, Math.round(Number(data.time_sec || 0))),
       finished_at: new Date().toISOString(),
     });

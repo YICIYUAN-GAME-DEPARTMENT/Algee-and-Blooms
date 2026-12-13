@@ -87,6 +87,7 @@ export class WasmClient {
     this.ready = false;
     this.generatorVersion = 30;
     this.cache = new LevelCache();
+    this.solveCache = new Map();
     this.stateListeners = new Set();
   }
 
@@ -203,6 +204,19 @@ export class WasmClient {
   async score(specJson, route = '') {
     await this.init();
     return this.enqueue(() => this.callRaw('score', { specJson, route }));
+  }
+
+  async solve(specJson, budget = 2_000_000) {
+    const key = `${budget}:${specJson}`;
+    if (this.solveCache.has(key)) {
+      return this.solveCache.get(key);
+    }
+    await this.init();
+    const res = await this.enqueue(() => this.callRaw('solve', { specJson, budget }));
+    if (res && res.ok) {
+      this.solveCache.set(key, res);
+    }
+    return res;
   }
 }
 

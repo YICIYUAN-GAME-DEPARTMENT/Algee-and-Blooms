@@ -79,6 +79,7 @@ export class Renderer {
     this.logicalViewport = [...bundle.viewport];
     this.cssWidth = bundle.viewport[0];
     this.cssHeight = bundle.viewport[1];
+    this.hintCells = [];
 
     this.groundImage = images.grass;
     this.wallImage = images.wall;
@@ -106,7 +107,32 @@ export class Renderer {
     this.obstacleSet = new Set(this.obstacleCells.keys());
     this.validateStaticBlobs();
     this.finishGrow();
+    this.clearHintRoute();
     this.walkStart = -INF;
+  }
+
+  setHintRoute(route, spawn) {
+    if (!route || !Array.isArray(spawn) || spawn.length < 2) {
+      this.hintCells = [];
+      return;
+    }
+    const cells = [{ x: spawn[0], y: spawn[1] }];
+    let cx = spawn[0];
+    let cy = spawn[1];
+    for (let i = 0; i < route.length; i++) {
+      const ch = route[i];
+      if (ch === 'A') cx -= 1;
+      else if (ch === 'D') cx += 1;
+      else if (ch === 'W') cy -= 1;
+      else if (ch === 'S') cy += 1;
+      else continue;
+      cells.push({ x: cx, y: cy });
+    }
+    this.hintCells = cells.length >= 2 ? cells : [];
+  }
+
+  clearHintRoute() {
+    this.hintCells = [];
   }
 
   resize(cssWidth, cssHeight, dpr) {
@@ -200,6 +226,7 @@ export class Renderer {
 
     const claimed = rule.claimedCells;
     this.drawMechLayer(claimed, animNow);
+    this.drawHintRoute(rule, animNow);
     this.drawBody(rule.trail);
     this.drawTail(rule.trail);
     this.drawCores(rule, animNow);
@@ -270,6 +297,117 @@ export class Renderer {
       }
       ctx.drawImage(this.flowerImage, col * CELL, row * CELL, CELL, CELL, x * CELL, y * CELL, CELL, CELL);
     }
+  }
+
+  drawHintRoute(rule, now) {
+    if (!this.hintCells || this.hintCells.length < 2) return;
+    let cells = this.hintCells;
+    const trail = rule?.trail;
+    if (trail && trail.length > 0) {
+      const head = trail[trail.length - 1];
+      const steps = rule?.steps ?? 0;
+      let idx = -1;
+      if (steps >= 0 && steps < cells.length && cells[steps].x === head[0] && cells[steps].y === head[1]) {
+        idx = steps;
+      } else {
+        let bestDist = INF;
+        for (let i = 0; i < cells.length; i++) {
+          if (cells[i].x === head[0] && cells[i].y === head[1]) {
+            const d = Math.abs(i - steps);
+            if (d < bestDist) {
+              bestDist = d;
+              idx = i;
+            }
+          }
+        }
+      }
+      if (idx > 0) {
+        cells = cells.slice(idx);
+      }
+    }
+    if (cells.length < 2) return;
+
+    const ctx = this.ctx;
+    const pts = cells.map((c) => [c.x * CELL + CELL / 2, c.y * CELL + CELL / 2]);
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 底层深色描边（对应 HintOverlay.tscn Outline width=10）
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(20, 31, 23, 0.28)';
+    ctx.stroke();
+
+    // 上层分段流光（hot -> mid -> cool，alpha 0.95 -> 0.28）
+    const totalSegs = pts.length - 1;
+    const phase = this.freeze ? 0.35 : (((now / 1000) * 0.55) % 1);
+    const bandWidth = 0.18;
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const sampleColor = (u, pulse) => {
+      let r;
+      let g;
+      let b;
+      if (u < 0.45) {
+        const t = u / 0.45;
+        r = lerp(255, 255, t);
+        g = lerp(209, 138, t);
+        b = lerp(102, 92, t);
+      } else {
+        const t = (u - 0.45) / 0.55;
+        r = lerp(255, 89, t);
+        g = lerp(138, 209, t);
+        b = lerp(92, 199, t);
+      }
+      r = Math.min(255, Math.round(lerp(r, 255, pulse * 0.55)));
+      g = Math.min(255, Math.round(lerp(g, 248, pulse * 0.55)));
+      b = Math.min(255, Math.round(lerp(b, 210, pulse * 0.55)));
+      const baseAlpha = lerp(0.95, 0.28, u);
+      const alpha = Math.min(1, baseAlpha + pulse * 0.35);
+      return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+    };
+
+    ctx.lineWidth = 6;
+    for (let i = 0; i < totalSegs; i++) {
+      const u = (i + 0.5) / totalSegs;
+      let d = Math.abs(u - phase);
+      if (d > 0.5) d = 1 - d;
+      const pulse = Math.max(0, 1 - d / bandWidth);
+      ctx.beginPath();
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(pts[i + 1][0], pts[i + 1][1]);
+      ctx.strokeStyle = sampleColor(u, pulse);
+      ctx.stroke();
+    }
+
+    // 关键节点方向箭头指示（避免折返路段重叠歧义）
+    ctx.fillStyle = 'rgba(255, 250, 224, 0.88)';
+    const stride = totalSegs > 14 ? 2 : 1;
+    for (let i = 0; i < totalSegs; i += stride) {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[i + 1];
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5;
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(-2.5, -3);
+      ctx.lineTo(-2.5, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   drawBody(trail) {

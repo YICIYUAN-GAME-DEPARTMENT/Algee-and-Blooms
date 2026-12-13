@@ -235,6 +235,57 @@ public static partial class WasmEntry
         }
     }
 
+    [JSExport]
+    public static string Solve(string specJson, int budget)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            if (string.IsNullOrWhiteSpace(specJson))
+            {
+                return JsonSerializer.Serialize(new Dictionary<string, object>
+                {
+                    ["ok"] = false,
+                    ["status"] = "ERROR",
+                    ["reason"] = "spec_json 为空",
+                }, JsonOptions);
+            }
+
+            LevelSpec spec = LevelSpec.FromJson(specJson);
+            var st = new RuleState();
+            st.Setup(spec);
+            st.Start();
+
+            int safeBudget = budget > 0 ? budget : 2_000_000;
+            SearchReport report = new ExactBfsSolver().SolveAStarReport(
+                st, safeBudget, new SearchOptions { IgnoreTrace = true });
+            sw.Stop();
+
+            bool ok = report.Status == "SOLVABLE" && !string.IsNullOrEmpty(report.Route);
+            return JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["ok"] = ok,
+                ["status"] = report.Status,
+                ["route"] = report.Route ?? "",
+                ["steps"] = report.Steps,
+                ["states"] = report.States,
+                ["elapsed_ms"] = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+                ["reason"] = report.Reason ?? "",
+            }, JsonOptions);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["ok"] = false,
+                ["status"] = "ERROR",
+                ["elapsed_ms"] = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+                ["reason"] = ex.GetType().Name + ": " + ex.Message,
+            }, JsonOptions);
+        }
+    }
+
     private static GeneratorModel ParseModel(string key) => key switch
     {
         "route" or "route_first" => GeneratorModel.RouteFirst,

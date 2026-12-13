@@ -98,6 +98,9 @@ async function boot() {
   let attemptFinalized = false;
   let playerRoute = '';
   let ratingDone = false;
+  let hintVisible = false;
+  let hintLoading = false;
+  let hintUsedCount = 0;
 
   const growMs = Math.max(bundle.render.growAnimSec * 1000, 1);
 
@@ -111,6 +114,7 @@ async function boot() {
     onRollSeed: () => ui.setSeedInput(randomSeed()),
     onNext: () => nextLevel(),
     onMenu: () => showMenu(),
+    onToggleHint: () => toggleHint(),
     onRestart: () => restart(true),
     onTogglePause: () => togglePause(),
     onResume: () => resume(),
@@ -181,6 +185,8 @@ async function boot() {
       completed: result === 'win',
       steps: rule?.steps ?? 0,
       player_route: playerRoute,
+      hint_used: hintUsedCount > 0,
+      hint_count: hintUsedCount,
       time_sec: elapsedSec,
     });
     refreshConsentUi();
@@ -210,6 +216,11 @@ async function boot() {
     failed = false;
     playerRoute = '';
     ratingDone = false;
+    hintVisible = false;
+    hintLoading = false;
+    hintUsedCount = 0;
+    renderer.clearHintRoute();
+    ui.setHintState({ available: Boolean(level?.spec), active: false, loading: false });
     attemptStartedAt = performance.now();
     attemptFinalized = false;
     currentAttemptId = '';
@@ -347,6 +358,10 @@ async function boot() {
     inputLocked = false;
     failed = false;
     currentLevel = null;
+    hintVisible = false;
+    hintLoading = false;
+    renderer.clearHintRoute();
+    ui.setHintState({ available: false, active: false, loading: false });
     prefetch.reset();
     renderer.finishGrow();
     ui.showLevelSelect(bestSteps);
@@ -409,6 +424,10 @@ async function boot() {
   function win() {
     if (mode !== 'playing' || failed || !currentLevel) return;
     mode = 'won';
+    hintVisible = false;
+    hintLoading = false;
+    renderer.clearHintRoute();
+    ui.setHintState({ available: false, active: false, loading: false });
     audio.play('win');
     finalizeAttempt('win');
 
@@ -435,6 +454,10 @@ async function boot() {
   function fail() {
     if (mode !== 'playing' || failed) return;
     failed = true;
+    hintVisible = false;
+    hintLoading = false;
+    renderer.clearHintRoute();
+    ui.setHintState({ available: false, active: false, loading: false });
     audio.play('lose');
     finalizeAttempt('deadlock');
     const canRate = Boolean(currentLevel?.isRandom && !ratingDone);
@@ -458,6 +481,55 @@ async function boot() {
     if (failed) {
       ui.showFail('本关已失败，按 R 或点「重开」重试本关卡', { canRate: false });
     }
+  }
+
+  async function toggleHint() {
+    if (mode !== 'playing' || failed || paused || ui.isModalOpen() || !currentLevel || hintLoading) {
+      return;
+    }
+    if (hintVisible) {
+      hintVisible = false;
+      renderer.clearHintRoute();
+      ui.setHintState({ available: true, active: false, loading: false });
+      return;
+    }
+
+    const levelRef = currentLevel;
+    const token = actionToken;
+    let route = levelRef.isRandom
+      ? String(levelRef.generated?.route || '')
+      : String(levelRef._hintRoute || '');
+
+    if (!route) {
+      hintLoading = true;
+      ui.setHintState({ available: true, active: false, loading: true });
+      try {
+        const solved = await wasm.solve(JSON.stringify(levelRef.spec));
+        if (currentLevel !== levelRef || actionToken !== token || mode !== 'playing' || failed) {
+          return;
+        }
+        if (solved?.ok && solved.route) {
+          route = String(solved.route);
+          levelRef._hintRoute = route;
+        }
+      } catch (error) {
+        console.warn('提示求解失败：', error);
+      } finally {
+        if (currentLevel === levelRef && actionToken === token) {
+          hintLoading = false;
+        }
+      }
+    }
+
+    if (!route) {
+      ui.setHintState({ available: false, active: false, loading: false });
+      return;
+    }
+
+    hintUsedCount += 1;
+    hintVisible = true;
+    renderer.setHintRoute(route, levelRef.spec.spawn);
+    ui.setHintState({ available: true, active: true, loading: false });
   }
 
   function restart(force = false) {
@@ -570,6 +642,8 @@ async function boot() {
       locked: inputLocked,
       menu: ui.isMenuOpen(),
       mechLevels: rule?.mechLevels ?? [],
+      hintVisible,
+      hintUsedCount,
       prefetch: prefetch.snapshot(),
       consent: telemetry.consent,
     };
@@ -584,6 +658,7 @@ async function boot() {
     dpad,
     onStep: step,
     onRestart: () => restart(false),
+    onToggleHint: () => toggleHint(),
     onTogglePause: togglePause,
     onToggleMute: toggleMute,
     onGesture: () => audio.unlock(),
@@ -618,6 +693,10 @@ async function boot() {
       },
       startRandom: async (seed, tier = 'normal') => {
         await startRandomLevel(seed, tier);
+        return snapshot();
+      },
+      toggleHint: async () => {
+        await toggleHint();
         return snapshot();
       },
       prefetchStatus: () => prefetch.snapshot(),

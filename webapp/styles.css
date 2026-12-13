@@ -201,6 +201,16 @@ body {
   background: var(--orange-hover);
 }
 
+.btn-hint-active {
+  background: #ffe7a8;
+  border-color: #d99b38;
+  color: #5b3b07;
+}
+
+.btn-hint-active:hover:not(:disabled) {
+  background: #ffefc4;
+}
+
 .fail-banner {
   position: absolute;
   left: 50%;
@@ -946,6 +956,32 @@ body {
   .prefetch-widget {
     width: calc(100vw - 166px);
     min-width: 138px;
+  }
+}
+
+@media (max-width: 460px) {
+  .stats {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .stat {
+    min-width: 36px;
+  }
+
+  .stat-value {
+    font-size: 15px;
+  }
+
+  .actions {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .actions .btn {
+    min-height: 32px;
+    padding: 3px 6px;
+    font-size: 12px;
   }
 }
 
