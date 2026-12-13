@@ -47,10 +47,25 @@ npx wrangler d1 execute algee-blooms-telemetry --remote --file=db/schema.sql
 
 ## 3. 部署到 Cloudflare Pages
 
+### 方式 A：Dashboard 关联 GitHub 自动部署（推荐）
+在 Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git** 中按如下配置填写（已内置 `webapp/prebuilt/_framework/`，构建机无需安装 .NET SDK，约 5 秒完成）：
+
+| 配置项 | 值 |
+| :--- | :--- |
+| **Production branch** | `feat/web-deploy` |
+| **Framework preset** | `None` |
+| **Build command** | `node tools/build_site.mjs` |
+| **Build output directory** | `dist` |
+| **Root directory (advanced)** | `webapp` |
+
+> 改过 `Scripts/Algorithms/` 后，本地在 `webapp/` 跑一次 `npm.cmd run build:wasm` 并推送 `feat/web-deploy` 即可自动触发更新。
+
+### 方式 B：命令行 Direct Upload（手动推送）
+
 ```powershell
 cd webapp
-npx wrangler pages project create algee-blooms-web --production-branch=main
-npx wrangler pages deploy dist --project-name=algee-blooms-web
+npx.cmd wrangler pages project create algee-blooms-web --production-branch=main
+npx.cmd wrangler pages deploy dist --project-name=algee-blooms-web
 ```
 
 > 在 Cloudflare Dashboard → **Workers & Pages → algee-blooms-web → Settings → Bindings** 中确认已绑定 D1：`TELEMETRY_DB` → `algee-blooms-telemetry`（若通过 `wrangler.toml` 已自动识别则无需重复添加）。

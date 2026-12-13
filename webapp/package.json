@@ -8,7 +8,8 @@
     "check": "node tools/export_levels.mjs --check",
     "test": "node tools/replay_test.mjs",
     "test:telemetry": "node tools/telemetry_function_test.mjs",
-    "build:wasm": "dotnet publish wasm/GrowthWasm.csproj -c Release",
+    "sync:wasm": "node tools/build_site.mjs --sync-prebuilt",
+    "build:wasm": "dotnet publish wasm/GrowthWasm.csproj -c Release && node tools/build_site.mjs --sync-prebuilt",
     "build": "node tools/build_site.mjs",
     "dev": "node tools/dev_server.mjs",
     "serve": "node tools/dev_server.mjs --dist"
