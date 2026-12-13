@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algee & Blooms · .NET WASM 算法 PoC</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; background: #141d17; color: #eef3ed; }
+  h1 { font-size: 20px; margin-bottom: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #3c5243; background: #1d2a22; color: #eef3ed; }
+  button { cursor: pointer; background: #2d6a4f; border-color: #40916c; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .card { background: #1b261f; border: 1px solid #2e4034; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; max-height: 360px; overflow: auto; margin: 8px 0 0; }
+  .status { font-size: 14px; color: #b7e4c7; }
+</style>
+</head>
+<body>
+<h1>Algee & Blooms · C# 算法 .NET WASM PoC</h1>
+<div class="row">
+  <label>Seed <input id="seed" type="number" value="1001" step="1"></label>
+  <label>难度
+    <select id="tier">
+      <option value="easy">easy</option>
+      <option value="normal" selected>normal</option>
+      <option value="hard">hard</option>
+      <option value="expert">expert</option>
+    </select>
+  </label>
+  <label>模型
+    <select id="model">
+      <option value="evolution" selected>evolution</option>
+      <option value="route">route</option>
+      <option value="template">template</option>
+      <option value="portfolio">portfolio</option>
+    </select>
+  </label>
+  <button id="btn-gen" disabled>生成并评分</button>
+  <button id="btn-bench" disabled>基准实测 (easy/normal/hard)</button>
+</div>
+<div class="status" id="status">正在加载 .NET WASM Worker…</div>
+<div class="card">
+  <strong>结果摘要</strong>
+  <pre id="summary">-</pre>
+</div>
+<div class="card">
+  <strong>完整输出 JSON</strong>
+  <pre id="raw">-</pre>
+</div>
+<script type="module" src="./main.mjs"></script>
+</body>
+</html>

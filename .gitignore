@@ -56,3 +56,5 @@ data/ratings/
 tests/fixtures/acceptance/
 tests/fixtures/analysis/
 tests/fixtures/bench/abstract_*.json
+webapp/wasm/bin/
+webapp/wasm/obj/

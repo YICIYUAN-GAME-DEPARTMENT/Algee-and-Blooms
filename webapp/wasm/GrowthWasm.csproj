@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishTrimmed>true</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <WasmEnableThreads>false</WasmEnableThreads>
+    <!-- PoC 默认关闭 AOT 以测最小包体；如需提升浏览器端生成速度可改为 true -->
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <!-- 保留本程序集反射元数据以确保 LevelSpec 等 System.Text.Json 序列化稳定 -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <RootNamespace>Growth.Wasm</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416;IL2026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="GrowthWasm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Scripts\Algorithms\**\*.cs" LinkBase="Algorithms" />
+  </ItemGroup>
+</Project>
