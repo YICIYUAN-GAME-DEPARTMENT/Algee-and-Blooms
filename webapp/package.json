@@ -1,12 +1,16 @@
 {
-  "name": "algee-blooms-l1-l7-web",
-  "version": "1.0.0",
+  "name": "algee-blooms-web",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "export": "node tools/export_levels.mjs",
     "check": "node tools/export_levels.mjs --check",
     "test": "node tools/replay_test.mjs",
-    "serve": "python -m http.server 8080"
+    "test:telemetry": "node tools/telemetry_function_test.mjs",
+    "build:wasm": "dotnet publish wasm/GrowthWasm.csproj -c Release",
+    "build": "node tools/build_site.mjs",
+    "dev": "node tools/dev_server.mjs",
+    "serve": "node tools/dev_server.mjs --dist"
   }
 }

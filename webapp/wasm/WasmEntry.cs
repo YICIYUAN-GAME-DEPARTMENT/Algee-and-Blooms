@@ -87,6 +87,24 @@ public static partial class WasmEntry
                     : (BandTier(result) ?? BranchScoreSchemes.TierForScore(score)))
                 : "";
 
+            var features = new Dictionary<string, double>();
+            if (result?.Metrics != null)
+            {
+                foreach (KeyValuePair<string, double> kv in result.Metrics)
+                {
+                    if (kv.Key.StartsWith("ix_", StringComparison.Ordinal))
+                    {
+                        features[kv.Key.Substring(3)] = kv.Value;
+                    }
+                    else if (kv.Key is "fairness_auc" or "fairness_min"
+                        || kv.Key.StartsWith("fair_", StringComparison.Ordinal)
+                        || kv.Key.StartsWith("evo_", StringComparison.Ordinal))
+                    {
+                        features[kv.Key] = kv.Value;
+                    }
+                }
+            }
+
             var payload = new Dictionary<string, object>
             {
                 ["ok"] = ok,
@@ -104,6 +122,7 @@ public static partial class WasmEntry
                 ["quality"] = result?.Score?.Quality ?? 0,
                 ["scoring_version"] = result?.Score?.ScoringVersion ?? 0,
                 ["tags"] = result?.Spec?.Tags ?? new List<string>(),
+                ["features"] = features,
                 ["target_steps"] = result?.TargetSteps ?? job.TargetSteps,
                 ["target_delta"] = result?.TargetDelta ?? 0,
                 ["target_miss"] = result?.TargetMiss ?? false,

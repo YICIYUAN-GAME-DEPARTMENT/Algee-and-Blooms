@@ -3,17 +3,33 @@ import { Renderer, loadImages } from './render.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
 import { createInput } from './input.js';
+import { WasmClient, PrefetchManager, normalizeSeed, nextSeedOf, randomSeed } from './wasm_client.js';
+import { specToWebLevel, computeFittedView } from './level_adapter.js';
+import { TelemetryClient } from './telemetry.js';
 
 const PARAMS = new URLSearchParams(window.location.search);
 const DEBUG = PARAMS.get('debug') === '1';
 const FREEZE = PARAMS.get('freeze') === '1';
 const BEST_KEY = 'algee_blooms_best_steps';
+const TIER_LABELS = {
+  easy: '简单',
+  normal: '普通',
+  hard: '困难',
+  expert: '专家',
+};
 
 const DIRS = {
   up: [0, -1],
   down: [0, 1],
   left: [-1, 0],
   right: [1, 0],
+};
+
+const DIR_CHAR = {
+  up: 'W',
+  down: 'S',
+  left: 'A',
+  right: 'D',
 };
 
 function loadBestSteps() {
@@ -33,6 +49,14 @@ function saveBestSteps(best) {
   }
 }
 
+function getViewportSize() {
+  const vv = window.visualViewport;
+  return {
+    width: Math.max(1, Math.round(vv?.width ?? window.innerWidth)),
+    height: Math.max(1, Math.round(vv?.height ?? window.innerHeight)),
+  };
+}
+
 async function boot() {
   const canvas = document.getElementById('game');
   const dpad = document.getElementById('dpad');
@@ -41,6 +65,7 @@ async function boot() {
   if (!response.ok) throw new Error(`关卡数据加载失败：HTTP ${response.status}`);
   const bundle = await response.json();
   const images = await loadImages(bundle.assets.images);
+  bundle.bgSize = [images.bg.width || 1280, images.bg.height || 720];
 
   const audio = new AudioEngine(bundle.assets.sfx);
   audio.preload().catch((error) => console.warn('音效预加载失败：', error));
@@ -51,6 +76,13 @@ async function boot() {
   const levelsById = new Map(levels.map((level) => [level.id, level]));
   let bestSteps = loadBestSteps();
 
+  const wasm = new WasmClient();
+  const prefetch = new PrefetchManager(wasm);
+  const telemetry = new TelemetryClient({
+    endpoint: './api/telemetry',
+    generatorVersion: wasm.generatorVersion,
+  });
+
   let rule = null;
   let currentLevel = null;
   let mode = 'menu';
@@ -59,6 +91,14 @@ async function boot() {
   let failed = false;
   let growTimer = null;
   let actionToken = 0;
+  let pendingRandomStart = null;
+
+  let currentAttemptId = '';
+  let attemptStartedAt = 0;
+  let attemptFinalized = false;
+  let playerRoute = '';
+  let ratingDone = false;
+
   const growMs = Math.max(bundle.render.growAnimSec * 1000, 1);
 
   const ui = new UI(document, {
@@ -66,7 +106,9 @@ async function boot() {
       audio.unlock();
       audio.play('uiBounce');
     },
-    onSelectLevel: (id) => startLevel(id),
+    onSelectLevel: (id) => startHandmadeLevel(id),
+    onStartRandom: () => startRandomChallengeFromUi(),
+    onRollSeed: () => ui.setSeedInput(randomSeed()),
     onNext: () => nextLevel(),
     onMenu: () => showMenu(),
     onRestart: () => restart(true),
@@ -75,13 +117,31 @@ async function boot() {
     onToggleMute: () => toggleMute(),
     onToggleFullscreen: () => toggleFullscreen(),
     onShare: () => share(),
+    onToggleConsent: () => toggleConsentSetting(),
+    onConsentDecision: (state) => handleConsentDecision(state),
+    onSubmitRating: (score, notes) => handleSubmitRating(score, notes),
+    onExportLogs: () => exportTelemetryLogs(),
   });
 
   ui.setLevels(levels);
   ui.setMuted(audio.muted);
+  ui.setConsentSummary(telemetry.consent, telemetry.getArchiveCount());
+
+  wasm.onEngineState((state) => {
+    telemetry.setGeneratorVersion(state.version);
+    ui.setEngineState(state);
+  });
+
+  prefetch.onChange((snap) => {
+    ui.updatePrefetch(snap, Boolean(currentLevel?.isRandom && mode !== 'menu'));
+  });
 
   function isBlocked() {
     return mode !== 'playing' || paused || inputLocked || ui.isModalOpen();
+  }
+
+  function refreshConsentUi() {
+    ui.setConsentSummary(telemetry.consent, telemetry.getArchiveCount());
   }
 
   function updateHud() {
@@ -96,22 +156,48 @@ async function boot() {
     });
   }
 
-  function setLevelParam(id) {
+  function syncUrlParams(level) {
     const url = new URL(window.location.href);
-    if (id) url.searchParams.set('level', String(id));
-    else url.searchParams.delete('level');
+    url.searchParams.delete('level');
+    url.searchParams.delete('mode');
+    url.searchParams.delete('seed');
+    url.searchParams.delete('tier');
+    if (level?.isRandom && level.generated) {
+      url.searchParams.set('mode', 'random');
+      url.searchParams.set('tier', level.generated.tier);
+      url.searchParams.set('seed', String(level.generated.seed));
+    } else if (level?.id) {
+      url.searchParams.set('level', String(level.id));
+    }
     window.history.replaceState(null, '', url);
   }
 
-  function startLevel(id, updateUrl = true) {
-    const level = levelsById.get(Number(id));
-    if (!level) return;
+  function finalizeAttempt(result) {
+    if (!currentAttemptId || attemptFinalized) return;
+    attemptFinalized = true;
+    const elapsedSec = attemptStartedAt ? Math.round((performance.now() - attemptStartedAt) / 1000) : 0;
+    telemetry.endAttempt(currentAttemptId, {
+      result,
+      completed: result === 'win',
+      steps: rule?.steps ?? 0,
+      player_route: playerRoute,
+      time_sec: elapsedSec,
+    });
+    refreshConsentUi();
+  }
+
+  async function beginLevelSession(level, { updateUrl = true } = {}) {
     actionToken += 1;
     if (growTimer) {
       window.clearTimeout(growTimer);
       growTimer = null;
     }
     currentLevel = level;
+    if (level.isRandom) {
+      const vp = getViewportSize();
+      level.view = computeFittedView(level, { ...bundle, viewport: renderer.logicalViewport ?? bundle.viewport }, vp.width, vp.height);
+    }
+
     rule = new RuleState(level.spec);
     const claimed = rule.reset();
     renderer.setLevel(level);
@@ -122,17 +208,135 @@ async function boot() {
     paused = false;
     inputLocked = false;
     failed = false;
+    playerRoute = '';
+    ratingDone = false;
+    attemptStartedAt = performance.now();
+    attemptFinalized = false;
+    currentAttemptId = '';
 
     ui.hideLevelSelect();
     ui.hideWin();
     ui.hidePause();
     ui.hideFail();
-    ui.setLevelTitle(`第 ${level.id} 关 · ${level.name}`);
+    ui.hideFailRating();
+
+    if (level.isRandom && level.generated) {
+      const g = level.generated;
+      const tierName = TIER_LABELS[g.tier] ?? g.tier;
+      ui.setLevelTitle(`随机挑战 · ${tierName} #${g.seed}`);
+      ui.setPauseMeta(`种子 #${g.seed} · ${tierName} · 算法评分 ${g.score}`);
+      ui.resetRatings({
+        isRandom: true,
+        metaText: `种子 #${g.seed} · ${tierName}`,
+        canCollect: telemetry.canCollect(),
+      });
+      const nextSeed = nextSeedOf(g.seed);
+      prefetch.start(nextSeed, g.tier, g.model);
+    } else {
+      ui.setLevelTitle(`第 ${level.id} 关 · ${level.name}`);
+      ui.setPauseMeta('');
+      ui.resetRatings({ isRandom: false, canCollect: false });
+      prefetch.reset();
+    }
+
     updateHud();
-    if (updateUrl) setLevelParam(level.id);
+    if (updateUrl) syncUrlParams(level);
+
+    const key = level.isRandom
+      ? `generated:${level.generated.seed}:${level.generated.tier}`
+      : `handmade:${level.id}`;
+    const started = await telemetry.beginAttempt(key, level);
+    if (currentLevel === level && started?.id) {
+      currentAttemptId = started.id;
+      refreshConsentUi();
+    }
+  }
+
+  function startHandmadeLevel(id, updateUrl = true) {
+    const level = levelsById.get(Number(id));
+    if (!level) return;
+    finalizeAttempt('exit');
+    beginLevelSession(level, { updateUrl });
+  }
+
+  async function startRandomLevel(seed, tier = 'normal', model = 'evolution', { updateUrl = true } = {}) {
+    const safeSeed = normalizeSeed(seed);
+    ui.setSelectedTier(tier);
+    ui.setSeedInput(safeSeed);
+
+    if (telemetry.needsPrompt()) {
+      pendingRandomStart = { seed: safeSeed, tier, model, updateUrl };
+      ui.showConsent();
+      return;
+    }
+
+    finalizeAttempt('exit');
+    const cached = await wasm.getCached(safeSeed, tier, model);
+    if (!cached) {
+      ui.showLoading(`正在生成 ${TIER_LABELS[tier] ?? tier}关卡 #${safeSeed}…`, true);
+    }
+    try {
+      const genResult = await prefetch.takeOrGenerate(safeSeed, tier, model);
+      if (!genResult || !genResult.ok || !genResult.spec_json) {
+        throw new Error(genResult?.reason || '关卡生成失败，请更换种子重试');
+      }
+      const vp = getViewportSize();
+      const webLevel = specToWebLevel(
+        genResult,
+        { ...bundle, viewport: renderer.logicalViewport ?? bundle.viewport },
+        vp.width,
+        vp.height,
+      );
+      await beginLevelSession(webLevel, { updateUrl });
+    } catch (error) {
+      console.error(error);
+      ui.showLevelSelect(bestSteps);
+      ui.setEngineState({ ready: wasm.ready, loading: false, version: wasm.generatorVersion, error: error.message });
+      window.alert(`随机关卡生成失败：${error.message}`);
+    } finally {
+      ui.hideLoading();
+    }
+  }
+
+  function startRandomChallengeFromUi() {
+    const seed = normalizeSeed(ui.getSeedInput());
+    const tier = ui.getSelectedTier();
+    startRandomLevel(seed, tier, 'evolution');
+  }
+
+  function handleConsentDecision(state) {
+    telemetry.setConsent(state);
+    refreshConsentUi();
+    ui.hideConsent();
+    const pending = pendingRandomStart;
+    pendingRandomStart = null;
+    if (pending) {
+      startRandomLevel(pending.seed, pending.tier, pending.model, { updateUrl: pending.updateUrl });
+    }
+  }
+
+  function toggleConsentSetting() {
+    const next = telemetry.consent === 'granted' ? 'denied' : 'granted';
+    telemetry.setConsent(next);
+    refreshConsentUi();
+  }
+
+  function exportTelemetryLogs() {
+    const jsonl = telemetry.exportArchiveJsonl();
+    if (!jsonl) return;
+    const blob = new Blob([jsonl], { type: 'application/x-ndjson;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `algee-blooms-telemetry-${Date.now()}.jsonl`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   function showMenu() {
+    finalizeAttempt('exit');
     actionToken += 1;
     if (growTimer) {
       window.clearTimeout(growTimer);
@@ -142,9 +346,14 @@ async function boot() {
     paused = false;
     inputLocked = false;
     failed = false;
+    currentLevel = null;
+    prefetch.reset();
     renderer.finishGrow();
     ui.showLevelSelect(bestSteps);
-    setLevelParam(null);
+    refreshConsentUi();
+    syncUrlParams(null);
+    // 回到主菜单后后台静默预热 WASM，点击随机挑战秒进
+    wasm.warmUp();
   }
 
   function nextLevel() {
@@ -152,8 +361,13 @@ async function boot() {
       showMenu();
       return;
     }
+    if (currentLevel.isRandom && currentLevel.generated) {
+      const nextSeed = nextSeedOf(currentLevel.generated.seed);
+      startRandomLevel(nextSeed, currentLevel.generated.tier, currentLevel.generated.model);
+      return;
+    }
     const next = levels.find((level) => level.id === currentLevel.id + 1);
-    if (next) startLevel(next.id);
+    if (next) startHandmadeLevel(next.id);
     else showMenu();
   }
 
@@ -165,6 +379,7 @@ async function boot() {
     const outcome = rule.step(dir[0], dir[1]);
     if (!outcome.accepted) return;
 
+    playerRoute += DIR_CHAR[dirName] || '';
     audio.play('step');
     if (outcome.ateFood) audio.play('pick');
     renderer.notifyStep();
@@ -195,30 +410,65 @@ async function boot() {
     if (mode !== 'playing' || failed || !currentLevel) return;
     mode = 'won';
     audio.play('win');
+    finalizeAttempt('win');
+
+    if (currentLevel.isRandom && currentLevel.generated) {
+      const g = currentLevel.generated;
+      const tierName = TIER_LABELS[g.tier] ?? g.tier;
+      ui.showWin(rule.steps, '', {
+        isRandom: true,
+        metaText: `${tierName} · 种子 #${g.seed} · 最优 ${g.steps} 步`,
+        prefetchSnap: prefetch.snapshot(),
+      });
+      return;
+    }
+
     const previous = bestSteps[currentLevel.id];
     if (!previous || rule.steps < previous) {
       bestSteps[currentLevel.id] = rule.steps;
       saveBestSteps(bestSteps);
     }
     const next = levels.find((level) => level.id === currentLevel.id + 1);
-    ui.showWin(rule.steps, next?.name ?? '');
+    ui.showWin(rule.steps, next?.name ?? '', { isRandom: false });
   }
 
   function fail() {
     if (mode !== 'playing' || failed) return;
     failed = true;
     audio.play('lose');
-    ui.showFail('本关已失败，按 R 或点「重开」重试本关卡');
+    finalizeAttempt('deadlock');
+    const canRate = Boolean(currentLevel?.isRandom && !ratingDone);
+    ui.showFail('本关已失败，按 R 或点「重开」重试本关卡', { canRate });
+  }
+
+  function handleSubmitRating(score, notes) {
+    if (!currentLevel?.isRandom || ratingDone) return;
+    ratingDone = true;
+    const algoScore = Number(currentLevel.generated?.score || 0);
+    if (!attemptFinalized) {
+      finalizeAttempt(failed ? 'deadlock' : 'win');
+    }
+    telemetry.submitRating(currentAttemptId, {
+      score,
+      confidence: score < 0 ? 'low' : 'medium',
+      notes,
+    });
+    ui.markRatingSubmitted({ score, algoScore });
+    refreshConsentUi();
+    if (failed) {
+      ui.showFail('本关已失败，按 R 或点「重开」重试本关卡', { canRate: false });
+    }
   }
 
   function restart(force = false) {
     if (!currentLevel) return;
     if (!force && ui.isModalOpen()) return;
-    startLevel(currentLevel.id, false);
+    finalizeAttempt('restart');
+    beginLevelSession(currentLevel, { updateUrl: false });
   }
 
   function togglePause() {
-    if (mode !== 'playing' || ui.isRotateOpen()) return;
+    if (mode !== 'playing' || ui.isFailRatingOpen() || ui.isConsentOpen()) return;
     if (paused) {
       resume();
     } else {
@@ -249,8 +499,23 @@ async function boot() {
   async function share() {
     if (!currentLevel) return;
     const url = new URL(window.location.href);
-    url.searchParams.set('level', String(currentLevel.id));
-    const text = `我在《阿吉与花海》第 ${currentLevel.id} 关「${currentLevel.name}」走了 ${rule?.steps ?? 0} 步，来试试：`;
+    let text;
+    if (currentLevel.isRandom && currentLevel.generated) {
+      const g = currentLevel.generated;
+      url.searchParams.delete('level');
+      url.searchParams.set('mode', 'random');
+      url.searchParams.set('tier', g.tier);
+      url.searchParams.set('seed', String(g.seed));
+      const tierName = TIER_LABELS[g.tier] ?? g.tier;
+      text = `我在《阿吉与花海》随机${tierName}关卡（种子 #${g.seed}）走了 ${rule?.steps ?? 0} 步，来试试同款种子：`;
+    } else {
+      url.searchParams.delete('mode');
+      url.searchParams.delete('seed');
+      url.searchParams.delete('tier');
+      url.searchParams.set('level', String(currentLevel.id));
+      text = `我在《阿吉与花海》第 ${currentLevel.id} 关「${currentLevel.name}」走了 ${rule?.steps ?? 0} 步，来试试：`;
+    }
+
     if (navigator.share) {
       try {
         await navigator.share({ title: '阿吉与花海', text, url: url.toString() });
@@ -269,17 +534,30 @@ async function boot() {
   }
 
   function fit() {
-    const scale = Math.min(window.innerWidth / bundle.viewport[0], window.innerHeight / bundle.viewport[1]);
-    const width = Math.max(1, Math.floor(bundle.viewport[0] * scale));
-    const height = Math.max(1, Math.floor(bundle.viewport[1] * scale));
+    const { width, height } = getViewportSize();
     renderer.resize(width, height, window.devicePixelRatio || 1);
+    if (currentLevel?.isRandom) {
+      currentLevel.view = computeFittedView(
+        currentLevel,
+        { ...bundle, viewport: renderer.logicalViewport ?? bundle.viewport },
+        width,
+        height,
+      );
+      if (renderer.data) {
+        renderer.data.view = currentLevel.view;
+      }
+    }
   }
 
   function snapshot() {
     return {
       levelId: currentLevel?.id ?? null,
+      isRandom: Boolean(currentLevel?.isRandom),
+      seed: currentLevel?.generated?.seed ?? null,
+      tier: currentLevel?.generated?.tier ?? null,
       mode,
       steps: rule?.steps ?? 0,
+      playerRoute,
       finished: rule?.finished ?? false,
       g: rule?.g ?? 0,
       maxLen: rule?.maxLen ?? 0,
@@ -292,11 +570,14 @@ async function boot() {
       locked: inputLocked,
       menu: ui.isMenuOpen(),
       mechLevels: rule?.mechLevels ?? [],
+      prefetch: prefetch.snapshot(),
+      consent: telemetry.consent,
     };
   }
 
   fit();
   window.addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('resize', fit);
 
   createInput({
     canvas,
@@ -311,17 +592,19 @@ async function boot() {
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
+    telemetry.flushBeacon();
     if (growTimer) {
       window.clearTimeout(growTimer);
       growTimer = null;
     }
     inputLocked = false;
     renderer.finishGrow();
-    if (mode === 'playing' && !paused && !ui.isRotateOpen()) {
+    if (mode === 'playing' && !paused && !ui.isFailRatingOpen() && !ui.isConsentOpen()) {
       paused = true;
       ui.showPause();
     }
   });
+  window.addEventListener('pagehide', () => telemetry.flushBeacon());
 
   if (DEBUG) {
     window.__demo = {
@@ -330,9 +613,14 @@ async function boot() {
         return snapshot();
       },
       startLevel: (id) => {
-        startLevel(id);
+        startHandmadeLevel(id);
         return snapshot();
       },
+      startRandom: async (seed, tier = 'normal') => {
+        await startRandomLevel(seed, tier);
+        return snapshot();
+      },
+      prefetchStatus: () => prefetch.snapshot(),
       menu: () => {
         showMenu();
         return snapshot();
@@ -356,9 +644,16 @@ async function boot() {
   }
   window.requestAnimationFrame(loop);
 
-  const requested = Number(PARAMS.get('level'));
-  if (Number.isFinite(requested) && levelsById.has(requested)) {
-    startLevel(requested, false);
+  const reqMode = PARAMS.get('mode');
+  const reqLevel = Number(PARAMS.get('level'));
+  if (reqMode === 'random') {
+    const reqSeed = normalizeSeed(PARAMS.get('seed') ?? randomSeed());
+    const reqTier = ['easy', 'normal', 'hard', 'expert'].includes(PARAMS.get('tier'))
+      ? PARAMS.get('tier')
+      : 'normal';
+    await startRandomLevel(reqSeed, reqTier, 'evolution', { updateUrl: false });
+  } else if (Number.isFinite(reqLevel) && levelsById.has(reqLevel)) {
+    startHandmadeLevel(reqLevel, false);
   } else {
     showMenu();
   }
@@ -368,8 +663,9 @@ async function boot() {
 boot().catch((error) => {
   console.error(error);
   const loading = document.getElementById('loading');
+  const text = document.getElementById('loading-text');
   if (loading) {
     loading.hidden = false;
-    loading.textContent = '加载失败，请刷新重试';
+    if (text) text.textContent = '加载失败，请刷新重试';
   }
 });

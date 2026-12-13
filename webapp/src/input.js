@@ -30,8 +30,18 @@ export function createInput({
     onGesture?.();
   }
 
+  function isTypingTarget(target) {
+    const tag = target?.tagName;
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean(target?.isContentEditable)
+    );
+  }
+
   function handleKeyDown(event) {
-    if (event.repeat) return;
+    if (event.repeat || isTypingTarget(event.target)) return;
     if (event.code === 'ArrowUp' || event.code === 'ArrowDown' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
       event.preventDefault();
     }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1d2a22">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fdfbef'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2359b06d'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%232d6fb7'/%3E%3C/svg%3E">
-<title>阿吉与花海 · 1–7 关试玩</title>
+<title>阿吉与花海 · Web 试玩版</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -30,16 +30,19 @@
       </section>
       <nav class="actions" aria-label="操作">
         <button class="btn" id="btn-menu" type="button">选关</button>
-        <button class="btn" id="btn-restart" type="button">重新开始</button>
+        <button class="btn" id="btn-restart" type="button">重开</button>
         <button class="btn" id="btn-pause" type="button">暂停</button>
-        <button class="btn" id="btn-sound" type="button">音效 开</button>
-        <button class="btn" id="btn-fullscreen" type="button">全屏</button>
+        <button class="btn action-secondary" id="btn-sound" type="button">音效 开</button>
+        <button class="btn action-secondary" id="btn-fullscreen" type="button">全屏</button>
       </nav>
     </header>
 
     <div class="level-title" id="level-title"></div>
 
-    <div class="fail-banner" id="fail-banner" role="status" hidden>本关已失败，按 R 或点「重开」重试本关卡</div>
+    <div class="fail-banner" id="fail-banner" role="status" hidden>
+      <span id="fail-text">本关已失败，按 R 或点「重开」重试本关卡</span>
+      <button class="btn btn-compact btn-fail-rate" id="btn-fail-rate" type="button" hidden>评价难度</button>
+    </div>
 
     <div class="dpad" id="dpad" aria-label="方向键">
       <button class="dpad-btn dpad-up" data-dir="up" type="button" aria-label="上">▲</button>
@@ -47,14 +50,61 @@
       <button class="dpad-btn dpad-down" data-dir="down" type="button" aria-label="下">▼</button>
       <button class="dpad-btn dpad-right" data-dir="right" type="button" aria-label="右">▶</button>
     </div>
+
+    <aside class="prefetch-widget" id="prefetch-widget" data-status="idle" aria-live="polite" hidden>
+      <div class="prefetch-head">
+        <span class="prefetch-sprout" aria-hidden="true"></span>
+        <span class="prefetch-title" id="prefetch-title">准备下一关</span>
+        <span class="prefetch-badge" id="prefetch-badge">0%</span>
+      </div>
+      <div class="prefetch-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prefetch-bar">
+        <div class="prefetch-fill" id="prefetch-fill"></div>
+      </div>
+      <div class="prefetch-sub" id="prefetch-sub">后台生成中…</div>
+    </aside>
   </div>
 
   <div class="overlay" id="level-select" hidden>
     <section class="panel menu-panel" role="dialog" aria-modal="true" aria-labelledby="menu-title">
-      <h1 id="menu-title">选关</h1>
-      <p class="menu-subtitle">阿吉与花海 · 1–7 关</p>
+      <h1 id="menu-title">阿吉与花海</h1>
+      <p class="menu-subtitle">教学关卡（1–7 关）与即时随机花海挑战</p>
+
+      <section class="random-card" aria-label="随机花海挑战">
+        <div class="random-card-head">
+          <div class="random-card-title">
+            <h2>随机花海挑战</h2>
+            <p class="random-card-desc">同一种子在网页与桌面端生成完全一致的关卡</p>
+          </div>
+          <span class="engine-badge" id="engine-badge" data-state="idle">引擎待机</span>
+        </div>
+
+        <div class="tier-group" id="tier-group" role="radiogroup" aria-label="选择难度">
+          <button class="tier-pill" type="button" data-tier="easy">简单</button>
+          <button class="tier-pill is-active" type="button" data-tier="normal">普通</button>
+          <button class="tier-pill" type="button" data-tier="hard">困难</button>
+          <button class="tier-pill" type="button" data-tier="expert">专家</button>
+        </div>
+
+        <div class="seed-row">
+          <label class="seed-field" for="seed-input">
+            <span class="seed-label">种子</span>
+            <input id="seed-input" type="number" inputmode="numeric" min="1" max="2147483647" value="1001" placeholder="输入正整数种子">
+          </label>
+          <button class="btn" id="btn-seed-random" type="button" title="随机种子">随机种子</button>
+          <button class="btn btn-primary" id="btn-start-random" type="button">开始挑战</button>
+        </div>
+      </section>
+
+      <div class="section-divider"><span>固定教学关 1–7</span></div>
       <div class="level-grid" id="level-grid"></div>
-      <p class="menu-tip">方向键 / WASD / 滑动 / 触摸方向键</p>
+
+      <footer class="menu-footer">
+        <p class="menu-tip">方向键 / WASD / 滑动 / 触摸方向键 · R 重开</p>
+        <div class="menu-footer-actions">
+          <button class="btn btn-compact" id="btn-consent-toggle" type="button">数据优化：未设置</button>
+          <button class="btn btn-compact" id="btn-export-logs" type="button" hidden>导出记录</button>
+        </div>
+      </footer>
     </section>
   </div>
 
@@ -62,6 +112,19 @@
     <section class="panel result-panel" role="dialog" aria-modal="true" aria-labelledby="win-title">
       <h1 id="win-title">胜利！</h1>
       <p class="result-steps" id="win-steps">步数 0</p>
+      <p class="result-meta" id="win-meta" hidden></p>
+
+      <section class="rating-card" id="win-rating-card" hidden>
+        <p class="rating-prompt">这关实际体感难度如何？（0 极易 — 100 极难）</p>
+        <div class="score-pills" id="win-score-pills" role="radiogroup" aria-label="主观难度评分"></div>
+        <input class="rating-note" id="win-rating-note" type="text" maxlength="120" placeholder="可选：说说卡点或亮点（≤120字）">
+        <div class="rating-actions">
+          <button class="btn btn-primary btn-compact" id="btn-win-rate-submit" type="button" disabled>提交评分</button>
+          <button class="btn btn-compact" id="btn-win-rate-skip" type="button">跳过</button>
+        </div>
+        <p class="rating-result" id="win-rating-result" hidden></p>
+      </section>
+
       <div class="panel-actions">
         <button class="btn btn-primary" id="btn-next" type="button">下一关</button>
         <button class="btn" id="btn-replay" type="button">再玩一次</button>
@@ -71,27 +134,63 @@
     </section>
   </div>
 
-  <div class="overlay" id="pause-panel" hidden>
-    <section class="panel result-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-      <h1 id="pause-title">暂停</h1>
+  <div class="overlay" id="fail-rating-panel" hidden>
+    <section class="panel result-panel" role="dialog" aria-modal="true" aria-labelledby="fail-rating-title">
+      <h1 id="fail-rating-title">评价本关难度</h1>
+      <p class="result-meta" id="fail-rating-meta"></p>
+      <section class="rating-card">
+        <p class="rating-prompt">你觉得这关难度大约在多少分？（0 极易 — 100 极难）</p>
+        <div class="score-pills" id="fail-score-pills" role="radiogroup" aria-label="失败关卡难度评分"></div>
+        <input class="rating-note" id="fail-rating-note" type="text" maxlength="120" placeholder="可选：哪里觉得难或卡住了（≤120字）">
+        <div class="rating-actions">
+          <button class="btn btn-primary btn-compact" id="btn-fail-rate-submit" type="button" disabled>提交评分</button>
+          <button class="btn btn-compact" id="btn-fail-rate-skip" type="button">跳过</button>
+        </div>
+        <p class="rating-result" id="fail-rating-result" hidden></p>
+      </section>
       <div class="panel-actions">
-        <button class="btn btn-primary" id="btn-resume" type="button">继续</button>
-        <button class="btn" id="btn-pause-restart" type="button">重开</button>
-        <button class="btn" id="btn-pause-menu" type="button">返回选关</button>
-        <button class="btn" id="btn-pause-sound" type="button">音效 开</button>
+        <button class="btn btn-primary" id="btn-fail-rate-retry" type="button">立即重开</button>
+        <button class="btn" id="btn-fail-rate-close" type="button">关闭</button>
       </div>
     </section>
   </div>
 
-  <div class="overlay" id="rotate-hint" hidden>
-    <section class="panel rotate-panel" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
-      <h1 id="rotate-title">请将手机横屏</h1>
-      <p>横屏可以完整看到棋盘。</p>
-      <button class="btn btn-primary" id="btn-rotate-continue" type="button">仍要竖屏游玩</button>
+  <div class="overlay" id="pause-panel" hidden>
+    <section class="panel result-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <h1 id="pause-title">暂停</h1>
+      <p class="result-meta" id="pause-meta" hidden></p>
+      <div class="panel-actions">
+        <button class="btn btn-primary" id="btn-resume" type="button">继续</button>
+        <button class="btn" id="btn-pause-restart" type="button">重开</button>
+        <button class="btn" id="btn-pause-share" type="button">分享本关</button>
+        <button class="btn" id="btn-pause-sound" type="button">音效 开</button>
+        <button class="btn" id="btn-pause-fullscreen" type="button">全屏</button>
+        <button class="btn" id="btn-pause-menu" type="button">返回选关</button>
+      </div>
     </section>
   </div>
 
-  <div id="loading" class="loading">正在加载…</div>
+  <div class="overlay" id="consent-panel" hidden>
+    <section class="panel consent-panel" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+      <h1 id="consent-title">帮助优化随机关卡算法</h1>
+      <p class="consent-body">
+        同意后，我们仅在随机挑战结束时匿名记录<strong>关卡种子、步数路线与你的难度评分</strong>，用于分析并校准关卡难度，不收集任何个人身份信息；你可以随时在选关页底部关闭。
+      </p>
+      <div class="panel-actions">
+        <button class="btn btn-primary" id="btn-consent-accept" type="button">同意并开始</button>
+        <button class="btn" id="btn-consent-decline" type="button">仅本地游玩</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="loading" class="loading">
+    <div class="loading-box">
+      <div class="loading-text" id="loading-text">正在加载阿吉与花海…</div>
+      <div class="loading-track" id="loading-track" hidden>
+        <div class="loading-fill" id="loading-fill"></div>
+      </div>
+    </div>
+  </div>
 </main>
 <script type="module" src="./src/main.js"></script>
 </body>

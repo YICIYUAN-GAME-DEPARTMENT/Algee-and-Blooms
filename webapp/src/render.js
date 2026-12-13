@@ -76,6 +76,9 @@ export class Renderer {
     this.scale = 1;
 
     this.maskToCol = new Map(bundle.blob.mask_cols.map((mask, col) => [mask, col]));
+    this.logicalViewport = [...bundle.viewport];
+    this.cssWidth = bundle.viewport[0];
+    this.cssHeight = bundle.viewport[1];
 
     this.groundImage = images.grass;
     this.wallImage = images.wall;
@@ -107,16 +110,30 @@ export class Renderer {
   }
 
   resize(cssWidth, cssHeight, dpr) {
+    const safeW = Math.max(1, cssWidth);
+    const safeH = Math.max(1, cssHeight);
     const scale = Math.min(2, Math.max(1, dpr || 1));
-    const width = Math.max(1, Math.round(cssWidth * scale));
-    const height = Math.max(1, Math.round(cssHeight * scale));
+    const width = Math.max(1, Math.round(safeW * scale));
+    const height = Math.max(1, Math.round(safeH * scale));
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
     }
-    this.canvas.style.width = `${cssWidth}px`;
-    this.canvas.style.height = `${cssHeight}px`;
-    this.scale = width / this.bundle.viewport[0];
+    this.canvas.style.width = `${safeW}px`;
+    this.canvas.style.height = `${safeH}px`;
+    this.cssWidth = safeW;
+    this.cssHeight = safeH;
+
+    if (safeW >= safeH) {
+      const vh = this.bundle.viewport[1];
+      const vw = Math.max(vh, Math.round(vh * (safeW / safeH)));
+      this.logicalViewport = [vw, vh];
+    } else {
+      const vw = this.bundle.viewport[1];
+      const vh = Math.max(vw, Math.round(vw * (safeH / safeW)));
+      this.logicalViewport = [vw, vh];
+    }
+    this.scale = width / this.logicalViewport[0];
   }
 
   validateStaticBlobs() {
@@ -158,18 +175,20 @@ export class Renderer {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!this.data) return;
 
-    const [vw, vh] = this.bundle.viewport;
+    const [baseVw, baseVh] = this.bundle.viewport;
+    const [vw, vh] = this.logicalViewport ?? this.bundle.viewport;
     const backing = this.scale ?? 1;
     const { world, camera } = this.data.view;
-    const sx = backing * world.scale[0] * camera.zoom[0];
-    const sy = backing * world.scale[1] * camera.zoom[1];
-    const tx = backing * ((world.position[0] - camera.position[0]) * camera.zoom[0] + vw / 2);
-    const ty = backing * ((world.position[1] - camera.position[1]) * camera.zoom[1] + vh / 2);
+    const fitFactor = this.level?.isRandom ? 1 : Math.min(vw / baseVw, vh / baseVh);
+    const sx = backing * world.scale[0] * camera.zoom[0] * fitFactor;
+    const sy = backing * world.scale[1] * camera.zoom[1] * fitFactor;
+    const tx = backing * ((world.position[0] - camera.position[0]) * camera.zoom[0] * fitFactor + vw / 2);
+    const ty = backing * ((world.position[1] - camera.position[1]) * camera.zoom[1] * fitFactor + vh / 2);
     ctx.setTransform(sx, 0, 0, sy, tx, ty);
     ctx.imageSmoothingEnabled = false;
 
     const animNow = this.freeze ? this.walkStart + this.data.render.head.idleSec + 1 : now;
-    this.drawBackground();
+    this.drawBackground(vw, vh, world.scale[0] * camera.zoom[0] * fitFactor, world.position, camera.position);
     this.drawLayer(this.groundCells, this.groundImage, 0);
     this.drawLayer(this.obstacleCells, this.wallImage, 0);
 
@@ -187,14 +206,26 @@ export class Renderer {
     this.drawHead(rule.trail, animNow);
   }
 
-  drawBackground() {
+  drawBackground(vw, vh, totalZoom, worldPos, camPos) {
     const bg = this.data.view.background;
-    const w = this.bgImage.width * bg.scale[0];
-    const h = this.bgImage.height * bg.scale[1];
+    const z = Math.max(totalZoom || 1, 0.01);
+    const minW = (vw / z) * 1.1;
+    const minH = (vh / z) * 1.1;
+    const baseW = this.bgImage.width * bg.scale[0];
+    const baseH = this.bgImage.height * bg.scale[1];
+    const coverScale = Math.max(1, minW / Math.max(baseW, 1), minH / Math.max(baseH, 1));
+    const w = baseW * coverScale;
+    const h = baseH * coverScale;
+    const cx = this.level?.isRandom
+      ? bg.position[0]
+      : (bg.position[0] * (coverScale === 1 ? 1 : 0) + (coverScale === 1 ? 0 : (camPos[0] - worldPos[0])));
+    const cy = this.level?.isRandom
+      ? bg.position[1]
+      : (bg.position[1] * (coverScale === 1 ? 1 : 0) + (coverScale === 1 ? 0 : (camPos[1] - worldPos[1])));
     this.ctx.drawImage(
       this.bgImage,
-      Math.round(bg.position[0] - w / 2),
-      Math.round(bg.position[1] - h / 2),
+      Math.round(cx - w / 2),
+      Math.round(cy - h / 2),
       Math.round(w),
       Math.round(h)
     );

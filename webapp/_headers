@@ -1,0 +1,14 @@
+/_framework/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/_framework/dotnet.js
+  Cache-Control: public, max-age=3600
+
+/_framework/blazor.boot.json
+  Cache-Control: public, max-age=3600
+
+/assets/*
+  Cache-Control: public, max-age=2592000
+
+/data/levels.json
+  Cache-Control: public, max-age=300

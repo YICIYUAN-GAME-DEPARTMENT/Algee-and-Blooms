@@ -1,0 +1,9 @@
+name = "algee-blooms-web"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-10-01"
+
+[[d1_databases]]
+binding = "TELEMETRY_DB"
+database_name = "algee-blooms-telemetry"
+# 创建 D1 后把 wrangler d1 create 返回的 database_id 填在这里：
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
