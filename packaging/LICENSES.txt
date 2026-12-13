@@ -1,9 +1,10 @@
 Algee & Blooms — 第三方组件与许可证
 ========================================
 
-1. 游戏本体（代码、场景、美术、音频）
-   MIT License
-   完整文本见本目录 LICENSE。
+1. 游戏本体（双协议授权）
+   - 源代码：GNU Affero General Public License v3.0 (AGPLv3)，见本目录 LICENSE-CODE。
+   - 美术、音频、场景、剧情、文档等其余资源：Creative Commons BY-NC-ND 4.0，见本目录 LICENSE-ASSETS。
+   - 授权总览与目录边界见本目录 LICENSE。
 
 2. Godot Engine 4.7.1
    MIT License

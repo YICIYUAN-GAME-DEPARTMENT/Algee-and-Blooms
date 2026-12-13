@@ -32,6 +32,8 @@ REQUIRED_DOCS = [
     "PRIVACY.txt",
     "LICENSES.txt",
     "LICENSE",
+    "LICENSE-CODE",
+    "LICENSE-ASSETS",
     "GODOT_LICENSE.txt",
     "ZCOOLKuaiLe-OFL.txt",
 ]

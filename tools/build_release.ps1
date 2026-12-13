@@ -1,4 +1,4 @@
-<#
+﻿<#
 构建 Windows x64 Release 便携包，并跑 ExportAudit。
 用法：powershell -ExecutionPolicy Bypass -File tools/build_release.ps1 [-Godot <godot.exe>] [-Version 0.12.0]
 #>
@@ -50,6 +50,8 @@ $files = @(
     @('LICENSES.txt', 'packaging/LICENSES.txt'),
     @('GODOT_LICENSE.txt', 'packaging/GODOT_LICENSE.txt'),
     @('LICENSE', 'LICENSE'),
+    @('LICENSE-CODE', 'LICENSE-CODE'),
+    @('LICENSE-ASSETS', 'LICENSE-ASSETS'),
     @('ZCOOLKuaiLe-OFL.txt', 'UI/Fonts/ZCOOLKuaiLe-OFL.txt')
 )
 foreach ($pair in $files) {
