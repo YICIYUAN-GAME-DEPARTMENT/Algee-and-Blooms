@@ -155,6 +155,7 @@
 | [docs/planning/随机关卡算法v6-时序强制承诺.md](docs/planning/随机关卡算法v6-时序强制承诺.md) | 时序强制承诺：强制/战术区分、shield 反事实、多重解、A\* incumbent、承诺优先生成与 L1–L7 校准（**规划稿，非权威**） |
 | [docs/planning/随机关卡算法v6.1-存在性优先生成方案.md](docs/planning/随机关卡算法v6.1-存在性优先生成方案.md) | v6 完成度审计 + 存在性优先生成：只验证有解、后台求实际解、七关特征与 L1–L7 生成族（**规划稿，非权威**） |
 | [docs/planning/随机关卡算法v6.2-目的基元与抽象多重解.md](docs/planning/随机关卡算法v6.2-目的基元与抽象多重解.md) | 目的基元与抽象多重解：奇偶/时间模型、目的节点 DAG、`m_abstract`/`m_causal`、任意关求解、评分与 P0–P5（**规划稿，非权威**） |
+| [docs/planning/章节演进与新机关扩展方案.md](docs/planning/章节演进与新机关扩展方案.md) | 章节循环、三步引导、新机关算法压力三档评估与 C（钥匙门）/ B（凋谢阻挡花丛）/ A1（一次性触发花）扩展路线（**规划稿，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/) | v3 生成 / 评分 / 自由模式 / 开发索引 / 评分训练集 / 状态机等历史规划稿（**已过时**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |

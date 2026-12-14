@@ -55,3 +55,4 @@ data/ratings/
 tests/fixtures/acceptance/
 tests/fixtures/analysis/
 tests/fixtures/bench/abstract_*.json
+tools/art/out/
