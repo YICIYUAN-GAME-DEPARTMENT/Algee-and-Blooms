@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://2pt1gj6adtgc" path="res://Art/Sprites/spawn.svg" id="2_tex"]
 
 [node name="PlayerSpawn" type="Node2D" unique_id=1658100739]
-position = Vector2(16, 16)
+position = Vector2(48, 48)
 script = ExtResource("1_spawn")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=2143724163]

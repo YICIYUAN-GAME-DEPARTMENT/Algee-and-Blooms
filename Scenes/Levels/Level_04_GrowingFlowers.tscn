@@ -26,7 +26,6 @@ story_win = "res://Resources/Dialogue/Story_Level04_Win.json"
 story_fail = "res://Resources/Dialogue/Story_Level04_Fail.json"
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
-scale = Vector2(1.5, 1.5)
 
 [node name="Bg" type="Sprite2D" parent="World" unique_id=1483216229]
 position = Vector2(640, 360)
@@ -42,23 +41,23 @@ tile_set = ExtResource("4_xxonk")
 [node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
 
 [node name="Food2" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("8_pyixk")]
-position = Vector2(720, 304)
+position = Vector2(2160, 912)
 cell = Vector2i(22, 9)
 
 [node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_m1tqs")]
-position = Vector2(528, 240)
+position = Vector2(1584, 720)
 cell = Vector2i(16, 7)
 
 [node name="Goal" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("6_x22ql")]
-position = Vector2(784, 528)
+position = Vector2(2352, 1584)
 cell = Vector2i(24, 16)
 
 [node name="Mechanism" parent="World/EntityRoot" unique_id=2091959493 instance=ExtResource("7_m636q")]
-position = Vector2(752, 240)
+position = Vector2(2256, 720)
 cell = Vector2i(23, 7)
 
 [node name="Food" parent="World/EntityRoot" unique_id=451932030 instance=ExtResource("8_pyixk")]
-position = Vector2(624, 208)
+position = Vector2(1872, 624)
 cell = Vector2i(19, 6)
 
 [node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]

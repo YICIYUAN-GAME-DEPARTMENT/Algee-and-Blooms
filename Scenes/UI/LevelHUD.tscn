@@ -5,7 +5,7 @@
 [ext_resource type="Script" uid="uid://dqob88e71yqmj" path="res://Scripts/UI/JuicyButton.gd" id="4_button"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsOverlay.tscn" id="5_settings"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Length.svg" id="6_ico_len"]
-[ext_resource type="Texture2D" path="res://Art/Sprites/pental.png" id="7_ico_petal"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Petal.svg" id="7_ico_petal"]
 [ext_resource type="Texture2D" path="res://Art/Sprites/core.png" id="8_ico_core"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_BudEmpty.svg" id="9_bud_empty"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Restart.svg" id="10_ico_restart"]
@@ -78,13 +78,13 @@ theme_override_constants/separation = 10
 [node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584406]
 layout_mode = 2
 size_flags_vertical = 8
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 22
 text = "身长"
 
 [node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584407]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 34
 text = "0/0"
 
@@ -109,7 +109,6 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="PetalIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584425]
-texture_filter = 1
 custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 size_flags_vertical = 4
@@ -125,13 +124,13 @@ theme_override_constants/separation = 0
 
 [node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584409]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 21
 text = "花瓣效益"
 
 [node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584410]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 34
 text = "+0"
 
@@ -148,7 +147,6 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="GrowIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584428]
-texture_filter = 1
 custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 size_flags_vertical = 4
@@ -169,13 +167,13 @@ theme_override_constants/separation = 10
 [node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584412]
 layout_mode = 2
 size_flags_vertical = 8
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 22
 text = "距生长"
 
 [node name="GrowValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584413]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.14, 0.33, 0.22, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 34
 text = "6"
 
@@ -261,7 +259,7 @@ theme_type_variation = &"TitlePill"
 
 [node name="LevelTitle" type="Label" parent="Root/TopArea/TitlePill" unique_id=1229292185]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -313,7 +311,7 @@ theme_type_variation = &"KeyHintBadge"
 
 [node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/RestartBtn/KeyBadge" unique_id=216658191]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.984, 0.902, 1)
+theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
 theme_override_font_sizes/font_size = 15
 text = "R"
 horizontal_alignment = 1
@@ -370,7 +368,7 @@ theme_type_variation = &"KeyHintBadge"
 
 [node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/PauseBtn/KeyBadge" unique_id=300000091]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.984, 0.902, 1)
+theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
 theme_override_font_sizes/font_size = 13
 text = "Esc"
 horizontal_alignment = 1
@@ -540,7 +538,7 @@ theme_type_variation = &"StatPill"
 
 [node name="StepsLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/StepsPill" unique_id=1058861322]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 28
 text = "步数 0"
 
@@ -551,7 +549,7 @@ theme_type_variation = &"StatPill"
 
 [node name="BestLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/BestPill" unique_id=1058861324]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 28
 text = "最佳 0"
 
@@ -569,7 +567,7 @@ theme_override_constants/separation = 12
 
 [node name="RatingTitle" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000011]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.24, 0.42, 0.3, 1)
+theme_override_colors/font_color = Color(0.28, 0.36, 0.34, 1)
 theme_override_font_sizes/font_size = 28
 text = "关卡评分（0–100）"
 horizontal_alignment = 1
@@ -605,7 +603,7 @@ script = ExtResource("4_button")
 [node name="RatingResult" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000017]
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 1
 autowrap_mode = 2
@@ -716,7 +714,7 @@ alignment = 1
 
 [node name="Title" type="Label" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1460466687]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 46
 text = "暂停"
 horizontal_alignment = 1

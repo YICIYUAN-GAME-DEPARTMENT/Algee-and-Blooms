@@ -103,6 +103,24 @@ func get_claimed_cells() -> Array[Vector2i]:
 	return out
 
 
+## 未来最终覆盖但暂未轮到下次生长的地板格（coverStep > g + 1）
+func get_future_range_cells() -> Array[Vector2i]:
+	_ensure_core()
+	var cells: Array = _core.call("GetFutureRangeCells")
+	var out: Array[Vector2i] = []
+	out.assign(cells)
+	return out
+
+
+## 下次生长即将覆盖的地板格（coverStep == g + 1 与已腾空的被遮挡格）
+func get_next_growth_cells() -> Array[Vector2i]:
+	_ensure_core()
+	var cells: Array = _core.call("GetNextGrowthCells")
+	var out: Array[Vector2i] = []
+	out.assign(cells)
+	return out
+
+
 ## 死局检查；返回空串表示仍可继续（胜利由调用方优先处理）
 func check_deadlock() -> String:
 	_ensure_core()

@@ -358,6 +358,41 @@ public partial class RuleState : RefCounted
         return ToGodotArray(GetClaimedCellsInternal());
     }
 
+    /// <summary>未来还将覆盖但暂未轮到下次生长的地板格（coverStep > _g + 1，排除已占格）。</summary>
+    public Godot.Collections.Array GetFutureRangeCells()
+    {
+        var outCells = new List<Cell>();
+        foreach (KeyValuePair<Cell, int> kv in _coverStep)
+        {
+            if (kv.Value > _g + 1 && !_mechCells.Contains(kv.Key))
+            {
+                outCells.Add(kv.Key);
+            }
+        }
+        return ToGodotArray(outCells);
+    }
+
+    /// <summary>下次生长即刻占领的地板格（coverStep == _g + 1，以及已腾空的被遮挡格）。</summary>
+    public Godot.Collections.Array GetNextGrowthCells()
+    {
+        var outSet = new HashSet<Cell>();
+        foreach (KeyValuePair<Cell, int> kv in _coverStep)
+        {
+            if (kv.Value == _g + 1 && !_mechCells.Contains(kv.Key))
+            {
+                outSet.Add(kv.Key);
+            }
+        }
+        foreach (Cell c in _shielded)
+        {
+            if (!_trail.Contains(c) && !_mechCells.Contains(c))
+            {
+                outSet.Add(c);
+            }
+        }
+        return ToGodotArray(outSet);
+    }
+
     public Godot.Collections.Array GetTrail()
     {
         return ToGodotArray(_trail);

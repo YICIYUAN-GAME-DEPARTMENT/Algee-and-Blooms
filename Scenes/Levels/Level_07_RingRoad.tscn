@@ -23,7 +23,6 @@ food_len_gain_override = 5
 growth_step_interval_override = 6
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
-scale = Vector2(1.5, 1.5)
 
 [node name="Bg" type="Sprite2D" parent="World" unique_id=1483216229]
 position = Vector2(640, 360)
@@ -40,40 +39,40 @@ tile_set = ExtResource("4_l3jau")
 [node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
 
 [node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_bu81o")]
-position = Vector2(400, 496)
+position = Vector2(1200, 1488)
 cell = Vector2i(12, 15)
 
 [node name="Goal" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("6_amwuv")]
-position = Vector2(976, 496)
+position = Vector2(2928, 1488)
 cell = Vector2i(30, 15)
 
 [node name="Food" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("7_aggn8")]
-position = Vector2(400, 432)
+position = Vector2(1200, 1296)
 cell = Vector2i(12, 13)
 
 [node name="Food4" parent="World/EntityRoot" unique_id=1455814746 instance=ExtResource("7_aggn8")]
-position = Vector2(560, 272)
+position = Vector2(1680, 816)
 cell = Vector2i(17, 8)
 
 [node name="Food5" parent="World/EntityRoot" unique_id=649174030 instance=ExtResource("7_aggn8")]
-position = Vector2(336, 368)
+position = Vector2(1008, 1104)
 cell = Vector2i(10, 11)
 
 [node name="Food7" parent="World/EntityRoot" unique_id=980736196 instance=ExtResource("7_aggn8")]
-position = Vector2(720, 336)
+position = Vector2(2160, 1008)
 cell = Vector2i(22, 10)
 
 [node name="Food8" parent="World/EntityRoot" unique_id=533765060 instance=ExtResource("7_aggn8")]
-position = Vector2(432, 272)
+position = Vector2(1296, 816)
 cell = Vector2i(13, 8)
 
 [node name="Mechanism" parent="World/EntityRoot" unique_id=2091959493 instance=ExtResource("7_ura1s")]
-position = Vector2(496, 368)
+position = Vector2(1488, 1104)
 initial_level = -3
 cell = Vector2i(15, 11)
 
 [node name="Mechanism3" parent="World/EntityRoot" unique_id=294798210 instance=ExtResource("7_ura1s")]
-position = Vector2(720, 496)
+position = Vector2(2160, 1488)
 initial_level = -6
 cell = Vector2i(22, 15)
 

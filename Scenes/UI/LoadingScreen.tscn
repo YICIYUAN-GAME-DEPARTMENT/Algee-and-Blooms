@@ -57,14 +57,14 @@ theme_override_constants/separation = 18
 
 [node name="Title" type="Label" parent="Center/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 48
 text = "花海正在生长…"
 horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="Center/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 28
 text = "正在生成花海…"
 horizontal_alignment = 1
@@ -84,7 +84,7 @@ show_percentage = false
 [node name="Percent" type="Label" parent="Center/Panel/Content/ProgressRow"]
 custom_minimum_size = Vector2(84, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.24, 0.42, 0.3, 1)
+theme_override_colors/font_color = Color(0.28, 0.36, 0.34, 1)
 theme_override_font_sizes/font_size = 28
 text = "0%"
 horizontal_alignment = 2
@@ -104,7 +104,7 @@ theme_override_constants/separation = 14
 
 [node name="MiniTitle" type="Label" parent="Center/Panel/Content/MiniTray/MiniBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 24
 text = "等花的时候：先采点花吧"
 horizontal_alignment = 1
@@ -208,7 +208,7 @@ expand_icon = true
 
 [node name="MiniScore" type="Label" parent="Center/Panel/Content/MiniTray/MiniBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.48, 0.37, 1)
+theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
 theme_override_font_sizes/font_size = 24
 text = "顺手点花：0 朵"
 horizontal_alignment = 1

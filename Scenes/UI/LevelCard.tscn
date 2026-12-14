@@ -36,7 +36,7 @@ theme_type_variation = &"Badge"
 [node name="Number" type="Label" parent="Row/Badge"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.984, 0.902, 1)
+theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
 theme_override_font_sizes/font_size = 34
 text = "01"
 horizontal_alignment = 1
@@ -52,7 +52,7 @@ theme_override_constants/separation = 6
 [node name="Name" type="Label" parent="Row/Info"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 34
 text = "关卡名"
 text_overrun_behavior = 3
@@ -60,7 +60,7 @@ text_overrun_behavior = 3
 [node name="Meta" type="Label" parent="Row/Info"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.38, 0.52, 0.42, 1)
+theme_override_colors/font_color = Color(0.38, 0.44, 0.42, 1)
 theme_override_font_sizes/font_size = 22
 text = "未通关"
 

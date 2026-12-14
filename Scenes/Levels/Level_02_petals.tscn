@@ -23,7 +23,6 @@ story_start = "res://Resources/Dialogue/Story_Level02_Start.json"
 story_win = "res://Resources/Dialogue/Story_Level02_Win.json"
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
-scale = Vector2(1.5, 1.5)
 
 [node name="Bg" type="Sprite2D" parent="World" unique_id=1483216229]
 position = Vector2(640, 360)
@@ -39,19 +38,19 @@ tile_set = ExtResource("4_4acij")
 [node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
 
 [node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_1cfbu")]
-position = Vector2(464, 368)
+position = Vector2(1392, 1104)
 cell = Vector2i(14, 11)
 
 [node name="Goal" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("6_4acij")]
-position = Vector2(784, 368)
+position = Vector2(2352, 1104)
 cell = Vector2i(24, 11)
 
 [node name="Food" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("7_4acij")]
-position = Vector2(528, 368)
+position = Vector2(1584, 1104)
 cell = Vector2i(16, 11)
 
 [node name="Food2" parent="World/EntityRoot" unique_id=1482755839 instance=ExtResource("7_4acij")]
-position = Vector2(624, 400)
+position = Vector2(1872, 1200)
 cell = Vector2i(19, 12)
 
 [node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]

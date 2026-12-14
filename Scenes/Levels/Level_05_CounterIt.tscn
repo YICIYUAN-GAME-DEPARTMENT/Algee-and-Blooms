@@ -28,7 +28,6 @@ story_fail = "res://Resources/Dialogue/Story_Level05_Fail.json"
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
 position = Vector2(400, 180)
-scale = Vector2(1.5, 1.5)
 
 [node name="Bg" type="Sprite2D" parent="World" unique_id=475347449]
 position = Vector2(240, 180)
@@ -45,39 +44,39 @@ tile_set = ExtResource("4_fv20i")
 [node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
 
 [node name="Food" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("6_15wo8")]
-position = Vector2(176, 112)
+position = Vector2(528, 336)
 cell = Vector2i(5, 3)
 
 [node name="Mechanism" parent="World/EntityRoot" unique_id=1217071822 instance=ExtResource("5_slo2k")]
-position = Vector2(240, 144)
+position = Vector2(720, 432)
 cell = Vector2i(7, 4)
 
 [node name="Food2" parent="World/EntityRoot" unique_id=1339325304 instance=ExtResource("6_15wo8")]
-position = Vector2(240, 208)
+position = Vector2(720, 624)
 cell = Vector2i(7, 6)
 
 [node name="Goal" parent="World/EntityRoot" unique_id=927619885 instance=ExtResource("7_h66hq")]
-position = Vector2(432, 48)
+position = Vector2(1296, 144)
 cell = Vector2i(13, 1)
 
 [node name="Mechanism2" parent="World/EntityRoot" unique_id=1332886047 instance=ExtResource("5_slo2k")]
-position = Vector2(304, 272)
+position = Vector2(912, 816)
 cell = Vector2i(9, 8)
 
 [node name="Food3" parent="World/EntityRoot" unique_id=701189814 instance=ExtResource("6_15wo8")]
-position = Vector2(304, 80)
+position = Vector2(912, 240)
 cell = Vector2i(9, 2)
 
 [node name="Mechanism3" parent="World/EntityRoot" unique_id=118155382 instance=ExtResource("5_slo2k")]
-position = Vector2(432, 144)
+position = Vector2(1296, 432)
 cell = Vector2i(13, 4)
 
 [node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1794740813 instance=ExtResource("8_k1fk4")]
-position = Vector2(144, 240)
+position = Vector2(432, 720)
 cell = Vector2i(4, 7)
 
 [node name="Food4" parent="World/EntityRoot" unique_id=1706326017 instance=ExtResource("6_15wo8")]
-position = Vector2(368, 208)
+position = Vector2(1104, 624)
 cell = Vector2i(11, 6)
 
 [node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]

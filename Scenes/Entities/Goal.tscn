@@ -4,9 +4,9 @@
 [ext_resource type="Texture2D" uid="uid://s04hgakxrr4d" path="res://Art/Sprites/Goal-Flower.png" id="2_vs13i"]
 
 [node name="Goal" type="Node2D" unique_id=1654257061]
-position = Vector2(16, 16)
+position = Vector2(48, 48)
 script = ExtResource("1_goal")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1696998561]
-position = Vector2(0, -8)
+position = Vector2(0, -46)
 texture = ExtResource("2_vs13i")

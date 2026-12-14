@@ -16,9 +16,9 @@ config/name_localized={
 }
 config/description="2026 GameJam project — theme: Grow. 2D grid puzzle (Godot 4.7 + GDScript)."
 config/version="0.12.0"
+run/main_scene="res://Scenes/UI/MainMenu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="AlgeeAndBlooms"
-run/main_scene="res://Scenes/UI/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="uid://cee85f84ttd1e"
 
@@ -37,6 +37,11 @@ SettingsManager="*res://Scripts/Autoload/SettingsManager.gd"
 Telemetry="*res://Scripts/Autoload/Telemetry.gd"
 ButtonAudio="*res://Scenes/UI/ButtonAudio.tscn"
 SfxManager="*res://Scenes/Audio/SfxManager.tscn"
+
+[debug]
+
+settings/crash_handler/message="程序遇到问题。请重新启动，并在“设置 → 隐私 → 导出诊断包”中导出日志。"
+file_logging/enable_file_logging=true
 
 [display]
 
@@ -98,14 +103,7 @@ pause={
 ]
 }
 
-[debug]
-
-file_logging/enable_file_logging=true
-file_logging/log_path="user://logs/godot.log"
-file_logging/max_log_files=5
-settings/crash_handler/message="程序遇到问题。请重新启动，并在“设置 → 隐私 → 导出诊断包”中导出日志。"
-
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=2
 rendering_device/driver.windows="d3d12"

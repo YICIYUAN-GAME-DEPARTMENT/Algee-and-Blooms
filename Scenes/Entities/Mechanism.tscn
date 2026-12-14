@@ -5,7 +5,7 @@
 
 [node name="Mechanism" type="Node2D" unique_id=2091959493]
 z_index = 1
-position = Vector2(16, 16)
+position = Vector2(48, 48)
 script = ExtResource("1_mech")
 
 [node name="Core" type="Sprite2D" parent="." unique_id=1747632892]

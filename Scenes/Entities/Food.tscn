@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://c2y6g3385okvd" path="res://Art/Sprites/pental.png" id="2_5aq7r"]
 
 [node name="Food" type="Node2D" unique_id=2013670240]
-position = Vector2(16, 16)
+position = Vector2(48, 48)
 script = ExtResource("1_food")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1425411707]

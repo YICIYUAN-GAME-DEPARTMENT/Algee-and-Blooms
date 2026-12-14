@@ -26,7 +26,7 @@ visible = false
 script = ExtResource("1_script")
 
 [node name="Outline" type="Line2D" parent="."]
-width = 10.0
+width = 30.0
 default_color = Color(0.08, 0.12, 0.09, 0.25)
 joint_mode = 2
 begin_cap_mode = 2
@@ -34,7 +34,7 @@ end_cap_mode = 2
 
 [node name="Route" type="Line2D" parent="."]
 material = SubResource("ShaderMaterial_1")
-width = 6.0
+width = 18.0
 texture_mode = 2
 texture = SubResource("GradientTexture1D_1")
 joint_mode = 2

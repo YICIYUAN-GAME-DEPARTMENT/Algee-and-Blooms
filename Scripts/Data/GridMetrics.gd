@@ -5,7 +5,7 @@ class_name GridMetrics
 ## 实体节点位置取"格中心"便于 Sprite 居中；TileMap 格子以格左上为准。
 ## ============================================================================
 
-const CELL_PX: int = 32
+const CELL_PX: int = 96
 
 
 ## 格左上角世界坐标（TileMap set_cell 用）

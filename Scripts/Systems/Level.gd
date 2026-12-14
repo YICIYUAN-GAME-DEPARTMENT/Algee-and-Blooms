@@ -20,6 +20,7 @@ extends Node2D
 @export var level_id: int = 1
 @export var level_name: String = "关卡"
 @export var map_size: Vector2i = Vector2i(32, 32)
+@export_range(1, 4) var act_id: int = 1
 
 @export_group("本关数值（0 = 沿用全局 Balance.tres）")
 ## 初始最大身长 L；>0 时本关覆盖全局
@@ -93,6 +94,21 @@ var _head_dir_row := 0
 var _head_col := HEAD_IDLE_COL
 var _head_tween: Tween = null
 var _head_idle_seq := 0
+var _head_base_offset_y := -16.0
+var _head_move_tween: Tween = null
+var _head_hop_tween: Tween = null
+var _tail_recoil_tween: Tween = null
+var _hose_warn_tween: Tween = null
+
+## 花丛 3 阶段持续表现层与着色器材质
+var _mech_range_layer: TileMapLayer = null
+var _mech_next_layer: TileMapLayer = null
+var _mech_next_mat: ShaderMaterial = null
+var _hose_pulse_mat: ShaderMaterial = null
+var _charlie_glow_mat: ShaderMaterial = null
+var _goal_sway_mat: ShaderMaterial = null
+var _ambient_spores: CPUParticles2D = null
+var _decorator: LevelDecorator = LevelDecorator.new()
 
 const DIRS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 ## 4 个对角邻格（列号掩码位：bit0=TL bit1=TR bit2=BL bit3=BR，与 Terrain* 瓦片集一致）
@@ -142,8 +158,15 @@ const BLOB_CORNER_GATES := [
 ##     Head 在场景里 z_index=1，起步/回到起点（n=1）时"头叠放在尾之上"。
 ##     二者挂在 World/PlayerFx 下，贴图与 hframes/vframes 由场景直接绑定。
 const TILE_SOURCE := 0
-## 机关生长体动画帧行（TerrainMech 3 帧行：0=冒出 1=生长中 2=完成）
+## 机关生长体持续生态状态帧行（TerrainMech 3 帧行：0=最终范围 1=下次生长预警 2=已占格盛放）
+const MECH_FRAME_RANGE := 0
+const MECH_FRAME_NEXT := 1
 const MECH_FRAME_DONE := 2
+const HOSE_PULSE_SHADER := preload("res://Resources/Shaders/HosePulse.gdshader")
+const CHARLIE_GLOW_SHADER := preload("res://Resources/Shaders/CharlieGlow.gdshader")
+const FLORA_SWAY_SHADER := preload("res://Resources/Shaders/FloraSway.gdshader")
+const WALK_TWEEN_SEC := 0.11
+const BUMP_TWEEN_SEC := 0.12
 ## 头部动画规格（Algee-all.png 4 行方向 × 3 列帧，场景 hframes=3 / vframes=4）
 ## 帧列：0/1=每步内播一次的两帧序列；2=停留固定帧
 const HEAD_IDLE_COL := 2
@@ -187,7 +210,10 @@ func _ready() -> void:
 	# 阻挡墙 blob47（TerrainWall.tres 就地换源为 47 blob 图集）：用实际涂格几何
 	# 确定性重涂贴边，旧场景里按 4 角掩码存的瓦片坐标运行时自动换成 blob 列号
 	_resync_obstacle_blob()
+	_ensure_mech_preview_layers()
+	_setup_fx_layers_and_shaders()
 	_place_player()
+	_apply_decorator()
 	# PlayerFx 容器在场景里可能被作者隐藏（编辑器不挡眼）；运行时必须打开，
 	# 否则 Head/Tail 各自 visible=true 也不会渲染（父节点不可见）。
 	_player_fx.visible = true
@@ -219,7 +245,7 @@ func _ready() -> void:
 		_hud.set_level_title("第 %d 关 · %s" % [level_id, level_name])
 		_hud.set_tags([])
 	_set_head_anchor()
-	_sync_player_layer()
+	_sync_player_layer(false)
 	if generated_active and BuildInfo.is_qa():
 		var cam := get_node_or_null("Cam") as Camera2D
 		var zoom_value := cam.zoom.x if cam != null else 1.0
@@ -312,6 +338,10 @@ func _build_generated_board() -> void:
 	_ground.clear()
 	_obstacles.clear()
 	_mech_cells.clear()
+	if _mech_range_layer != null:
+		_mech_range_layer.clear()
+	if _mech_next_layer != null:
+		_mech_next_layer.clear()
 	_player_cells.clear()
 	var entity_root: Node2D = $World/EntityRoot
 	for child in entity_root.get_children():
@@ -322,7 +352,7 @@ func _build_generated_board() -> void:
 	for raw in spec.get("floor", []):
 		floor_cells.append(_cell_from_array(raw))
 	if not floor_cells.is_empty():
-		_paint_auto(_ground, floor_cells)
+		_paint_auto(_ground, floor_cells, -1, true)
 	var obstacle_cells: Array = []
 	for raw in spec.get("obstacles", []):
 		obstacle_cells.append(_cell_from_array(raw))
@@ -345,6 +375,7 @@ func _build_generated_board() -> void:
 	food_len_gain_override = int(spec.get("food_len_gain", 0))
 	mechanism_max_level_override = int(spec.get("mechanism_cap", 0))
 	growth_step_interval_override = int(spec.get("growth_interval", 0))
+	act_id = clampi(int(spec.get("act_id", act_id)), 1, 4)
 	story_start = ""
 	story_win = ""
 	story_fail = ""
@@ -383,7 +414,7 @@ func _fit_camera_to_board() -> void:
 	var avail_w := maxf(view.x - side_pad * 2.0, 320.0)
 	var avail_h := maxf(view.y - top_pad - bottom_pad, 240.0)
 	var raw_fit := minf(avail_w / board_px.x, avail_h / board_px.y)
-	var fit := clampf(raw_fit, 0.65, 1.85)
+	var fit := clampf(raw_fit, 0.25, 1.5)
 	cam.zoom = Vector2(fit, fit)
 	var board_local := Vector2(_board_size) * GridMetrics.CELL_PX
 	var local_center := Vector2(_board_origin) * GridMetrics.CELL_PX + board_local * 0.5
@@ -436,10 +467,11 @@ func _compute_board_rect() -> void:
 ## - blob47（corners+sides 图集：草/墙/机关花）：按 8 邻接规范掩码在瓦片集里找对应瓦
 ##   （_paint_blob_auto；表中同列多行时取最后一行=机关完成帧行）。
 ## - 旧 TerrainFloor 等 4 角掩码图集：列号 = 4 角掩码，行号 = frame（floor 单行 frame 恒 0）。
-func _paint_auto(layer: TileMapLayer, cells: Array, frame: int = 0) -> void:
+func _paint_auto(layer: TileMapLayer, cells: Array, frame: int = -1, randomize_interior_transforms: bool = false) -> void:
 	if _is_corners_and_sides(layer):
-		_paint_blob_auto(layer, cells)
+		_paint_blob_auto(layer, cells, frame, randomize_interior_transforms)
 		return
+	var legacy_row := maxi(frame, 0)
 	layer.clear()
 	var cell_set := {}
 	for c: Vector2i in cells:
@@ -449,7 +481,7 @@ func _paint_auto(layer: TileMapLayer, cells: Array, frame: int = 0) -> void:
 		for b in 4:
 			if cell_set.has(c + CORNER_OFFS[b]):
 				mask |= 1 << b
-		layer.set_cell(c, TILE_SOURCE, Vector2i(mask, frame))
+		layer.set_cell(c, TILE_SOURCE, Vector2i(mask, legacy_row))
 
 
 ## 判断层瓦片集是否为 corners+sides（blob47）模式
@@ -461,32 +493,34 @@ func _is_corners_and_sides(layer: TileMapLayer) -> bool:
 
 
 ## blob47 地板确定性贴边：按 8 邻接规范掩码（角位需两侧都涂）匹配瓦片集里的瓦，
-## 列号直接从图集读出（与引擎 terrain 选择一致），只写给定格、绝不外扩。
-func _paint_blob_auto(layer: TileMapLayer, cells: Array) -> void:
+## 列号直接从图集读出（支持 col>=47 同掩码多变体坐标确定性哈希），只写给定格、绝不外扩。
+func _paint_blob_auto(layer: TileMapLayer, cells: Array, frame: int = -1, randomize_interior_transforms: bool = false) -> void:
 	layer.clear()
 	var ts := layer.tile_set
 	var src := ts.get_source(TILE_SOURCE) as TileSetAtlasSource
 	if src == null:
 		return
-	# 建 mask→图集坐标 表：按纹理网格扫描每个瓦，读取其 terrain peering bit
+	# 建 mask→图集坐标数组 表：按 target_row 扫描每个瓦，读取其 terrain peering bit
 	@warning_ignore("integer_division")
 	var grid_w := (src.texture.get_width() + src.texture_region_size.x - 1) / src.texture_region_size.x
 	@warning_ignore("integer_division")
 	var grid_h := (src.texture.get_height() + src.texture_region_size.y - 1) / src.texture_region_size.y
+	var target_row := frame if (frame >= 0 and frame < grid_h) else (grid_h - 1)
 	var table := {}
-	for gy in grid_h:
-		for gx in grid_w:
-			var anchor := src.get_tile_at_coords(Vector2i(gx, gy))
-			if anchor.x < 0:
-				continue
-			var td := src.get_tile_data(anchor, 0)
-			if td == null or td.terrain_set < 0:
-				continue
-			var mask := 0
-			for b in 8:
-				if td.get_terrain_peering_bit(BLOB_DIRS[b][1]) >= 0:
-					mask |= 1 << b
-			table[mask] = anchor
+	for gx in grid_w:
+		var anchor := src.get_tile_at_coords(Vector2i(gx, target_row))
+		if anchor.x < 0:
+			continue
+		var td := src.get_tile_data(anchor, 0)
+		if td == null or td.terrain_set < 0:
+			continue
+		var mask := 0
+		for b in 8:
+			if td.get_terrain_peering_bit(BLOB_DIRS[b][1]) >= 0:
+				mask |= 1 << b
+		if not table.has(mask):
+			table[mask] = []
+		table[mask].append(anchor)
 	var cell_set := {}
 	for c: Vector2i in cells:
 		cell_set[c] = true
@@ -497,7 +531,21 @@ func _paint_blob_auto(layer: TileMapLayer, cells: Array) -> void:
 				raw |= 1 << i
 		var mask := _canonical_blob_mask(raw)
 		if table.has(mask):
-			layer.set_cell(c, TILE_SOURCE, table[mask])
+			var variants: Array = table[mask]
+			var idx := 0
+			if variants.size() > 1:
+				var h: int = (c.x * 73856093) ^ (c.y * 19349663)
+				idx = posmod(h, variants.size())
+			var alt := 0
+			if randomize_interior_transforms and mask == 255:
+				var th: int = posmod((c.x * 73856093) ^ (c.y * 19349663) ^ 0x517cc1b7, 8)
+				if th & 1:
+					alt |= TileSetAtlasSource.TRANSFORM_FLIP_H
+				if th & 2:
+					alt |= TileSetAtlasSource.TRANSFORM_FLIP_V
+				if th & 4:
+					alt |= TileSetAtlasSource.TRANSFORM_TRANSPOSE
+			layer.set_cell(c, TILE_SOURCE, variants[idx], alt)
 		else:
 			push_warning("blob47: mask=%d 无对应瓦片 @ %s" % [mask, c])
 
@@ -536,7 +584,7 @@ func _fill_ground_fallback() -> void:
 					cells.append(cell)
 	if cells.is_empty():
 		return
-	_paint_auto(_ground, cells)
+	_paint_auto(_ground, cells, -1, true)
 	# 地板=可走区集合：blob 地板取实际涂格；旧地板取整块矩形（等价不限）
 	grid.set_floor_cells(_ground.get_used_cells())
 
@@ -597,32 +645,182 @@ func _place_player() -> void:
 		_begin_rating_attempt()
 	_hud.set_growth_visible(state.has_mechanisms())
 	_update_hud()
-	_sync_mech_layer()
+	_sync_all_mech_layers()
 	_sync_mech_levels()
-	_pop_mech_cells(added)  # 范围初建同样播一次出场动画
+	_pop_mech_cells(added)  # 范围初建同样播一次盛放粒子/弹出
+	_start_food_idle_fx()
 
 
-## 出场动画：新增占格按 3 帧行（0=冒出 1=生长中 2=完成）随 grow_anim_sec
-## 播放一次，之后停在完成帧（与既有格外观一致）。
+func _is_reduced_motion() -> bool:
+	var val: Variant = SettingsManager.get("reduced_motion")
+	return bool(val) if val != null else false
+
+
+func _ensure_mech_preview_layers() -> void:
+	var world := $World
+	if _mech_range_layer == null:
+		_mech_range_layer = world.get_node_or_null("MechRangeLayer") as TileMapLayer
+	if _mech_range_layer == null:
+		_mech_range_layer = TileMapLayer.new()
+		_mech_range_layer.name = "MechRangeLayer"
+		_mech_range_layer.tile_set = _mech_cells.tile_set
+		_mech_range_layer.modulate = Color(1.0, 1.0, 1.0, 0.45)
+		world.add_child(_mech_range_layer)
+		world.move_child(_mech_range_layer, _ground.get_index() + 1)
+	if _mech_next_layer == null:
+		_mech_next_layer = world.get_node_or_null("MechNextLayer") as TileMapLayer
+	if _mech_next_layer == null:
+		_mech_next_layer = TileMapLayer.new()
+		_mech_next_layer.name = "MechNextLayer"
+		_mech_next_layer.tile_set = _mech_cells.tile_set
+		world.add_child(_mech_next_layer)
+		world.move_child(_mech_next_layer, _mech_range_layer.get_index() + 1)
+
+
+func _setup_fx_layers_and_shaders() -> void:
+	var red_motion := 1.0 if _is_reduced_motion() else 0.0
+	_tail_sprite.z_index = 1
+	_head_sprite.z_index = 2
+	_tail_sprite.rotation = 0.0
+
+	if _mech_next_layer != null and _mech_next_mat == null:
+		_mech_next_mat = ShaderMaterial.new()
+		_mech_next_mat.shader = FLORA_SWAY_SHADER
+		_mech_next_mat.set_shader_parameter("sway_amp", 0.9)
+		_mech_next_mat.set_shader_parameter("sway_speed", 1.8)
+		_mech_next_mat.set_shader_parameter("pulse_amp", 0.16)
+		_mech_next_mat.set_shader_parameter("pulse_speed", 2.6)
+		_mech_next_mat.set_shader_parameter("pulse_tint", Color(0.95, 0.50, 0.58, 1.0))
+		_mech_next_mat.set_shader_parameter("tint_strength", 0.22)
+		_mech_next_mat.set_shader_parameter("reduced_motion", red_motion)
+		_mech_next_layer.material = _mech_next_mat
+
+	if _hose_pulse_mat == null:
+		_hose_pulse_mat = ShaderMaterial.new()
+		_hose_pulse_mat.shader = HOSE_PULSE_SHADER
+		_hose_pulse_mat.set_shader_parameter("reduced_motion", red_motion)
+		_player_cells.material = _hose_pulse_mat
+
+	if _charlie_glow_mat == null:
+		_charlie_glow_mat = ShaderMaterial.new()
+		_charlie_glow_mat.shader = CHARLIE_GLOW_SHADER
+		_charlie_glow_mat.set_shader_parameter("reduced_motion", red_motion)
+		_tail_sprite.material = _charlie_glow_mat
+
+	if _goal != null and _goal_sway_mat == null:
+		var goal_sp := _goal.get_node_or_null("Sprite2D") as Sprite2D
+		if goal_sp != null:
+			_goal_sway_mat = ShaderMaterial.new()
+			_goal_sway_mat.shader = FLORA_SWAY_SHADER
+			_goal_sway_mat.set_shader_parameter("sway_amp", 2.0)
+			_goal_sway_mat.set_shader_parameter("sway_speed", 1.5)
+			_goal_sway_mat.set_shader_parameter("pulse_amp", 0.12)
+			_goal_sway_mat.set_shader_parameter("pulse_speed", 2.0)
+			_goal_sway_mat.set_shader_parameter("pulse_tint", Color(0.38, 0.92, 0.98, 1.0))
+			_goal_sway_mat.set_shader_parameter("tint_strength", 0.20)
+			_goal_sway_mat.set_shader_parameter("use_uv_anchor", 1.0)
+			_goal_sway_mat.set_shader_parameter("reduced_motion", red_motion)
+			goal_sp.material = _goal_sway_mat
+
+	_setup_ambient_spores()
+
+
+func _setup_ambient_spores() -> void:
+	if _is_reduced_motion():
+		return
+	var world := $World
+	if _ambient_spores == null:
+		_ambient_spores = world.get_node_or_null("AmbientSpores") as CPUParticles2D
+	if _ambient_spores == null:
+		_ambient_spores = CPUParticles2D.new()
+		_ambient_spores.name = "AmbientSpores"
+		_ambient_spores.z_index = 3
+		world.add_child(_ambient_spores)
+	var board_px := Vector2(_board_size) * GridMetrics.CELL_PX
+	var origin_px := Vector2(_board_origin) * GridMetrics.CELL_PX
+	_ambient_spores.position = origin_px + board_px * 0.5
+	_ambient_spores.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_ambient_spores.emission_rect_extents = Vector2(maxf(board_px.x * 0.65, 160.0), maxf(board_px.y * 0.65, 160.0))
+	_ambient_spores.amount = clampi(int(_board_size.x * _board_size.y * 0.25), 14, 42)
+	_ambient_spores.lifetime = 5.5
+	_ambient_spores.preprocess = 2.0
+	_ambient_spores.gravity = Vector2(4.0, -7.0)
+	_ambient_spores.direction = Vector2(0.3, -1.0)
+	_ambient_spores.spread = 55.0
+	_ambient_spores.initial_velocity_min = 4.0
+	_ambient_spores.initial_velocity_max = 12.0
+	_ambient_spores.scale_amount_min = 2.0
+	_ambient_spores.scale_amount_max = 4.5
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.75, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.74, 0.92, 0.88, 0.0),
+		Color(0.74, 0.92, 0.88, 0.28),
+		Color(0.84, 0.94, 0.82, 0.22),
+		Color(0.84, 0.94, 0.82, 0.0),
+	])
+	_ambient_spores.color_ramp = grad
+	_ambient_spores.emitting = true
+
+
+## 盛放反馈：MechanismCells 直接停在 frame=2，为新增占格错峰播放弹出缩放与珊瑚粉孢子粒子。
 func _pop_mech_cells(cells: Array) -> void:
 	if cells.is_empty():
 		return
-	_set_mech_frame(cells, 0)
 	var dur: float = maxf(GameManager.balance.grow_anim_sec, 0.01)
-	var tw := create_tween()
-	tw.tween_interval(dur / 3.0)
-	tw.tween_callback(_set_mech_frame.bind(cells, 1))
-	tw.tween_interval(dur / 3.0)
-	tw.tween_callback(_set_mech_frame.bind(cells, MECH_FRAME_DONE))
+	var src := _mech_cells.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	var reduced := _is_reduced_motion()
+	for i in cells.size():
+		var c: Vector2i = cells[i]
+		var delay := minf(float(i) * 0.02, 0.14)
+		var center := GridMetrics.cell_center(c)
+		_spawn_particle_burst(center, Color(0.93, 0.48, 0.56, 0.92), Color(0.98, 0.78, 0.84, 0.0), 7, 0.42, delay)
+		if reduced or src == null or src.texture == null:
+			continue
+		var atlas_coords := _mech_cells.get_cell_atlas_coords(c)
+		if atlas_coords.x < 0:
+			continue
+		var pop := Sprite2D.new()
+		pop.texture = src.texture
+		pop.region_enabled = true
+		pop.region_rect = Rect2(src.get_tile_texture_region(atlas_coords))
+		pop.position = center
+		pop.scale = Vector2(0.35, 0.35)
+		pop.modulate = Color(1.25, 0.95, 1.0, 0.0)
+		$World.add_child(pop)
+		$World.move_child(pop, _mech_cells.get_index() + 1)
+		var tw := pop.create_tween()
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.tween_property(pop, "modulate:a", 0.92, 0.03)
+		tw.parallel().tween_property(pop, "scale", Vector2(1.16, 1.16), dur * 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pop, "scale", Vector2.ONE, dur * 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(pop, "modulate:a", 0.0, dur * 0.38)
+		tw.tween_callback(pop.queue_free)
 
 
-## 批量改机关生长体瓦片的帧行（列 = 4 角掩码不变）
-func _set_mech_frame(cells: Array, frame: int) -> void:
-	for c: Vector2i in cells:
-		var cur := _mech_cells.get_cell_atlas_coords(c)
-		if cur.x < 0:
-			continue  # 格已不存在（层被重建），跳过
-		_mech_cells.set_cell(c, TILE_SOURCE, Vector2i(cur.x, frame))
+## 同步花丛 3 阶段持续表现层：
+##   · row 0 (MechRangeLayer) = 最终覆盖范围（始终微弱常显）
+##   · row 1 (MechNextLayer)  = 下次生长预警（含 vacated shielded 格）
+##   · row 2 (MechanismCells) = 已占格盛放
+func _sync_all_mech_layers() -> void:
+	if _mech_range_layer != null:
+		var future_cells: Array[Vector2i] = state.get_future_range_cells()
+		if future_cells.is_empty():
+			_mech_range_layer.clear()
+		else:
+			_paint_auto(_mech_range_layer, future_cells, MECH_FRAME_RANGE)
+	if _mech_next_layer != null:
+		var next_cells: Array[Vector2i] = state.get_next_growth_cells()
+		if next_cells.is_empty():
+			_mech_next_layer.clear()
+		else:
+			_paint_auto(_mech_next_layer, next_cells, MECH_FRAME_NEXT)
+		if _mech_next_mat != null:
+			var next_urgent := 1.0 if (state.has_mechanisms() and state.get_growth_countdown() == 1) else 0.0
+			_mech_next_mat.set_shader_parameter("urgency", next_urgent)
+			_mech_next_mat.set_shader_parameter("reduced_motion", 1.0 if _is_reduced_motion() else 0.0)
+	_sync_mech_layer()
 
 
 ## 把机关实际占格（含核心格）画到 MechanismCells 层（确定性贴边）。
@@ -652,17 +850,17 @@ func _sync_mech_levels() -> void:
 ## 头/尾格各垫一块"端点"半截瓦（中心→邻边，col6..9），把管道接进头/尾底部——
 ## 端点瓦先于 PlayerFx 绘制，被头/尾贴图盖住的部分形成"管道从贴图底下接入"。
 ## 头/尾为独立 Sprite（可大于单格），跟随 head / 出生点 S，按方向旋转，不占瓦片。
-func _sync_player_layer() -> void:
+func _sync_player_layer(animate_head: bool = true) -> void:
 	_player_cells.clear()
 	var n := trail.size()
 	for i in range(1, n - 1):
 		_player_cells.set_cell(trail[i], TILE_SOURCE, _body_connector(i))
 	if n > 1:
-		# 尾格（起点 S）：半截瓦指向身体延伸方向
-		_player_cells.set_cell(trail[0], TILE_SOURCE, _endpoint_col(trail[1] - trail[0]))
+		# 尾格（起点 S）：半截瓦从中心连向 trail[1] 所在邻边
+		_player_cells.set_cell(trail[0], TILE_SOURCE, _endpoint_col(trail[0] - trail[1]))
 		# 头格：半截瓦指向"身后那格"（进入该格的方向）
 		_player_cells.set_cell(trail[n - 1], TILE_SOURCE, _endpoint_col(trail[n - 1] - trail[n - 2]))
-	_update_end_sprites(n)
+	_update_end_sprites(n, animate_head)
 
 
 ## 中间身体格连接件：由进入方向 a、离开方向 b 决定 直/弯 列号（row0）
@@ -674,7 +872,7 @@ func _body_connector(i: int) -> Vector2i:
 	return Vector2i(_corner_col(a, b), 0)
 
 
-## 端点半截瓦列号：由"邻格 - 本格"定方向（6=E 7=W 8=S 9=N，与 GenSnek 图集一致）
+## 端点半截瓦列号：6=W半截(中心连左邻边) 7=E半截(中心连右邻边) 8=N半截(中心连上邻边) 9=S半截(中心连下邻边)
 func _endpoint_col(d: Vector2i) -> Vector2i:
 	match d:
 		Vector2i.RIGHT: return Vector2i(6, 0)
@@ -683,21 +881,38 @@ func _endpoint_col(d: Vector2i) -> Vector2i:
 	return Vector2i(9, 0)   # UP
 
 
-func _update_end_sprites(n: int) -> void:
+func _update_end_sprites(n: int, animate_head: bool = false) -> void:
 	# 头：位于 head 格；方向用贴图行选片（E/W/S/N 各画各的，不旋转），
 	# 帧列由 _head_col 决定（移动循环/停留帧，_advance_head_walk 推进）。
 	_head_sprite.visible = n > 0
 	var face := trail[n - 1] - trail[n - 2] if n > 1 else Vector2i.RIGHT
 	_head_dir_row = _head_row_for(face)
-	_head_sprite.position = GridMetrics.cell_center(trail[n - 1])
 	_head_sprite.rotation = 0.0
+	_head_sprite.z_index = 2
 	_apply_head_frame()
-	# 尾（机器）：固定在出生点 S，从开局（n=1）就显示——起步/回到起点时头叠放在其上；
-	# 朝向"身体延伸方向"，n=1 无身段时默认朝右。
+	var target_pos := GridMetrics.cell_center(trail[n - 1])
+	if _head_move_tween != null and _head_move_tween.is_valid():
+		_head_move_tween.kill()
+	if _head_hop_tween != null and _head_hop_tween.is_valid():
+		_head_hop_tween.kill()
+	_head_sprite.offset.y = _head_base_offset_y
+	_head_sprite.scale = Vector2.ONE
+	if animate_head and not _is_reduced_motion():
+		_head_move_tween = create_tween()
+		_head_move_tween.tween_property(_head_sprite, "position", target_pos, WALK_TWEEN_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_head_hop_tween = create_tween().set_parallel(true)
+		_head_hop_tween.tween_property(_head_sprite, "offset:y", _head_base_offset_y - 6.0, WALK_TWEEN_SEC * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_head_hop_tween.tween_property(_head_sprite, "offset:y", _head_base_offset_y, WALK_TWEEN_SEC * 0.5).set_delay(WALK_TWEEN_SEC * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_head_hop_tween.tween_property(_head_sprite, "scale", Vector2(0.94, 1.07), WALK_TWEEN_SEC * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_head_hop_tween.tween_property(_head_sprite, "scale", Vector2(1.06, 0.94), WALK_TWEEN_SEC * 0.30).set_delay(WALK_TWEEN_SEC * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		_head_hop_tween.tween_property(_head_sprite, "scale", Vector2.ONE, WALK_TWEEN_SEC * 0.25).set_delay(WALK_TWEEN_SEC * 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_head_sprite.position = target_pos
+	# 尾（查理）：固定在出生点 S，不旋转，CRT/罐体微光与轻震由着色器及回弹动画表现。
 	_tail_sprite.visible = n > 0
-	var out_dir := trail[1] - trail[0] if n > 1 else Vector2i.RIGHT
 	_tail_sprite.position = GridMetrics.cell_center(trail[0])
-	_tail_sprite.rotation = Vector2(out_dir).angle()
+	_tail_sprite.rotation = 0.0
+	_tail_sprite.z_index = 1
 
 
 ## 方向 -> 头贴图行（Algee-all.png 4 行：0=E右 1=W左 2=S下 3=N上）
@@ -722,7 +937,8 @@ func _set_head_anchor() -> void:
 	if tex == null:
 		return
 	var frame_h := float(tex.get_height()) / float(maxi(_head_sprite.vframes, 1))
-	_head_sprite.offset = Vector2(_head_sprite.offset.x, -frame_h * 0.25)
+	_head_base_offset_y = -frame_h * 0.25
+	_head_sprite.offset = Vector2(_head_sprite.offset.x, _head_base_offset_y)
 
 
 ## 每次有效步"播放一次两帧序列"：先显示帧 0，HEAD_FRAME_HOLD_SEC 后切到帧 1，
@@ -809,32 +1025,183 @@ func _dir_char(d: Vector2i) -> String:
 
 ## 一次走格：规则交给 LevelState；表现层据此同步玩家/机关/HUD/结算。
 func _step(dir: Vector2i) -> void:
+	var prev_trail: Array[Vector2i] = state.trail.duplicate()
+	var prev_head := state.head
 	var res := state.step(dir)
 	if not res.accepted:
+		_play_rejected_move_fx(dir)
 		return
 	_player_route += _dir_char(dir)
 	if res.ate_food:
 		_remove_food_node(res.food_cell)
 		EventManager.max_length_changed.emit(state.max_len)
 		EventManager.food_eaten.emit(res.food_cell)
+	if res.truncated:
+		_spawn_truncation_fx(prev_trail)
+	elif trail.size() > prev_trail.size():
+		_spawn_hose_extend_fx(prev_head, state.head, dir)
 	_advance_head_walk()  # 头部移动两帧循环 + 停留计时
 	EventManager.player_moved.emit(state.head)
 	EventManager.move_count_changed.emit(state.steps)
-	_sync_player_layer()
+	_sync_player_layer(true)
+	_play_tail_recoil(trail[1] - trail[0] if trail.size() > 1 else Vector2i.ZERO)
 	_update_hud()
 	if res.grew:
 		_growth_sequence(res)
+	else:
+		_sync_all_mech_layers()
 	if res.won:
 		_win()
 	elif not res.grew and not res.deadlock_msg.is_empty():
 		_fail(res.deadlock_msg)
 
 
+func _play_rejected_move_fx(dir: Vector2i) -> void:
+	var base_pos := GridMetrics.cell_center(state.head)
+	if _head_move_tween != null and _head_move_tween.is_valid():
+		_head_move_tween.kill()
+	if _head_hop_tween != null and _head_hop_tween.is_valid():
+		_head_hop_tween.kill()
+	_head_sprite.position = base_pos
+	_head_sprite.offset.y = _head_base_offset_y
+	_head_sprite.scale = Vector2.ONE
+	if not _is_reduced_motion():
+		_head_move_tween = create_tween()
+		_head_move_tween.tween_property(_head_sprite, "position", base_pos + Vector2(dir) * 12.0, BUMP_TWEEN_SEC * 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_head_move_tween.tween_property(_head_sprite, "position", base_pos, BUMP_TWEEN_SEC * 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	if _hose_warn_tween != null and _hose_warn_tween.is_valid():
+		_hose_warn_tween.kill()
+	_player_cells.modulate = Color.WHITE
+	_hose_warn_tween = create_tween()
+	_hose_warn_tween.tween_property(_player_cells, "modulate", Color(1.25, 0.72, 0.65, 1.0), 0.04)
+	_hose_warn_tween.tween_property(_player_cells, "modulate", Color.WHITE, 0.09)
+
+
+func _play_tail_recoil(out_dir: Vector2i) -> void:
+	if _is_reduced_motion():
+		return
+	if _tail_recoil_tween != null and _tail_recoil_tween.is_valid():
+		_tail_recoil_tween.kill()
+	_tail_sprite.offset = Vector2.ZERO
+	var push := Vector2(out_dir) * -2.5 if out_dir != Vector2i.ZERO else Vector2(0.0, 2.5)
+	_tail_recoil_tween = create_tween()
+	_tail_recoil_tween.tween_property(_tail_sprite, "offset", push, 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tail_recoil_tween.tween_property(_tail_sprite, "offset", Vector2.ZERO, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _spawn_hose_extend_fx(prev_head: Vector2i, _new_head: Vector2i, dir: Vector2i) -> void:
+	if _is_reduced_motion() or _player_cells.tile_set == null:
+		return
+	var src := _player_cells.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	if src == null or src.texture == null:
+		return
+	var sp := Sprite2D.new()
+	sp.texture = src.texture
+	sp.region_enabled = true
+	sp.region_rect = Rect2(src.get_tile_texture_region(_endpoint_col(dir)))
+	sp.position = GridMetrics.cell_center(prev_head) + Vector2(dir) * (GridMetrics.CELL_PX * 0.5)
+	sp.offset = Vector2(dir) * (GridMetrics.CELL_PX * 0.5)
+	sp.scale = Vector2(0.08 if dir.x != 0 else 1.0, 0.08 if dir.y != 0 else 1.0)
+	sp.modulate = Color(1.35, 1.65, 1.75, 0.95)
+	$World.add_child(sp)
+	$World.move_child(sp, _player_cells.get_index() + 1)
+	var tw := sp.create_tween().set_parallel(true)
+	tw.tween_property(sp, "scale", Vector2.ONE, WALK_TWEEN_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sp, "modulate", Color(1.0, 1.0, 1.0, 0.0), WALK_TWEEN_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(sp.queue_free)
+
+
+func _spawn_truncation_fx(prev_trail: Array[Vector2i]) -> void:
+	var new_len := trail.size()
+	if prev_trail.size() <= new_len:
+		return
+	var dropped := prev_trail.slice(new_len)
+	var src := _player_cells.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	if src != null and src.texture != null:
+		var fx_root := Node2D.new()
+		fx_root.z_index = 1
+		$World.add_child(fx_root)
+		$World.move_child(fx_root, _player_cells.get_index() + 1)
+		for c: Vector2i in dropped:
+			var atlas_coords := _player_cells.get_cell_atlas_coords(c)
+			if atlas_coords.x < 0:
+				continue
+			var seg := Sprite2D.new()
+			seg.texture = src.texture
+			seg.region_enabled = true
+			seg.region_rect = Rect2(src.get_tile_texture_region(atlas_coords))
+			seg.position = GridMetrics.cell_center(c)
+			fx_root.add_child(seg)
+		var tw := fx_root.create_tween()
+		tw.tween_property(fx_root, "modulate", Color(1.65, 2.2, 2.4, 1.0), 0.05)
+		tw.tween_property(fx_root, "modulate", Color(0.75, 1.25, 1.4, 0.0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(fx_root.queue_free)
+	_spawn_particle_burst(GridMetrics.cell_center(state.head), Color(0.40, 0.94, 1.0, 1.0), Color(0.75, 0.98, 1.0, 0.0), 12, 0.28, 0.0)
+
+
+func _spawn_particle_burst(world_pos: Vector2, start_col: Color, end_col: Color, count: int, life: float, delay: float) -> void:
+	var p := CPUParticles2D.new()
+	p.position = world_pos
+	p.z_index = 3
+	p.one_shot = true
+	p.explosiveness = 0.88
+	p.amount = count
+	p.lifetime = life
+	p.direction = Vector2.UP
+	p.spread = 180.0
+	p.gravity = Vector2(0.0, 28.0)
+	p.initial_velocity_min = 38.0
+	p.initial_velocity_max = 95.0
+	p.scale_amount_min = 2.5
+	p.scale_amount_max = 5.5
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	grad.colors = PackedColorArray([start_col, end_col])
+	p.color_ramp = grad
+	$World.add_child(p)
+	if delay <= 0.0:
+		p.emitting = true
+	var tw := p.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+		tw.tween_callback(func() -> void: p.emitting = true)
+	tw.tween_interval(life + 0.12)
+	tw.tween_callback(p.queue_free)
+
+
+func _start_food_idle_fx() -> void:
+	if _is_reduced_motion():
+		return
+	for i in _foods.size():
+		var f: Food = _foods[i]
+		var sp := f.get_node_or_null("Sprite2D") as Sprite2D
+		if sp == null:
+			continue
+		sp.position = Vector2.ZERO
+		var delay := fmod(float(i) * 0.27, 0.9)
+		get_tree().create_timer(delay).timeout.connect(func() -> void:
+			if not is_instance_valid(sp) or not sp.is_inside_tree():
+				return
+			var tw: Tween = sp.create_tween().set_loops()
+			tw.tween_property(sp, "position:y", -3.5, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(sp, "position:y", 0.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		)
+
+
 func _remove_food_node(cell: Vector2i) -> void:
-	for f in _foods:
+	for f: Food in _foods:
 		if f.cell == cell:
 			_foods.erase(f)
-			f.queue_free()
+			_spawn_particle_burst(GridMetrics.cell_center(cell), Color(0.42, 0.94, 1.0, 1.0), Color(0.85, 0.98, 1.0, 0.0), 10, 0.36, 0.0)
+			if _is_reduced_motion():
+				f.queue_free()
+				return
+			var tw: Tween = f.create_tween()
+			tw.tween_property(f, "scale", Vector2(1.35, 1.35), 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(f, "position:y", f.position.y - 18.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(f, "scale", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(f, "modulate:a", 0.0, 0.15)
+			tw.tween_callback(f.queue_free)
 			return
 
 
@@ -847,7 +1214,7 @@ func _growth_sequence(res: LevelState.StepResult) -> void:
 		m.scale = Vector2.ONE
 		t.tween_property(m, "scale", Vector2(1.18, 1.18), dur * 0.4)
 		t.tween_property(m, "scale", Vector2.ONE, dur * 0.6)
-	_sync_mech_layer()
+	_sync_all_mech_layers()
 	_sync_mech_levels()
 	_pop_mech_cells(res.added_mech_cells)
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
@@ -862,6 +1229,16 @@ func _win() -> void:
 	if finished or _failed:
 		return
 	finished = true
+	if _goal != null:
+		_spawn_particle_burst(GridMetrics.cell_center(_goal.cell), Color(0.45, 0.94, 1.0, 1.0), Color(0.88, 0.98, 1.0, 0.0), 18, 0.55, 0.0)
+		if not _is_reduced_motion():
+			var goal_sp := _goal.get_node_or_null("Sprite2D") as Sprite2D
+			if goal_sp != null:
+				var tw := goal_sp.create_tween().set_parallel(true)
+				tw.tween_property(goal_sp, "scale", Vector2(1.26, 1.26), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_property(goal_sp, "modulate", Color(1.45, 1.65, 1.75, 1.0), 0.16)
+				tw.chain().tween_property(goal_sp, "scale", Vector2(1.06, 1.06), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.parallel().tween_property(goal_sp, "modulate", Color.WHITE, 0.24)
 	_finalize_rating_attempt("win")
 	if not generated_active:
 		SaveManager.record_result("level_%d" % level_id, steps)
@@ -1146,8 +1523,58 @@ func build_spec_snapshot() -> Dictionary:
 	}
 
 
+func _apply_decorator() -> void:
+	if _decorator == null:
+		_decorator = LevelDecorator.new()
+	var floor_cells: Array[Vector2i] = []
+	for raw in grid.floor_cells.keys():
+		floor_cells.append(raw as Vector2i)
+	var obstacle_cells: Array[Vector2i] = []
+	for raw in grid.obstacles.keys():
+		obstacle_cells.append(raw as Vector2i)
+	var mech_centers: Array[Vector2i] = []
+	for m in _mechanisms:
+		mech_centers.append(m.cell)
+	var seed_salt: int = GameManager.generated_seed if generated_active else (level_id * 1009 + act_id * 97)
+	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO
+	_decorator.apply(self, {
+		"world": $World,
+		"ground": _ground,
+		"obstacles": _obstacles,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obstacle_cells,
+		"board_origin": _board_origin,
+		"board_size": _board_size,
+		"spawn_cell": _spawn.cell if _spawn != null else Vector2i.ZERO,
+		"goal_cell": _goal.cell if _goal != null else Vector2i.ZERO,
+		"trail_dir": trail_dir,
+		"food_cells": _initial_food_cells,
+		"mech_centers": mech_centers,
+		"head_sprite": _head_sprite,
+		"tail_sprite": _tail_sprite,
+		"goal_node": _goal,
+		"foods": _foods,
+		"mechanisms": _mechanisms,
+		"goal_sway_mat": _goal_sway_mat,
+		"mech_next_mat": _mech_next_mat,
+		"act_id": act_id,
+		"seed_salt": seed_salt,
+		"reduced_motion": _is_reduced_motion(),
+	})
+
+
 func _update_hud() -> void:
 	_hud.set_length(state.trail.size(), state.max_len)
 	_hud.set_growth_countdown(state.get_growth_countdown(), _growth_interval)
 	_hud.set_petal_gain(state.food_len_gain)
 	_hud.set_petal_visible(not _foods.is_empty())
+	var rem_urgent := 1.0 if state.get_remaining_steps() <= 2 else 0.0
+	var red_motion := 1.0 if _is_reduced_motion() else 0.0
+	if _hose_pulse_mat != null:
+		_hose_pulse_mat.set_shader_parameter("urgency", rem_urgent)
+		_hose_pulse_mat.set_shader_parameter("reduced_motion", red_motion)
+	if _charlie_glow_mat != null:
+		_charlie_glow_mat.set_shader_parameter("urgency", rem_urgent)
+		_charlie_glow_mat.set_shader_parameter("reduced_motion", red_motion)
+	if _decorator != null:
+		_decorator.set_reduced_motion(_is_reduced_motion())
