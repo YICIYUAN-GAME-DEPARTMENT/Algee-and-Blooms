@@ -42,6 +42,7 @@ var _col_masks: Array[int] = []
 
 
 func _ready() -> void:
+	var mech_only := OS.get_cmdline_user_args().has("--mech-only")
 	_read_col_masks()
 	if _col_masks.size() != 47:
 		push_error("参考列 mask 读取异常：%d 列（应为 47）" % _col_masks.size())
@@ -49,8 +50,11 @@ func _ready() -> void:
 		return
 	print("已读参考列 mask 数=", _col_masks.size())
 	_build_tileset(TEX_MECH, OUT_MECH, 3, "mech_blob47", MECH_TS_UID, MECH_TEX_UID)
-	_build_tileset(TEX_WALL, OUT_WALL, 1, "wall_blob47", WALL_TS_UID, WALL_TEX_UID)
-	print("完成：TerrainMech.tres(花 47×3帧) / TerrainWall.tres(墙 47×1) 已就地重写")
+	if not mech_only:
+		_build_tileset(TEX_WALL, OUT_WALL, 1, "wall_blob47", WALL_TS_UID, WALL_TEX_UID)
+		print("完成：TerrainMech.tres(花 47×3帧) / TerrainWall.tres(墙 47×1) 已就地重写")
+	else:
+		print("完成（--mech-only）：仅就地重写 TerrainMech.tres")
 	get_tree().quit(0)
 
 

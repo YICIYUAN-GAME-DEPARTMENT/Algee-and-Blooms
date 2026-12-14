@@ -681,8 +681,8 @@ func _build_wall_ao_layer(
 			if not against_wall and not against_dropoff:
 				continue
 
-			var scale_y: float = 0.50
-			var alpha_mul: float = 0.44
+			var scale_y: float = 0.54
+			var alpha_mul: float = 0.42
 			if against_wall:
 				if dir == Vector2i.UP:
 					scale_y = 1.0
@@ -693,6 +693,17 @@ func _build_wall_ao_layer(
 				else:
 					scale_y = 0.80
 					alpha_mul = 0.70
+			elif against_dropoff:
+				# 下沉空地透视：北侧坡壁落影加深，南侧前景收口柔化
+				if dir == Vector2i.UP:
+					scale_y = 0.88
+					alpha_mul = 0.64
+				elif dir == Vector2i.DOWN:
+					scale_y = 0.38
+					alpha_mul = 0.24
+				else:
+					scale_y = 0.54
+					alpha_mul = 0.42
 
 			var sp: Sprite2D = Sprite2D.new()
 			sp.texture = strip_tex
