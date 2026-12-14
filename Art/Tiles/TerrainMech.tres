@@ -4,7 +4,7 @@
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_5fftr"]
 texture = ExtResource("1_fpwsc")
-texture_region_size = Vector2i(32, 32)
+texture_region_size = Vector2i(96, 96)
 0:0/0 = 0
 0:0/0/terrain_set = 0
 0:0/0/terrain = 0
@@ -994,7 +994,7 @@ texture_region_size = Vector2i(32, 32)
 46:2/0/terrains_peering_bit/top_right_corner = 0
 
 [resource]
-tile_size = Vector2i(32, 32)
+tile_size = Vector2i(96, 96)
 terrain_set_0/mode = 0
 terrain_set_0/terrain_0/name = "mech_blob47"
 terrain_set_0/terrain_0/color = Color(0.5, 0.3, 0.3, 1)
