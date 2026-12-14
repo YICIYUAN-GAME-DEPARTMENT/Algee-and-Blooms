@@ -151,7 +151,7 @@
 | [docs/development/关卡制作指南.md](docs/development/关卡制作指南.md) | 设计者：新建 / 摆放 / 校验关卡 |
 | [docs/planning/正式上线待办.md](docs/planning/正式上线待办.md) | 正式上线路线、算法核心与 P0/P1/P2 待办（**规划稿，非权威**；算法进度停留在 2026-11-27，见现行手册） |
 | [docs/planning/随机关卡算法-当前形态与使用指南.md](docs/planning/随机关卡算法-当前形态与使用指南.md) | 现行算法总览与工具手册：evolution 主线（骨架 / 定向变异 / 反事实 / 模拟退火）、验证器地图、EvolutionBench 等入口、已知边界（**现状说明，非权威**；取代 v4–v6.2） |
-| [docs/planning/章节演进与新机关扩展方案.md](docs/planning/章节演进与新机关扩展方案.md) | 章节循环、三步引导、新机关算法压力三档评估与 C（钥匙门）/ B（凋谢阻挡花丛）/ A1（一次性触发花）扩展路线（**规划稿，非权威**；算法假设基于已归档的 v6.2） |
+| [docs/planning/章节演进与新机关扩展方案.md](docs/planning/章节演进与新机关扩展方案.md) | 章节循环、三步引导、基于 evolution 主线的 Phase 0 底座收口与 B（凋谢花丛）/ A1（最简瞬发花）/ C（钥匙门）工程扩展路线（**规划稿，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/README.md) | 归档索引：v3 及 v4–v6.2 算法规划旧稿、评分训练集、状态机等（**已过时，仅历史**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
