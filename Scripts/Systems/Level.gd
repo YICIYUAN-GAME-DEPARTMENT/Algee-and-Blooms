@@ -225,7 +225,7 @@ func _ready() -> void:
 	_hud.set_hint_available(true)
 	if generated_active:
 		_hud.set_generated_seed(GameManager.generated_seed)
-		if BuildInfo.is_qa():
+		if BuildInfo.is_qa() or BuildInfo.is_dev():
 			_hud.set_difficulty(GameManager.generated_score, GameManager.generated_steps,
 					GameManager.generated_model_label(), GameManager.generated_generator_label(),
 					GameManager.generated_score_tier_label(), GameManager.generated_generation_mode,
@@ -246,7 +246,7 @@ func _ready() -> void:
 		_hud.set_tags([])
 	_set_head_anchor()
 	_sync_player_layer(false)
-	if generated_active and BuildInfo.is_qa():
+	if generated_active and (BuildInfo.is_qa() or BuildInfo.is_dev()):
 		var cam := get_node_or_null("Cam") as Camera2D
 		var zoom_value := cam.zoom.x if cam != null else 1.0
 		print("[GeneratedLevel] board=%s origin=%s floor=%d foods=%d mechs=%d L0=%d trail=%d goal=%s zoom=%.2f" % [
@@ -294,7 +294,7 @@ func _process(_delta: float) -> void:
 func _refresh_generated_difficulty() -> void:
 	if not generated_active:
 		return
-	if BuildInfo.is_qa():
+	if BuildInfo.is_qa() or BuildInfo.is_dev():
 		_hud.set_difficulty(GameManager.generated_score, GameManager.generated_steps,
 				GameManager.generated_model_label(), GameManager.generated_generator_label(),
 				GameManager.generated_score_tier_label(), GameManager.generated_generation_mode,
@@ -1468,7 +1468,7 @@ func _on_rating_submitted(score: int, confidence: String, notes: String) -> void
 	if not _rating_finalized:
 		var result := "win" if finished else ("deadlock" if _failed else "abandoned")
 		_finalize_rating_attempt(result)
-	var safe_notes := notes if BuildInfo.is_qa() else ""
+	var safe_notes := notes if (BuildInfo.is_qa() or BuildInfo.is_dev()) else ""
 	Telemetry.submit_rating(_attempt_id, score, confidence, safe_notes)
 	if is_instance_valid(_hud):
 		_hud.set_rating_recorded(score)

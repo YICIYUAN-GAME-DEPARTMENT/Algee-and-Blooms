@@ -179,6 +179,8 @@ func _refresh_privacy() -> void:
 	_privacy_toggle.disabled = BuildInfo.is_qa()
 	if BuildInfo.is_qa():
 		_privacy_hint.text = "QA 通道：运行期记录到本机，不写入玩家设置。"
+	elif BuildInfo.is_dev():
+		_privacy_hint.text = "开发通道：运行期默认记录到本机，不写入玩家设置。" if granted else "开发通道：本次运行已临时关闭记录，不写入玩家设置。"
 	elif granted:
 		_privacy_hint.text = "已开启：仅记录随机关卡布局与结果，保存在本机；可随时关闭并删除。"
 	elif Telemetry.consent == Telemetry.Consent.DENIED:

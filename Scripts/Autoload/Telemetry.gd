@@ -3,7 +3,7 @@ extends Node
 ## Telemetry — 同意门控的本地遥测 facade（Autoload）
 ## ----------------------------------------------------------------------------
 ## release 默认 UNKNOWN：未同意不写任何事件/不生成 install_id。
-## QA 运行期视为 GRANTED，但不把同意状态写入 settings。
+## QA 与编辑器 dev 运行期视为 GRANTED，但不把同意状态写入 settings。
 ## 事件格式见 docs/planning/导出包生产化实施细则.md §5.3。
 ## ============================================================================
 
@@ -25,9 +25,9 @@ func _ready() -> void:
 	session_id = _new_uuid()
 	TelemetryStore.cleanup()
 	consent = int(SettingsManager.telemetry_consent)
-	if BuildInfo.is_qa():
+	if (BuildInfo.is_qa() or BuildInfo.is_dev()) and not GameManager.automation_run:
 		consent = Consent.GRANTED
-	if consent == Consent.GRANTED:
+	if consent == Consent.GRANTED and DisplayServer.get_name() != "headless":
 		_ensure_install_id()
 		_ensure_session_start(false)
 
@@ -42,7 +42,7 @@ func can_collect() -> bool:
 
 
 func set_consent(state: int, source: String) -> void:
-	if BuildInfo.is_qa():
+	if BuildInfo.is_qa() or BuildInfo.is_dev():
 		consent = state
 		if state == Consent.GRANTED:
 			_ensure_install_id()

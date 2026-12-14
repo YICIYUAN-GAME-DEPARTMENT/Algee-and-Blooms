@@ -365,7 +365,7 @@ func set_rating_recorded(score: int) -> void:
 	_rating_result.visible = true
 	if score < 0:
 		_rating_result.text = "已跳过"
-	elif BuildInfo.is_qa():
+	elif BuildInfo.is_qa() or BuildInfo.is_dev():
 		_rating_result.text = "已记录：你的 %d" % score
 	else:
 		_rating_result.text = "已记录，谢谢！"
@@ -388,7 +388,7 @@ func _reset_rating_panel() -> void:
 	# 评分卡只在随机关卡且已同意遥测时显示；release 不收集自由文本备注。
 	_rating_card.visible = GameManager.generated_mode and Telemetry.can_collect()
 	_rating_option.visible = true
-	_rating_note.visible = BuildInfo.is_qa()
+	_rating_note.visible = BuildInfo.is_qa() or BuildInfo.is_dev()
 	_rating_buttons.visible = true
 	_rating_result.visible = false
 	_rating_option.disabled = false
