@@ -24,7 +24,7 @@ const WALL_TS_UID := "uid://dbo1r0lej0lvf"
 const MECH_TEX_UID := "uid://c101km362fno0"
 const WALL_TEX_UID := "uid://3u0mjlasj55t"
 
-const CELL := Vector2i(32, 32)
+const CELL := Vector2i(96, 96)
 ## 8 邻接位序（0=TL 1=T 2=TR 3=L 4=R 5=BL 6=B 7=BR，与地板参考一致）
 const DIRS := [
 	TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
@@ -90,14 +90,16 @@ func _build_tileset(tex_path: String, out_path: String, rows: int, tname: String
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
 	src.texture_region_size = CELL
+	var col_masks := _load_col_masks(tex_path)
+	var col_count := col_masks.size()
 	for row in rows:
-		for col in 47:
+		for col in col_count:
 			var coords := Vector2i(col, row)
 			src.create_tile(coords)
 			var td := src.get_tile_data(coords, 0)
 			td.terrain_set = tset
 			td.terrain = terr
-			var m := _col_masks[col]
+			var m := col_masks[col]
 			for i in 8:
 				td.set_terrain_peering_bit(DIRS[i], terr if (m & (1 << i)) else -1)
 	ts.add_source(src, 0)
@@ -107,7 +109,23 @@ func _build_tileset(tex_path: String, out_path: String, rows: int, tname: String
 		push_error("%s 保存失败 err=%d" % [out_path, err])
 		return
 	_patch_tres(out_path, ts_uid, tex_uid, tex_path)
-	print("%s 已生成（%d 列 × %d 行）" % [out_path, 47, rows])
+	print("%s 已生成（%d 列 × %d 行）" % [out_path, col_count, rows])
+
+
+## 优先读取贴图旁的 .masks.json（支持 col>=47 额外变体列），否则回退基础 47 列掩码
+func _load_col_masks(tex_path: String) -> Array[int]:
+	var mask_path := tex_path + ".masks.json"
+	if FileAccess.file_exists(mask_path):
+		var f := FileAccess.open(mask_path, FileAccess.READ)
+		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		f.close()
+		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("col_masks"):
+			var out: Array[int] = []
+			for raw in parsed["col_masks"]:
+				out.append(int(raw))
+			if out.size() >= 47:
+				return out
+	return _col_masks
 
 
 ## 补写：gd_resource uid 头 + ext_resource 缺 uid 时补贴图 uid（ResourceSaver 可能省略）
