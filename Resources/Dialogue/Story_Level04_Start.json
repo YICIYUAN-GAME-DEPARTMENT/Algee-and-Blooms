@@ -4,17 +4,17 @@
     
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "wonder",
       "text": "查理快看！那朵花好像长得不太一样！"
     },
     {
       "speaker": "charlie",
-      "pose": "normal",
+      "pose": "alert",
       "text": "注意到了，这也许是新种类的花，我的数据库里没有相关记录。"
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "panic",
       "text": "等等！啊啊啊！这些花怎么在变多啊！"
     },
     {

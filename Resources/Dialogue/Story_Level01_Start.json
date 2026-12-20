@@ -3,7 +3,7 @@
   "lines": [
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "wonder",
       "text": "查理，看！那里有一朵蓝色的花!"
     },
     {
@@ -23,7 +23,7 @@
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "花……明明花粉对我来说是剧毒，你还叫我来采花……"
     },
     {
@@ -33,7 +33,7 @@
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "知道啦、知道啦。可是你打开维生装置的时候也不能移动，我们又要怎么过去呢？"
     },
     {

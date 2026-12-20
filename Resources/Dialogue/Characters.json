@@ -3,13 +3,19 @@
     "algee": {
       "name": "阿吉",
       "poses": {
-        "normal": "res://Art/Portraits/Algee_illusitration.png"
+        "normal": "res://Art/Portraits/Algee_illusitration.png",
+        "worried": "res://Art/Portraits/Algee_worried.png",
+        "panic": "res://Art/Portraits/Algee_panic.png",
+        "happy": "res://Art/Portraits/Algee_happy.png",
+        "wonder": "res://Art/Portraits/Algee_wonder.png"
       }
     },
     "charlie": {
       "name": "查理",
       "poses": {
-        "normal": "res://Art/Portraits/Charlie_illusitration.png"
+        "normal": "res://Art/Portraits/Charlie_illusitration.png",
+        "alert": "res://Art/Portraits/Charlie_alert.png",
+        "deadlock": "res://Art/Portraits/Charlie_deadlock.png"
       }
     }
   }

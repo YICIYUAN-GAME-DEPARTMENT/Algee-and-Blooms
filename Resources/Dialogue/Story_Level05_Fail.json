@@ -3,7 +3,7 @@
   "lines": [
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "明明就差一点……"
     },
     {
@@ -18,12 +18,12 @@
     },
     {
       "speaker": "charlie",
-      "pose": "normal",
+      "pose": "deadlock",
       "text": "如果你从一·开·始就踩着这些花走，也许根本就不会陷入困境。"
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "呜……"
     }
   ]

@@ -160,7 +160,7 @@ World（从底到顶）
 | **Step C** | 内置生图 + 精修 | **5 张** + 精修 | ✅ 已完成 | `CONCEPT_05b`、粗描边精灵 + 去尾阿吉（`360×704`）、整株蓝花（`136×172`）、细软管（`12.5px`）、Splatmap 世界坐标草土混合与 7 件自然道具 | 实机画面零锯齿、零象限撕裂、障碍强区分 |
 | **Step D** | Flow `0 点数` | **2 张** + 融合算法 | ✅ 已完成 | `CONCEPT_05c` / `06b` 下沉概念图 + **47-Blob 2.0 双框骨架** + **第 1 幕凹坑空地地板 47-Blob** + 大俯角查理 + 北/南 AO 适配 | 彻底去掉浮空蛋糕南崖壁，相连土坪与北坡水平接缝零撕裂，`Charlie-Default.png` 大俯角贴合棋盘 |
 | **Wave 2** | Flow `0 点数` | `BG.png` ✅ + 叶毯/散件 2 张 ✅ | ✅ 已完成 | 锚定 `CONCEPT_05c` 的密林背景 `BG.png`（`1920×1080`）+ **四方连续深绿叶毯与白底散件 → 2.0 双框 SDF 合成粉花 3 阶段（`5184×288`，54×3）** + `TerrainMech.tres` | **阶段大里程碑达成**：`L1–L7` 与随机关完成第 1 幕 `96×96` 路线 B 成品级全套换皮（`8/8 PASS`） |
-| **Wave 3** | Flow `0 点数`（含 `修改`） | **3 张** + 局部 `修改` 差分 | ⏳ 待开始 | 新版阿吉正式立绘 + `修改` 锁躯干多表情差分 + 新版查理正式立绘 + 查理 0 额度 CRT 表情 | AVG 对话系统升级至新设定全表情（[Characters.json](../../Resources/Dialogue/Characters.json)） |
+| **Wave 3** | Flow `0 点数`（含 `修改`） | **2 主图 + 6 `修改` 差分** | ✅ 已完成 | 新版做旧阿吉正式立绘 + `修改` 锁躯干 4 表情（`worried/panic/happy/wonder`）+ 新版查理正式立绘 + 2 CRT 表情（`alert/deadlock`） | 8 张 `1086×1448` 透明 PNG（`alphaDiff=0`）全数接入 [Characters.json](../../Resources/Dialogue/Characters.json) 与 12 份 `Story_*.json`（`VERIFY_WAVE3_PORTRAITS PASS=156 FAIL=0`） |
 | **Wave 4** | Flow `0 点数` | **1–2 张** | ⏳ 待开始 | 新版主菜单/选关背景 `MainMenu_Bg.png` +（可选）手账纸纹底图 | 门面视觉与局内设定完全统一 |
 | **Wave 5** | Flow `0 点数` | 按需每幕 **4–5 张** | ⏳ 待开始 | 第 2 幕高架（`elevated`）/ 第 3 幕地铁温室（`recessed`）/ 第 4 幕档案库（`recessed`），全部按 2.0 双框骨架重绘 | 扩展多章节生态，主角/实体/管道/粉花全复用 |
 
@@ -260,16 +260,16 @@ World（从底到顶）
    - [x] 引入确定性 Fisher-Yates 乱序扫描（消除左上角稀有偏置）、`±12%` 弹性冷却微抖动与 3 档选取（完全就绪 → 柔化半就绪 → 多格让位或单格最远最久兜底）；10 粒 seed 实测分布均衡（`T1: 86 / T2: 48 / T3: 47 / T4: 19`，`T4` 最小间距 `3.16` 格，`VerifyDiversity PASS=81 FAIL=0`）。
 - **Wave 2 出口（✅ 已验证）**：`dotnet build`（0 警告 0 错误）、`VerifyPhaseAll`（`PASS=73 FAIL=0`）、`VerifyDiversity`（`PASS=81 FAIL=0`）、Godot `--import`、全量 mipmaps、`inspect_art_assets.mjs --scan-art`（`8 passed, 0 warned`）与 `LevelSolver.tscn`（`SOLVABLE=6 UNSOLVABLE=0 UNKNOWN=1 MODEL_ERROR=0`）全部通过。
 
-### Wave 3 · 新设定主角正式立绘 & AVG 全表情（第 3 个 5h 窗口：主力 3 张 + 缓冲 2–3 张）
+### Wave 3 · 新设定主角正式立绘 & AVG 全表情（Google Flow `0 点数`，✅ 已完成）
 
-1. **新版阿吉正式立绘 `normal`（1 张）**：
-   - 纯白底全身/大半身立绘，整合 `人设卡-阿吉-Algee.md` + `SHEET_05_Algee_Worn.jpg` + `SHEET_05b_Algee_Worn_ReportRef.jpg` 全部做旧细节（单侧膝盖与对侧手肘补丁、银灰修补胶带、斜挎腰带青蓝标本瓶 + 露出一角方格研究报告、5 枚银色气瓶不被遮挡），替换 `Art/Portraits/Algee_illusitration.png`。
-2. **新版阿吉 `2×2` 头部表情差分表（1 张）**：
-   - 引用刚定稿的新版阿吉立绘，在白底 `2×2` 网格中仅生成 4 种头部表情：`worried`（倒八字眉担忧）、`panic`（冷汗惊呼）、`happy`（雀跃微笑）、`wonder`（好奇闪亮眼），本地裁切对齐贴回 `normal` 身体，1 张额度补齐 5 套 AVG 立绘。
-3. **新版查理正式立绘 `normal`（1 张）**：
-   - 纯白底 3/4 正侧立绘，统一路线 B 手绘墨线水彩质感，补齐顶部斜置青蓝像素 `:)` CRT 屏、正面 `AED + 白心闪电`、装甲计数划痕 `||||`、右下青蓝角块、右侧双气瓶与黑青脐带管，替换 `Art/Portraits/Charlie_illusitration.png`。
-4. **查理多表情 `alert` (`:o`) 与 `deadlock` (`x_x`)（0 额度）**：
-   - 本地脚本直接替换新版查理 CRT 屏幕区域的像素颜文字，接入 [Characters.json](../../Resources/Dialogue/Characters.json)。
+1. **新版阿吉正式立绘 `normal`（✅ 已完成）**：
+   - 经 Flow（`Nano Banana 3`, `3:4`, `2K`, `0 点数`）基于 `SHEET_05_Algee_Worn.jpg` + `SHEET_01_Characters_Anchor.jpg` 生成并验收：全 8 项硬锚点、**5 枚银瓶全部竖置无遮挡**、对侧不对称补丁（左肘/右膝）、银灰胶带、腰带青蓝花瓣标本瓶与方格研究报告纸角齐全；覆写替换 `Art/Portraits/Algee_illusitration.png`（保留 `.import` UID）。
+2. **新版阿吉 4 表情差分（Flow `修改` 独立分支 · ✅ 已完成）**：
+   - 从定稿原版 `normal` 独立分支调用 Flow `修改` 生成 `worried`（倒八字担忧眉 + 汗滴）、`panic`（惊呼大张嘴 + 4 滴漫画汗滴）、`happy`（笑眼灿烂大笑）、`wonder`（星眸小圆 `o` 嘴）；经 [process_wave3_portraits.mjs](../../tools/art/process_wave3_portraits.mjs) 以羽化面部/头盔内蒙版回贴至 `normal` 身体，实现 `alphaDiff=0`（95.5% 像素完全锁定），输出 `Algee_worried/panic/happy/wonder.png`（均 `1086×1448`）。
+3. **新版查理正式立绘 `normal`（✅ 已完成）**：
+   - 基于 `SHEET_01_Characters_Anchor.jpg` + 阿吉新立绘笔触锚点生成，补齐全部 7 项硬锚点（`||||/` 计数划痕、斜置 `:)` CRT 屏、`AED` + 白心闪电、双镜头与遥测小屏、L 型青蓝折板、双半透明气瓶、三角履带与黑青供氧管）；覆写替换 `Art/Portraits/Charlie_illusitration.png`（保留 `.import` UID）。
+4. **查理 2 态 CRT 表情 `alert` (`:o`) 与 `deadlock` (`x_x`)（Flow `修改` + 屏区锁定 · ✅ 已完成）**：
+   - 从查理 `normal` 独立分支生成保留自然透视与像素辉光的 `:o` 与 `x_x`，由脚本仅合成 CRT 玻璃屏内区域（`alphaDiff=0`，98.0% 车身像素锁定），输出 `Charlie_alert.png` / `Charlie_deadlock.png`（均 `1086×1448`），8 张全数开启 `mipmaps/generate=true` 并接入 [Characters.json](../../Resources/Dialogue/Characters.json) 与全部 12 份 `Story_*.json`（只改 `pose` 字段）。
 
 ### Wave 4 · 新设定门面主视觉与收尾（第 4 个 5h 窗口：主力 1–2 张 + 缓冲 2 张）
 
@@ -311,8 +311,9 @@ World（从底到顶）
 - **清晨密林动态混沌光雾与平滑草土**：`GodRays.gdshader`（`z=4`，40° 左上斜射 + 双层域扭曲 + 非公约倍频混沌光束 + 微浮尘）、`MorningMist.gdshader`（`z=2`，三层域扭曲流场薄雾，中心 `0.036` / 林缘 `0.128`）、`BoardWatercolor.gdshader` 45° 旋转双八度柔化噪声（`grass_edge_softness=0.115`）。
 - **障碍多样性调度器**：`LevelDecorator.gd` 落地 4 级稀有度灵活令牌桶冷却（`RARITY_TIERS`）+ 2D 最小排斥间距 + 确定性乱序扫描（10 seed `VerifyDiversity PASS=81 FAIL=0`）。
 
+- **Wave 3（主角正式立绘 & AVG 全表情，`A-09` · ✅ 已完成）**：全部经 Google Flow `Nano Banana 3`（`2K`, `0` 点数）产出，共 8 张 `1086×1448` 透明 PNG（阿吉 `normal/worried/panic/happy/wonder` + 查理 `normal/alert/deadlock`），经 [process_wave3_portraits.mjs](../../tools/art/process_wave3_portraits.mjs) 锁定 `alphaDiff=0`（零白毛边、零切换跳动），全数开启 mipmaps、注册 [Characters.json](../../Resources/Dialogue/Characters.json) 并接入 12 份 `Story_*.json`（`VERIFY_WAVE3_PORTRAITS PASS=156 FAIL=0`）。
+
 ### 6.2 待办路线（按优先级推进）
-1. **Wave 3（下一优先级 · 立绘与 AVG 全表情）**：利用 Flow `Nano Banana 3` 零积分与 `修改` 局部锁躯干能力，重绘新版做旧宇航服阿吉正式立绘 + 4 表情差分（`worried / panic / happy / wonder`），重绘新版查理立绘 + 0 额度 CRT 表情（`alert / deadlock`），接入 [Characters.json](../../Resources/Dialogue/Characters.json)。
-2. **Wave 4（门面主视觉）**：严格对齐 Wave 3 新版阿吉/查理立绘与零动物红线，重绘 `16:9` 主菜单/选关背景 `Art/UI/MainMenu_Bg.png`（及可选手账水彩纸纹底图）。
-3. **Wave 5（第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
-4. **实机体验验收项**：用户确认第 1 幕手工关与随机关中大树桩/高树虚化、晨雾/丁达尔浓度、以及多 seed 障碍稀有度节奏，如需微调直接改 `ACT_PRESETS[1]` / `RARITY_TIERS` 或 Shader uniforms 即可。
+1. **Wave 4（下一优先级 · 门面主视觉）**：严格对齐 Wave 3 新版阿吉/查理立绘与零动物红线，经 Google Flow 重绘 `16:9` 主菜单/选关背景 `Art/UI/MainMenu_Bg.png`（及可选手账水彩纸纹底图）。
+2. **Wave 5（第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
+3. **实机体验验收项**：用户确认第 1 幕手工关与随机关中大树桩/高树虚化、晨雾/丁达尔浓度、多 seed 障碍稀有度节奏，以及 Wave 3 AVG 剧情切换表情的观感，如需微调直接改 `ACT_PRESETS[1]` / `RARITY_TIERS` 或 Shader uniforms 即可。

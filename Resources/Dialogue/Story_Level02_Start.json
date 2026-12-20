@@ -3,12 +3,12 @@
   "lines": [
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "wonder",
       "text": "看，前面还有一朵蓝色的花！"
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "可是距离这么远，我们的管道不够长，我过不去呢。"
     },
     {
@@ -18,7 +18,7 @@
     },
     {
       "speaker": "algee",
-      "pose": "normal",
+      "pose": "worried",
       "text": "连花瓣都不能放过啊……"
     },
     {
