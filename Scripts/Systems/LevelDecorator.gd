@@ -17,13 +17,25 @@ const SHADER_BOARD_WATERCOLOR := "res://Resources/Shaders/BoardWatercolor.gdshad
 const SHADER_DAPPLED_LIGHT := "res://Resources/Shaders/DappledLight.gdshader"
 const SHADER_ACT_COLOR_GRADE := "res://Resources/Shaders/ActColorGrade.gdshader"
 const SHADER_LINE_BOIL := "res://Resources/Shaders/LineBoil.gdshader"
+const SHADER_RIM_VOID_FADE := "res://Resources/Shaders/RimVoidFade.gdshader"
+const SHADER_GOD_RAYS := "res://Resources/Shaders/GodRays.gdshader"
+const SHADER_MORNING_MIST := "res://Resources/Shaders/MorningMist.gdshader"
 
 const BIOME_CYAN := Color("#45D8E8")
+
+## 4 级稀有度令牌桶默认配置（单道具可在 ACT_PRESETS 中覆写 cooldown / min_dist / weight / soft_ratio / count_decay）
+const RARITY_TIERS: Dictionary = {
+	1: {"name": "common",   "cooldown": 2.0,  "min_dist": 2.0, "weight": 1.00, "soft_ratio": 0.65, "count_decay": 0.85},
+	2: {"name": "uncommon", "cooldown": 4.0,  "min_dist": 3.0, "weight": 0.78, "soft_ratio": 0.70, "count_decay": 0.75},
+	3: {"name": "featured", "cooldown": 6.0,  "min_dist": 4.0, "weight": 0.56, "soft_ratio": 0.75, "count_decay": 0.65},
+	4: {"name": "landmark", "cooldown": 10.0, "min_dist": 6.0, "weight": 0.34, "soft_ratio": 0.80, "count_decay": 0.50},
+}
 
 ## 1-4 幕视觉预设（对齐 docs/art/风格圣经与锚点索引.md §2/§4 与执行方案 §2.3）
 const ACT_PRESETS: Dictionary = {
 	1: {
 		"name": "静默密林",
+		"void_color": Color("#000000"),
 		"shadow_color": Color("#2A3328"),
 		"sun_color": Color(1.0, 0.96, 0.84, 1.0),
 		"light_strength": 0.14,
@@ -43,22 +55,54 @@ const ACT_PRESETS: Dictionary = {
 		"path_blend_tex": "",
 		"grass_seamless_tex": "res://Art/Tiles/TILE_Act1_GrassSeamless.png",
 		"hide_obstacle_tiles_when_props_ready": true,
+		"morning_atmosphere": true,
 		"decal_atlas_tex": "res://Art/Decals/DECALS_Act1.png",
 		"prop_specs": [
-			{"id": "act1_stump_2x2", "size": Vector2i(2, 2), "tex": "res://Art/Props/PROP_Act1_Stump_2x2.png", "overhang_px": 20.0},
-			{"id": "act1_log_2x1", "size": Vector2i(2, 1), "tex": "res://Art/Props/PROP_Act1_Log_2x1.png", "overhang_px": 18.0},
-			{"id": "act1_stump_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Stump_1x1.png", "overhang_px": 16.0},
+			{"id": "act1_megarocks_2x2", "size": Vector2i(2, 2), "tex": "res://Art/Props/PROP_Act1_MegaRocks_2x2.png", "overhang_px": 20.0, "tier": 3},
+			{"id": "act1_log_2x1", "size": Vector2i(2, 1), "tex": "res://Art/Props/PROP_Act1_Log_2x1.png", "overhang_px": 18.0, "tier": 2},
+			{"id": "act1_stump_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Stump_1x1.png", "overhang_px": 16.0, "tier": 2},
+		],
+		"prop_pool_l": [
+			{"id": "act1_corner_a_l", "size": Vector2i(2, 2), "tex": "res://Art/Props/PROP_Act1_CornerA_L.png", "overhang_px": 20.0, "tier": 2},
+			{"id": "act1_corner_b_l", "size": Vector2i(2, 2), "tex": "res://Art/Props/PROP_Act1_CornerB_L.png", "overhang_px": 22.0, "tier": 2},
+		],
+		"prop_pool_3x1": [
+			{"id": "act1_longlog_3x1", "size": Vector2i(3, 1), "tex": "res://Art/Props/PROP_Act1_LongLog_3x1.png", "overhang_px": 18.0, "tier": 3},
+		],
+		"prop_pool_2x1": [
+			{"id": "act1_stump_root_2x1", "size": Vector2i(2, 1), "tex": "res://Art/Props/PROP_Act1_Stump_2x2.png", "overhang_px": 96.0, "tier": 4},
+			{"id": "act1_twintree_2x1", "size": Vector2i(2, 1), "tex": "res://Art/Props/PROP_Act1_TwinTree_2x1.png", "overhang_px": 112.0, "tier": 4},
+			{"id": "act1_log_2x1", "size": Vector2i(2, 1), "tex": "res://Art/Props/PROP_Act1_Log_2x1.png", "overhang_px": 18.0, "tier": 2},
+		],
+		"prop_pool_1x2": [
+			{"id": "act1_vertlog_1x2", "size": Vector2i(1, 2), "tex": "res://Art/Props/PROP_Act1_VertLog_1x2.png", "overhang_px": 18.0, "tier": 2},
+		],
+		"prop_tall_1x1": [
+			{"id": "act1_tree_a_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_TreeA_1x1.png", "overhang_px": 104.0, "tier": 3},
+			{"id": "act1_tree_b_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_TreeB_1x1.png", "overhang_px": 104.0, "tier": 3},
 		],
 		"prop_pool_1x1": [
-			{"id": "act1_stump_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Stump_1x1.png", "overhang_px": 16.0},
-			{"id": "act1_boulder_a_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_BoulderA_1x1.png", "overhang_px": 16.0},
-			{"id": "act1_boulder_b_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_BoulderB_1x1.png", "overhang_px": 16.0},
-			{"id": "act1_mossrock_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_MossRock_1x1.png", "overhang_px": 16.0},
+			{"id": "act1_stump_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Stump_1x1.png", "overhang_px": 16.0, "tier": 2},
+			{"id": "act1_boulder_a_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_BoulderA_1x1.png", "overhang_px": 16.0, "tier": 1},
+			{"id": "act1_boulder_b_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_BoulderB_1x1.png", "overhang_px": 16.0, "tier": 1},
+			{"id": "act1_mossrock_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_MossRock_1x1.png", "overhang_px": 16.0, "tier": 1},
 		],
-		"prop_landmark_1x1": {"id": "act1_sign_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Sign_1x1.png", "overhang_px": 16.0},
+		"prop_landmark_1x1": {"id": "act1_sign_1x1", "size": Vector2i(1, 1), "tex": "res://Art/Props/PROP_Act1_Sign_1x1.png", "overhang_px": 16.0, "tier": 4},
+		"rim_assets": {
+			"canopy_wide": "res://Art/Props/Rim/RIM_Act1_Canopy_Wide.png",
+			"canopy_broad": "res://Art/Props/Rim/RIM_Act1_Canopy_Broad.png",
+			"tree_clump": "res://Art/Props/Rim/RIM_Act1_Tree_Clump.png",
+			"shrub_a": "res://Art/Props/Rim/RIM_Act1_Shrub_A.png",
+			"shrub_b": "res://Art/Props/Rim/RIM_Act1_Shrub_B.png",
+			"shrub_c": "res://Art/Props/Rim/RIM_Act1_Shrub_C.png",
+			"south_low_a": "res://Art/Props/Rim/RIM_Act1_South_LowA.png",
+			"south_low_b": "res://Art/Props/Rim/RIM_Act1_South_LowB.png",
+			"outer_puff": "res://Art/Props/Rim/RIM_Act1_Outer_Puff.png",
+		},
 	},
 	2: {
 		"name": "外围高架与街区",
+		"void_color": Color("#000000"),
 		"shadow_color": Color("#2C2F30"),
 		"sun_color": Color(1.0, 0.94, 0.80, 1.0),
 		"light_strength": 0.15,
@@ -85,6 +129,7 @@ const ACT_PRESETS: Dictionary = {
 	},
 	3: {
 		"name": "沉没地铁与温室",
+		"void_color": Color("#000000"),
 		"shadow_color": Color("#1F2D3A"),
 		"sun_color": Color(0.86, 0.94, 1.0, 1.0),
 		"light_strength": 0.13,
@@ -111,6 +156,7 @@ const ACT_PRESETS: Dictionary = {
 	},
 	4: {
 		"name": "旧文明核心",
+		"void_color": Color("#000000"),
 		"shadow_color": Color("#252C34"),
 		"sun_color": Color(0.92, 0.96, 1.0, 1.0),
 		"light_strength": 0.11,
@@ -179,12 +225,14 @@ const UPRIGHT_DECAL_VARIANTS: Array[int] = [0, 1, 2, 3, 5]
 ## 运行时计算快照（供调试/验收核查，无规则副作用）
 var grass_splat_active: bool = false
 var props_only_obstacles_active: bool = false
+var outskirt_rim_count: int = 0
 var path_blend_cells: Dictionary = {}       # Vector2i -> {mask, col, alt}
 var decal_placements: Array[Dictionary] = []  # {cell, offset, rotation, flip_h, scale, variant}
 var matched_prop_slots: Array[Dictionary] = []  # {size, origin_cell, rule_id, tex, overhang_px, flip_h, scale_var, jitter}
 
 var _dappled_mat: ShaderMaterial = null
 var _motion_mats: Array[ShaderMaterial] = []
+var _occludable_props: Array[Dictionary] = []
 var _shader_cache: Dictionary = {}
 var _tex_cache: Dictionary = {}
 
@@ -234,14 +282,24 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	for mc: Vector2i in config.get("mech_centers", []):
 		blocked_decal_cells[mc] = true
 
+	# 0. 纯黑底幕 + 世界空间棋盘距离场（供外围封边羽化与光影裁剪复用）
+	world.y_sort_enabled = true
+	ground.z_index = -1
+	obstacles.z_index = -1
+	_build_void_backdrop(level_root, world, preset)
+	var dist_info: Dictionary = _build_board_dist_texture(ground, floor_set, board_origin, board_size)
+
 	# 1. Layer 2: Splatmap 双材质草土混合（首选）或 Dual-Grid 回退
 	var use_splat: bool = _has_grass_splat(preset)
 	var blend_layer: TileMapLayer = null
 	if not use_splat:
 		blend_layer = _build_path_blend(world, ground, floor_set, obstacle_set, board_origin, board_size, preset, seed_salt)
+		if blend_layer != null:
+			blend_layer.z_index = -1
 
 	# 2. Layer 3: GroundDecals + 出生点履带印 + 终点蓝花底光
 	var decals_root: Node2D = _build_ground_decals(world, ground, blend_layer, floor_set, obstacle_set, blocked_decal_cells, spawn_cell, goal_cell, trail_dir, preset, seed_salt)
+	decals_root.z_index = -1
 
 	# 3. Layer 4: 有序规则多格覆盖栈 ObstacleProps（位于 Obstacles 之上）
 	var obstacle_list: Array[Vector2i] = []
@@ -257,14 +315,20 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	# 4. 墙根/悬崖 2D 伪 AO（纯道具模式下跳过方形障碍 AO，改由道具自身柔和接触投影表现）
 	_build_wall_ao_layer(world, decals_root, obstacles, floor_set, obstacle_set, preset, props_only_obstacles_active)
 
+	# 4.5. RPG Maker 式双圈密林外围封边（贴棋盘边界生长，外缘渐暗羽化融入纯黑背景）
+	_build_outskirt_rim(world, ground, obstacles, floor_set, preset, dist_info, seed_salt)
+
 	# 5. 世界空间水彩晕染 + 纸纹 Shader（Ground 叠加 Splatmap 草土混合）
 	_apply_watercolor_shader(ground, obstacles, blend_layer, preset, use_splat, floor_set, obstacle_set, board_origin, board_size, spawn_cell, goal_cell, seed_salt)
 
 	# 6. 偏色接触阴影（Algee / Charlie / Goal / Food / Mechanism）
 	_apply_contact_shadows(config, preset)
 
-	# 7. 动态斑驳光影叠层（World 下 z_index=3）
-	_build_dappled_light(world, board_origin, board_size, preset, reduced_motion)
+	# 7. 动态斑驳光影叠层（World 下 z_index=3，按距离场裁剪防止纯黑背景出现矩形光片边界）
+	_build_dappled_light(world, board_origin, board_size, preset, reduced_motion, dist_info)
+
+	# 7.5. 清晨密林薄雾（z_index=2）与混沌丁达尔斜射光束（z_index=4）
+	_build_morning_atmosphere(world, board_origin, board_size, preset, reduced_motion, dist_info)
 
 	# 8. 全屏幕次调色与柔暗角（CanvasLayer layer=5）
 	_build_act_grade_layer(level_root, preset)
@@ -277,27 +341,33 @@ func apply(level_root: Node, config: Dictionary) -> void:
 func cleanup(level_root: Node, world: Node2D) -> void:
 	_dappled_mat = null
 	_motion_mats.clear()
+	_occludable_props.clear()
 	grass_splat_active = false
 	props_only_obstacles_active = false
+	outskirt_rim_count = 0
 	path_blend_cells.clear()
 	decal_placements.clear()
 	matched_prop_slots.clear()
 
 	if world != null:
+		var bg_node: CanvasItem = world.get_node_or_null("Bg") as CanvasItem
+		if bg_node != null:
+			bg_node.visible = true
 		var obs_layer: TileMapLayer = world.get_node_or_null("Obstacles") as TileMapLayer
 		if obs_layer != null:
 			obs_layer.self_modulate = Color.WHITE
-		for node_name: String in ["GroundPathBlend", "GroundDecals", "WallAoLayer", "ObstacleProps", "DappledLightOverlay"]:
+		for node_name: String in ["OutskirtRimBack", "OutskirtRimFront", "GroundPathBlend", "GroundDecals", "WallAoLayer", "ObstacleProps", "MorningMistOverlay", "DappledLightOverlay", "GodRaysOverlay"]:
 			var old_node: Node = world.get_node_or_null(node_name)
 			if old_node != null:
 				world.remove_child(old_node)
 				old_node.queue_free()
 
 	if level_root != null:
-		var old_grade: Node = level_root.get_node_or_null("ActGradeLayer")
-		if old_grade != null:
-			level_root.remove_child(old_grade)
-			old_grade.queue_free()
+		for layer_name: String in ["VoidBackdropLayer", "ActGradeLayer"]:
+			var old_layer: Node = level_root.get_node_or_null(layer_name)
+			if old_layer != null:
+				level_root.remove_child(old_layer)
+				old_layer.queue_free()
 
 
 ## 同步「减少动态效果」设置到所有受控动态 Shader
@@ -313,13 +383,18 @@ func set_reduced_motion(enabled: bool) -> void:
 	_motion_mats = alive
 
 
-## 有序规则多格覆盖栈：严格按 2x2 -> 2x1（横向防连拼）-> 1x1（稀有路牌 + 4 类自然道具防同邻）优先级匹配障碍格。
+## 有序规则多格覆盖栈 + 4 级稀有度灵活令牌桶冷却 + 2D 最小排斥间距 + 确定性乱序扫描。
 func match_obstacle_props(obstacle_cells: Array, seed_salt: int, act_id: int = 1) -> Array[Dictionary]:
 	var preset: Dictionary = get_act_preset(act_id)
 	var specs: Array = preset.get("prop_specs", [])
 	var spec_2x2: Dictionary = _find_prop_spec(specs, Vector2i(2, 2), "prop_2x2")
 	var spec_2x1: Dictionary = _find_prop_spec(specs, Vector2i(2, 1), "prop_2x1")
 	var spec_1x1_fallback: Dictionary = _find_prop_spec(specs, Vector2i(1, 1), "prop_1x1")
+	var pool_l: Array = _filter_existing_specs(preset.get("prop_pool_l", []))
+	var pool_3x1: Array = _filter_existing_specs(preset.get("prop_pool_3x1", []))
+	var pool_2x1: Array = _filter_existing_specs(preset.get("prop_pool_2x1", []))
+	var pool_1x2: Array = _filter_existing_specs(preset.get("prop_pool_1x2", []))
+	var pool_tall_1x1: Array = _filter_existing_specs(preset.get("prop_tall_1x1", []))
 	var pool_1x1: Array = preset.get("prop_pool_1x1", [])
 	var landmark_1x1: Dictionary = preset.get("prop_landmark_1x1", {})
 
@@ -338,109 +413,324 @@ func match_obstacle_props(obstacle_cells: Array, seed_salt: int, act_id: int = 1
 
 	var occupied: Dictionary = {}
 	var results: Array[Dictionary] = []
+	var has_2x2_tex: bool = _spec_tex_exists(spec_2x2)
 
-	# Pass 1: 2x2 古树桩
-	for c: Vector2i in sorted_cells:
-		var footprint: Array[Vector2i] = [
-			c,
-			c + Vector2i(1, 0),
-			c + Vector2i(0, 1),
-			c + Vector2i(1, 1),
-		]
-		if _can_place_footprint(footprint, obs_set, occupied):
-			_mark_occupied(footprint, occupied)
+	# 灵活令牌桶全局状态（100% 确定性纯局部变量，按占地格数累加全局积分）
+	var bucket_state: Dictionary = {
+		"total_score": 0.0,
+		"last_score": {},
+		"placed_positions": {},
+		"placed_count": {},
+	}
+
+	# Pass 1: 满底 2x2 盘根巨石阵（冷却未满时自动让位给更小形态）
+	if has_2x2_tex:
+		var pool_2x2: Array = [spec_2x2]
+		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x1001):
+			var fp: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
+			if not _can_place_footprint(fp, obs_set, occupied):
+				continue
+			var center_v := Vector2(c) + Vector2(0.5, 0.5)
+			var chosen_2x2: Dictionary = _pick_prop_token_bucket(pool_2x2, center_v, bucket_state, seed_salt ^ 0x1100, true)
+			if chosen_2x2.is_empty():
+				continue
+			_mark_occupied(fp, occupied)
+			_commit_prop_bucket(chosen_2x2, center_v, fp.size(), bucket_state)
 			results.append({
 				"size": Vector2i(2, 2),
 				"origin_cell": c,
-				"rule_id": str(spec_2x2.get("id", "prop_2x2")),
-				"tex": str(spec_2x2.get("tex", "")),
-				"overhang_px": clampf(float(spec_2x2.get("overhang_px", 20.0)), 16.0, 24.0),
+				"rule_id": str(chosen_2x2.get("id", "prop_2x2")),
+				"tier": int(chosen_2x2.get("tier", 3)),
+				"tex": str(chosen_2x2.get("tex", "")),
+				"overhang_px": clampf(float(chosen_2x2.get("overhang_px", 20.0)), 16.0, 140.0),
 				"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x1111) > 0.5,
 				"scale_var": 0.98 + _hash_01(c.x, c.y, seed_salt ^ 0x1122) * 0.06,
 				"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x1133) - 0.5) * 4.0, 0.0),
+				"footprint": fp,
 			})
 
-	# Pass 2: 2x1 完整倒木（横向，禁止两根倒木正交相邻防止三连重复）
-	var log_cells: Dictionary = {}
-	var log_candidates: Array[Vector2i] = []
-	for c: Vector2i in sorted_cells:
-		var footprint: Array[Vector2i] = [c, c + Vector2i(1, 0)]
-		if _can_place_footprint(footprint, obs_set, occupied):
-			log_candidates.append(c)
+	# Pass 2: L 型 3 格拐角（BL / BR，保持顶光一致仅做 flip_h）
+	if not pool_l.is_empty():
+		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x1401):
+			var fp_bl: Array[Vector2i] = [c, c + Vector2i(0, 1), c + Vector2i(1, 1)]
+			var fp_br: Array[Vector2i] = [c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
+			var matched_fp: Array[Vector2i] = []
+			var flip_l: bool = false
+			if _can_place_footprint(fp_bl, obs_set, occupied) and not obs_set.has(c + Vector2i(1, 0)):
+				matched_fp = fp_bl
+				flip_l = false
+			elif _can_place_footprint(fp_br, obs_set, occupied) and not obs_set.has(c):
+				matched_fp = fp_br
+				flip_l = true
+			if matched_fp.is_empty():
+				continue
+			var center_l := Vector2(c) + Vector2(0.5, 0.5)
+			var chosen_l: Dictionary = _pick_prop_token_bucket(pool_l, center_l, bucket_state, seed_salt ^ 0x1500, true)
+			if chosen_l.is_empty():
+				continue
+			_mark_occupied(matched_fp, occupied)
+			_commit_prop_bucket(chosen_l, center_l, matched_fp.size(), bucket_state)
+			results.append({
+				"size": Vector2i(2, 2),
+				"origin_cell": c,
+				"rule_id": str(chosen_l.get("id", "prop_l")),
+				"tier": int(chosen_l.get("tier", 2)),
+				"tex": str(chosen_l.get("tex", "")),
+				"overhang_px": clampf(float(chosen_l.get("overhang_px", 20.0)), 16.0, 140.0),
+				"flip_h": flip_l,
+				"scale_var": 0.98 + _hash_01(c.x, c.y, seed_salt ^ 0x1515) * 0.05,
+				"jitter": Vector2.ZERO,
+				"footprint": matched_fp,
+			})
 
-	var logs_placed: int = 0
-	for c: Vector2i in log_candidates:
-		var footprint: Array[Vector2i] = [c, c + Vector2i(1, 0)]
-		if not _can_place_footprint(footprint, obs_set, occupied):
+	# Pass 3: 3x1 横向长倒木
+	if not pool_3x1.is_empty():
+		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x1701):
+			var fp_3x1: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(2, 0)]
+			if not _can_place_footprint(fp_3x1, obs_set, occupied):
+				continue
+			var center_3 := Vector2(c) + Vector2(1.0, 0.0)
+			var chosen_3: Dictionary = _pick_prop_token_bucket(pool_3x1, center_3, bucket_state, seed_salt ^ 0x1800, true)
+			if chosen_3.is_empty():
+				continue
+			_mark_occupied(fp_3x1, occupied)
+			_commit_prop_bucket(chosen_3, center_3, fp_3x1.size(), bucket_state)
+			results.append({
+				"size": Vector2i(3, 1),
+				"origin_cell": c,
+				"rule_id": str(chosen_3.get("id", "prop_3x1")),
+				"tier": int(chosen_3.get("tier", 3)),
+				"tex": str(chosen_3.get("tex", "")),
+				"overhang_px": clampf(float(chosen_3.get("overhang_px", 18.0)), 16.0, 140.0),
+				"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x1818) > 0.5,
+				"scale_var": 0.98 + _hash_01(c.x, c.y, seed_salt ^ 0x1828) * 0.05,
+				"jitter": Vector2(0.0, (_hash_01(c.x, c.y, seed_salt ^ 0x1838) - 0.5) * 3.0),
+				"footprint": fp_3x1,
+			})
+
+	# Pass 4: 2x1 横向（大树桩改绑 2x1 / 双树冠高树 / 横倒木，令牌桶控频 + 防正交连拼）
+	var wide_2x1_cells: Dictionary = {}
+	var eff_pool_2x1: Array = pool_2x1 if not pool_2x1.is_empty() else [spec_2x1]
+	for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x2101):
+		var fp_2x1: Array[Vector2i] = [c, c + Vector2i(1, 0)]
+		if not _can_place_footprint(fp_2x1, obs_set, occupied):
 			continue
-		if _has_adjacent_in_set(footprint, log_cells):
+		if _has_adjacent_in_set(fp_2x1, wide_2x1_cells):
 			continue
-		var roll: float = _hash_01(c.x, c.y, seed_salt ^ 0x2211)
-		if logs_placed > 0 and roll > 0.68:
+		var center_2 := Vector2(c) + Vector2(0.5, 0.0)
+		var chosen_2x1: Dictionary = _pick_prop_token_bucket(eff_pool_2x1, center_2, bucket_state, seed_salt ^ 0x2200, true)
+		if chosen_2x1.is_empty():
 			continue
-		_mark_occupied(footprint, occupied)
-		_mark_occupied(footprint, log_cells)
-		logs_placed += 1
+		_mark_occupied(fp_2x1, occupied)
+		_mark_occupied(fp_2x1, wide_2x1_cells)
+		_commit_prop_bucket(chosen_2x1, center_2, fp_2x1.size(), bucket_state)
+		var oh_2x1: float = float(chosen_2x1.get("overhang_px", 18.0))
 		results.append({
 			"size": Vector2i(2, 1),
 			"origin_cell": c,
-			"rule_id": str(spec_2x1.get("id", "prop_2x1")),
-			"tex": str(spec_2x1.get("tex", "")),
-			"overhang_px": clampf(float(spec_2x1.get("overhang_px", 18.0)), 16.0, 24.0),
+			"rule_id": str(chosen_2x1.get("id", "prop_2x1")),
+			"tier": int(chosen_2x1.get("tier", 2)),
+			"tex": str(chosen_2x1.get("tex", "")),
+			"overhang_px": clampf(oh_2x1, 16.0, 140.0),
 			"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x2222) > 0.5,
 			"scale_var": 0.96 + _hash_01(c.x, c.y, seed_salt ^ 0x2233) * 0.07,
-			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x2244) - 0.5) * 5.0, (_hash_01(c.x, c.y, seed_salt ^ 0x2255) - 0.5) * 3.0),
+			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x2244) - 0.5) * 5.0, 0.0 if oh_2x1 >= 48.0 else (_hash_01(c.x, c.y, seed_salt ^ 0x2255) - 0.5) * 3.0),
+			"footprint": fp_2x1,
 		})
 
-	# Pass 3: 1x1 稀有地标（路牌整关 <= 2 且间距 >= 5）+ 多样化自然小障碍（相邻不重样）
-	var sign_cells: Array[Vector2i] = []
-	var assigned_1x1: Dictionary = {}
-	for c: Vector2i in sorted_cells:
-		var footprint: Array[Vector2i] = [c]
-		if not _can_place_footprint(footprint, obs_set, occupied):
+	# Pass 5: 1x2 纵向倒木/苔岩脊
+	if not pool_1x2.is_empty():
+		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x2801):
+			var fp_1x2: Array[Vector2i] = [c, c + Vector2i(0, 1)]
+			if not _can_place_footprint(fp_1x2, obs_set, occupied):
+				continue
+			var center_v := Vector2(c) + Vector2(0.0, 0.5)
+			var chosen_v: Dictionary = _pick_prop_token_bucket(pool_1x2, center_v, bucket_state, seed_salt ^ 0x2900, true)
+			if chosen_v.is_empty():
+				continue
+			_mark_occupied(fp_1x2, occupied)
+			_commit_prop_bucket(chosen_v, center_v, fp_1x2.size(), bucket_state)
+			results.append({
+				"size": Vector2i(1, 2),
+				"origin_cell": c,
+				"rule_id": str(chosen_v.get("id", "prop_1x2")),
+				"tier": int(chosen_v.get("tier", 2)),
+				"tex": str(chosen_v.get("tex", "")),
+				"overhang_px": clampf(float(chosen_v.get("overhang_px", 18.0)), 16.0, 140.0),
+				"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x2929) > 0.5,
+				"scale_var": 0.96 + _hash_01(c.x, c.y, seed_salt ^ 0x2939) * 0.07,
+				"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x2949) - 0.5) * 4.0, 0.0),
+				"footprint": fp_1x2,
+			})
+
+	# Pass 6: 1x1 统一令牌桶池（合并 T1 普通石/苔石、T2 树墩、T3 高树防相邻、T4 稀有路牌<=2）
+	var tall_cells: Dictionary = {}
+	var sign_count: int = 0
+	var sign_id: String = str(landmark_1x1.get("id", ""))
+	var tall_id_set: Dictionary = {}
+	for tspec: Variant in pool_tall_1x1:
+		tall_id_set[str((tspec as Dictionary).get("id", ""))] = true
+
+	for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x3101):
+		var fp_1x1: Array[Vector2i] = [c]
+		if not _can_place_footprint(fp_1x1, obs_set, occupied):
 			continue
-		_mark_occupied(footprint, occupied)
+		_mark_occupied(fp_1x1, occupied)
 
-		var chosen: Dictionary = spec_1x1_fallback
-		var is_sign: bool = false
-		if not landmark_1x1.is_empty() and sign_cells.size() < 2:
-			var far_enough: bool = true
-			for sc: Vector2i in sign_cells:
-				if abs(sc.x - c.x) + abs(sc.y - c.y) < 5:
-					far_enough = false
-					break
-			if far_enough and _hash_01(c.x, c.y, seed_salt ^ 0x3311) < 0.16:
-				chosen = landmark_1x1
-				is_sign = true
-				sign_cells.append(c)
+		var candidates_1x1: Array = []
+		for base_spec: Variant in pool_1x1:
+			candidates_1x1.append(base_spec)
+		if not _has_adjacent_in_set(fp_1x1, tall_cells):
+			for t_spec: Variant in pool_tall_1x1:
+				candidates_1x1.append(t_spec)
+		if not landmark_1x1.is_empty() and sign_count < 2:
+			candidates_1x1.append(landmark_1x1)
+		if candidates_1x1.is_empty():
+			candidates_1x1.append(spec_1x1_fallback)
 
-		if not is_sign and not pool_1x1.is_empty():
-			var left_id: String = str(assigned_1x1.get(c + Vector2i(-1, 0), ""))
-			var up_id: String = str(assigned_1x1.get(c + Vector2i(0, -1), ""))
-			var start_idx: int = posmod((c.x * 73856093) ^ (c.y * 19349663) ^ seed_salt, pool_1x1.size())
-			var picked: Dictionary = pool_1x1[start_idx] as Dictionary
-			for attempt: int in range(pool_1x1.size()):
-				var cand: Dictionary = pool_1x1[(start_idx + attempt) % pool_1x1.size()] as Dictionary
-				var cid: String = str(cand.get("id", ""))
-				if cid != left_id and cid != up_id:
-					picked = cand
-					break
-			chosen = picked
+		var center_1 := Vector2(c)
+		var chosen: Dictionary = _pick_prop_token_bucket(candidates_1x1, center_1, bucket_state, seed_salt ^ 0x3300, false)
+		if chosen.is_empty():
+			chosen = spec_1x1_fallback
 
 		var rule_id: String = str(chosen.get("id", "prop_1x1"))
-		assigned_1x1[c] = rule_id
+		if not sign_id.is_empty() and rule_id == sign_id:
+			sign_count += 1
+		if tall_id_set.has(rule_id):
+			tall_cells[c] = true
+		_commit_prop_bucket(chosen, center_1, 1, bucket_state)
+
+		var oh_1x1: float = float(chosen.get("overhang_px", 16.0))
 		results.append({
 			"size": Vector2i(1, 1),
 			"origin_cell": c,
 			"rule_id": rule_id,
+			"tier": int(chosen.get("tier", 1)),
 			"tex": str(chosen.get("tex", "")),
-			"overhang_px": clampf(float(chosen.get("overhang_px", 16.0)), 16.0, 24.0),
+			"overhang_px": clampf(oh_1x1, 16.0, 140.0),
 			"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x3322) > 0.5,
 			"scale_var": 0.94 + _hash_01(c.x, c.y, seed_salt ^ 0x3333) * 0.10,
-			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x3344) - 0.5) * 6.0, (_hash_01(c.x, c.y, seed_salt ^ 0x3355) - 0.5) * 4.0),
+			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x3344) - 0.5) * 6.0, 0.0 if oh_1x1 >= 48.0 else (_hash_01(c.x, c.y, seed_salt ^ 0x3355) - 0.5) * 4.0),
+			"footprint": fp_1x1,
 		})
 
 	return results
+
+
+static func _deterministic_shuffle_cells(cells: Array[Vector2i], salt: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = cells.duplicate()
+	var n: int = out.size()
+	for i: int in range(n - 1, 0, -1):
+		var r: float = _hash_01(out[i].x + i, out[i].y, salt ^ (i * 2654435761))
+		var j: int = clampi(int(floor(r * float(i + 1))), 0, i)
+		var tmp: Vector2i = out[i]
+		out[i] = out[j]
+		out[j] = tmp
+	return out
+
+
+func _get_prop_bucket_params(spec: Dictionary) -> Dictionary:
+	var tier: int = clampi(int(spec.get("tier", 1)), 1, 4)
+	var base: Dictionary = RARITY_TIERS.get(tier, RARITY_TIERS[1])
+	return {
+		"tier": tier,
+		"cooldown": float(spec.get("cooldown", base["cooldown"])),
+		"min_dist": float(spec.get("min_dist", base["min_dist"])),
+		"weight": float(spec.get("weight", base["weight"])),
+		"soft_ratio": float(spec.get("soft_ratio", base["soft_ratio"])),
+		"count_decay": float(spec.get("count_decay", base["count_decay"])),
+	}
+
+
+func _nearest_same_prop_dist(rule_id: String, pos: Vector2, placed_positions: Dictionary) -> float:
+	if not placed_positions.has(rule_id):
+		return 9999.0
+	var arr: Array = placed_positions[rule_id]
+	var min_d: float = 9999.0
+	for raw_p: Variant in arr:
+		var d: float = pos.distance_to(raw_p as Vector2)
+		if d < min_d:
+			min_d = d
+	return min_d
+
+
+## 3 档弹性令牌桶抽样：1) 完全就绪加权抽样 → 2) 柔化半就绪加权抽样 → 3) 多格让位或单格最远最久兜底
+func _pick_prop_token_bucket(
+	pool: Array,
+	pos: Vector2,
+	state: Dictionary,
+	salt: int,
+	allow_skip_when_cooled: bool
+) -> Dictionary:
+	if pool.is_empty():
+		return {}
+	var total_score: float = float(state["total_score"])
+	var last_score: Dictionary = state["last_score"]
+	var placed_positions: Dictionary = state["placed_positions"]
+	var placed_count: Dictionary = state["placed_count"]
+
+	var ready_entries: Array[Dictionary] = []
+	var soft_entries: Array[Dictionary] = []
+	var best_fallback: Dictionary = {}
+	var best_fallback_score: float = -9999.0
+
+	for i: int in range(pool.size()):
+		var spec: Dictionary = pool[i] as Dictionary
+		var rid: String = str(spec.get("id", ""))
+		var params: Dictionary = _get_prop_bucket_params(spec)
+		var base_cd: float = float(params["cooldown"])
+		var min_dist: float = float(params["min_dist"])
+		var soft_ratio: float = float(params["soft_ratio"])
+		var jitter_mul: float = 0.88 + 0.24 * _hash_01(int(round(pos.x * 2.0)) + i, int(round(pos.y * 2.0)), salt ^ 0x5A17)
+		var eff_cd: float = maxf(0.5, base_cd * jitter_mul)
+		var prev_s: float = float(last_score.get(rid, -999.0))
+		var elapsed: float = total_score - prev_s
+		var dist: float = _nearest_same_prop_dist(rid, pos, placed_positions)
+		var count: int = int(placed_count.get(rid, 0))
+		var eff_weight: float = maxf(0.01, float(params["weight"]) * pow(float(params["count_decay"]), float(count)))
+
+		if elapsed >= eff_cd and dist >= min_dist:
+			ready_entries.append({"spec": spec, "w": eff_weight})
+		elif elapsed >= eff_cd * soft_ratio and dist >= maxf(1.5, min_dist * 0.65):
+			var ramp: float = clampf(elapsed / maxf(eff_cd, 0.1), 0.25, 1.0)
+			soft_entries.append({"spec": spec, "w": eff_weight * ramp})
+
+		var fb_score: float = minf(dist, 12.0) / maxf(min_dist, 1.0) + 0.65 * clampf(elapsed / maxf(eff_cd, 1.0), 0.0, 2.0)
+		fb_score += _hash_01(int(round(pos.x * 2.0)) + i, int(round(pos.y * 2.0)), salt ^ 0x9B31) * 0.12
+		if fb_score > best_fallback_score:
+			best_fallback_score = fb_score
+			best_fallback = spec
+
+	var chosen_pool: Array[Dictionary] = ready_entries if not ready_entries.is_empty() else soft_entries
+	if not chosen_pool.is_empty():
+		var w_sum: float = 0.0
+		for e: Dictionary in chosen_pool:
+			w_sum += float(e["w"])
+		var pick_val: float = _hash_01(int(round(pos.x * 2.0)), int(round(pos.y * 2.0)), salt ^ 0x77E1) * w_sum
+		var acc: float = 0.0
+		for e: Dictionary in chosen_pool:
+			acc += float(e["w"])
+			if pick_val <= acc:
+				return e["spec"] as Dictionary
+		return chosen_pool[chosen_pool.size() - 1]["spec"] as Dictionary
+
+	if allow_skip_when_cooled:
+		return {}
+	return best_fallback
+
+
+static func _commit_prop_bucket(spec: Dictionary, pos: Vector2, tile_cost: int, state: Dictionary) -> void:
+	var rid: String = str(spec.get("id", ""))
+	var new_total: float = float(state["total_score"]) + float(maxi(1, tile_cost))
+	state["total_score"] = new_total
+	var last_score: Dictionary = state["last_score"]
+	last_score[rid] = new_total
+	var placed_count: Dictionary = state["placed_count"]
+	placed_count[rid] = int(placed_count.get(rid, 0)) + 1
+	var placed_positions: Dictionary = state["placed_positions"]
+	var arr: Array = placed_positions.get(rid, [])
+	arr.append(pos)
+	placed_positions[rid] = arr
 
 
 func _build_path_blend(
@@ -660,6 +950,7 @@ func _build_wall_ao_layer(
 ) -> void:
 	var ao_layer: Node2D = Node2D.new()
 	ao_layer.name = "WallAoLayer"
+	ao_layer.z_index = -1
 	world.add_child(ao_layer)
 	var target_idx: int = mini(decals_root.get_index() + 1, obstacles.get_index())
 	world.move_child(ao_layer, target_idx)
@@ -749,7 +1040,7 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 			continue
 		var origin: Vector2i = slot["origin_cell"]
 		var sz: Vector2i = slot["size"]
-		var overhang: float = clampf(float(slot.get("overhang_px", 18.0)), 16.0, 24.0)
+		var overhang: float = clampf(float(slot.get("overhang_px", 18.0)), 16.0, 140.0)
 		var foot_px: Vector2 = Vector2(sz) * float(GridMetrics.CELL_PX)
 		var base_center: Vector2 = GridMetrics.cell_to_pos(origin) + foot_px * 0.5
 		var jitter: Vector2 = slot.get("jitter", Vector2.ZERO)
@@ -757,8 +1048,8 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 
 		var sp: Sprite2D = Sprite2D.new()
 		sp.texture = tex
-		sp.position = base_center + Vector2(0.0, foot_px.y * 0.5) + jitter
-		sp.offset = Vector2(0.0, -foot_px.y * 0.5 - overhang * 0.30)
+		sp.position = base_center + Vector2(0.0, foot_px.y * 0.36) + jitter
+		sp.offset = Vector2(0.0, -foot_px.y * 0.36 - overhang * 0.34)
 		sp.flip_h = bool(slot.get("flip_h", false))
 		sp.scale = Vector2(scale_var, scale_var)
 		props_root.add_child(sp)
@@ -768,11 +1059,130 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 		sh.texture = shadow_tex
 		sh.modulate = shadow_tint
 		sh.show_behind_parent = true
-		sh.position = Vector2(0.0, -foot_px.y * 0.14)
+		sh.position = Vector2(0.0, 0.0)
 		sh.scale = Vector2(float(sz.x) * 1.48, float(sz.y) * 1.25)
 		sp.add_child(sh)
 
+		# 高大物件（2x1 大树桩 / 场内 1x1 与 2x1 高树）登记北侧遮挡区，走入其后时平滑虚化
+		if overhang >= 48.0:
+			var occlude_set: Dictionary = {}
+			var rows_up: int = 2 if overhang >= 100.0 else 1
+			for dy: int in range(1, rows_up + 1):
+				for dx: int in range(0, sz.x):
+					occlude_set[origin + Vector2i(dx, -dy)] = true
+			if overhang >= 100.0:
+				occlude_set[origin + Vector2i(-1, -1)] = true
+				occlude_set[origin + Vector2i(sz.x, -1)] = true
+			_occludable_props.append({
+				"sprite": sp,
+				"cells": occlude_set,
+				"faded": false,
+				"tween": null,
+			})
+
 	return want_props_only and all_loaded
+
+
+## 高大障碍遮挡平滑虚化：阿吉/管道/花瓣/蓝花进入高树或 2x1 大树桩北侧树冠区时柔和淡出至 0.36
+func update_occlusion_reveal(active_cells: Array, reduced_motion: bool = false) -> void:
+	if _occludable_props.is_empty():
+		return
+	for entry: Dictionary in _occludable_props:
+		var sp: Sprite2D = entry.get("sprite") as Sprite2D
+		if sp == null or not is_instance_valid(sp):
+			continue
+		var cells: Dictionary = entry["cells"]
+		var hit: bool = false
+		for raw: Variant in active_cells:
+			if cells.has(raw as Vector2i):
+				hit = true
+				break
+		if hit == bool(entry["faded"]):
+			continue
+		entry["faded"] = hit
+		var target_a: float = 0.36 if hit else 1.0
+		var prev_tw: Tween = entry.get("tween") as Tween
+		if prev_tw != null and prev_tw.is_valid():
+			prev_tw.kill()
+		if reduced_motion:
+			sp.self_modulate = Color(1.0, 1.0, 1.0, target_a)
+			entry["tween"] = null
+		else:
+			var tw: Tween = sp.create_tween()
+			tw.tween_property(sp, "self_modulate:a", target_a, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			entry["tween"] = tw
+
+
+func _build_morning_atmosphere(
+	world: Node2D,
+	board_origin: Vector2i,
+	board_size: Vector2i,
+	preset: Dictionary,
+	reduced_motion: bool,
+	dist_info: Dictionary
+) -> void:
+	if not bool(preset.get("morning_atmosphere", false)):
+		return
+	var board_px: Vector2 = Vector2(board_size) * float(GridMetrics.CELL_PX)
+	var origin_px: Vector2 = Vector2(board_origin) * float(GridMetrics.CELL_PX)
+	var margin: float = float(GridMetrics.CELL_PX) * 3.5
+	var center: Vector2 = origin_px + board_px * 0.5
+	var size_sc: Vector2 = board_px + Vector2(margin * 2.0, margin * 2.0)
+	var red_val: float = 1.0 if reduced_motion else 0.0
+
+	var mist_shader: Shader = _load_shader(SHADER_MORNING_MIST)
+	if mist_shader != null:
+		var mist_mat: ShaderMaterial = ShaderMaterial.new()
+		mist_mat.shader = mist_shader
+		mist_mat.set_shader_parameter("reduced_motion", red_val)
+		if dist_info.has("tex"):
+			mist_mat.set_shader_parameter("use_board_mask", 1.0)
+			mist_mat.set_shader_parameter("board_dist_tex", dist_info["tex"])
+			mist_mat.set_shader_parameter("mask_origin_world", dist_info["origin_world"])
+			mist_mat.set_shader_parameter("mask_size_world", dist_info["size_world"])
+		var mist_sp: Sprite2D = Sprite2D.new()
+		mist_sp.name = "MorningMistOverlay"
+		mist_sp.texture = _get_or_create_white_1x1_tex()
+		mist_sp.position = center
+		mist_sp.scale = size_sc
+		mist_sp.z_index = 2
+		mist_sp.material = mist_mat
+		world.add_child(mist_sp)
+		_motion_mats.append(mist_mat)
+
+	var ray_shader: Shader = _load_shader(SHADER_GOD_RAYS)
+	if ray_shader != null:
+		var ray_mat: ShaderMaterial = ShaderMaterial.new()
+		ray_mat.shader = ray_shader
+		ray_mat.set_shader_parameter("reduced_motion", red_val)
+		if dist_info.has("tex"):
+			ray_mat.set_shader_parameter("use_board_mask", 1.0)
+			ray_mat.set_shader_parameter("board_dist_tex", dist_info["tex"])
+			ray_mat.set_shader_parameter("mask_origin_world", dist_info["origin_world"])
+			ray_mat.set_shader_parameter("mask_size_world", dist_info["size_world"])
+		var ray_sp: Sprite2D = Sprite2D.new()
+		ray_sp.name = "GodRaysOverlay"
+		ray_sp.texture = _get_or_create_white_1x1_tex()
+		ray_sp.position = center
+		ray_sp.scale = size_sc
+		ray_sp.z_index = 4
+		ray_sp.material = ray_mat
+		world.add_child(ray_sp)
+		_motion_mats.append(ray_mat)
+
+
+static func _spec_tex_exists(spec: Dictionary) -> bool:
+	var p: String = str(spec.get("tex", ""))
+	return not p.is_empty() and ResourceLoader.exists(p)
+
+
+static func _filter_existing_specs(raw_pool: Array) -> Array:
+	var out: Array = []
+	for raw: Variant in raw_pool:
+		var spec: Dictionary = raw as Dictionary
+		if _spec_tex_exists(spec):
+			out.append(spec)
+	return out
 
 
 func _has_grass_splat(preset: Dictionary) -> bool:
@@ -841,7 +1251,7 @@ func _apply_watercolor_shader(
 	ground_mat.set_shader_parameter("splat_origin_world", ground.to_global(splat_origin_local))
 	ground_mat.set_shader_parameter("splat_size_world", splat_size_local * ground.global_scale.abs())
 	ground_mat.set_shader_parameter("grass_tex_scale", 0.0036)
-	ground_mat.set_shader_parameter("grass_edge_softness", 0.075)
+	ground_mat.set_shader_parameter("grass_edge_softness", 0.115)
 	ground.material = ground_mat
 	grass_splat_active = true
 
@@ -966,12 +1376,395 @@ func _ensure_contact_shadow(
 	sp.scale = shadow_scale
 
 
+func _build_void_backdrop(level_root: Node, world: Node2D, preset: Dictionary) -> void:
+	var bg_node: CanvasItem = world.get_node_or_null("Bg") as CanvasItem
+	if bg_node != null:
+		bg_node.visible = false
+
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.name = "VoidBackdropLayer"
+	layer.layer = -10
+
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "VoidRect"
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.color = preset.get("void_color", Color("#000000"))
+	layer.add_child(rect)
+	level_root.add_child(layer)
+
+
+func _build_board_dist_texture(
+	ground: TileMapLayer,
+	floor_set: Dictionary,
+	board_origin: Vector2i,
+	board_size: Vector2i
+) -> Dictionary:
+	var pad_cells: int = 4
+	var sub: int = 2
+	var max_dist_cells: float = 2.6
+	var grid_w: int = maxi(4, board_size.x + pad_cells * 2)
+	var grid_h: int = maxi(4, board_size.y + pad_cells * 2)
+	var tex_w: int = grid_w * sub
+	var tex_h: int = grid_h * sub
+	var ox: int = board_origin.x - pad_cells
+	var oy: int = board_origin.y - pad_cells
+
+	var floor_coords: Array[Vector2] = []
+	for k: Variant in floor_set.keys():
+		var c: Vector2i = k as Vector2i
+		floor_coords.append(Vector2(float(c.x) + 0.5, float(c.y) + 0.5))
+
+	var raw_vals: PackedFloat32Array = PackedFloat32Array()
+	raw_vals.resize(tex_w * tex_h)
+	for py: int in range(tex_h):
+		var wy: float = float(oy) + (float(py) + 0.5) / float(sub)
+		for px: int in range(tex_w):
+			var wx: float = float(ox) + (float(px) + 0.5) / float(sub)
+			var cell: Vector2i = Vector2i(int(floor(wx)), int(floor(wy)))
+			if floor_set.has(cell):
+				raw_vals[py * tex_w + px] = 0.0
+				continue
+			var min_d2: float = 999999.0
+			for fc: Vector2 in floor_coords:
+				var dx: float = maxf(0.0, absf(wx - fc.x) - 0.5)
+				var dy: float = maxf(0.0, absf(wy - fc.y) - 0.5)
+				var d2: float = dx * dx + dy * dy
+				if d2 < min_d2:
+					min_d2 = d2
+			var norm_d: float = clampf(sqrt(min_d2) / max_dist_cells, 0.0, 1.0)
+			raw_vals[py * tex_w + px] = norm_d
+
+	# 1 次 3x3 平滑，消除子格锯齿过渡
+	var img: Image = Image.create(tex_w, tex_h, false, Image.FORMAT_R8)
+	for py: int in range(tex_h):
+		for px: int in range(tex_w):
+			var acc: float = 0.0
+			var w_sum: float = 0.0
+			for ky: int in range(-1, 2):
+				var sy: int = clampi(py + ky, 0, tex_h - 1)
+				var wy_k: float = 2.0 if ky == 0 else 1.0
+				for kx: int in range(-1, 2):
+					var sx: int = clampi(px + kx, 0, tex_w - 1)
+					var wx_k: float = 2.0 if kx == 0 else 1.0
+					var kw: float = wx_k * wy_k
+					acc += raw_vals[sy * tex_w + sx] * kw
+					w_sum += kw
+			var v: float = clampf(acc / maxf(w_sum, 1.0), 0.0, 1.0)
+			img.set_pixel(px, py, Color(v, v, v, 1.0))
+
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	var origin_local: Vector2 = Vector2(ox, oy) * float(GridMetrics.CELL_PX)
+	var size_local: Vector2 = Vector2(grid_w, grid_h) * float(GridMetrics.CELL_PX)
+	return {
+		"tex": tex,
+		"origin_world": ground.to_global(origin_local),
+		"size_world": size_local * ground.global_scale.abs(),
+	}
+
+
+func _build_outskirt_rim(
+	world: Node2D,
+	ground: TileMapLayer,
+	obstacles: TileMapLayer,
+	floor_set: Dictionary,
+	preset: Dictionary,
+	dist_info: Dictionary,
+	seed_salt: int
+) -> void:
+	outskirt_rim_count = 0
+	var rim_paths: Dictionary = preset.get("rim_assets", {})
+	if rim_paths.is_empty():
+		return
+
+	var rim_tex: Dictionary = {}
+	for key_var: Variant in rim_paths.keys():
+		var key: String = str(key_var)
+		var path: String = str(rim_paths[key])
+		if path.is_empty() or not ResourceLoader.exists(path):
+			continue
+		var loaded: Texture2D = load(path) as Texture2D
+		if loaded != null:
+			rim_tex[key] = loaded
+	if rim_tex.is_empty():
+		return
+
+	var ring1_set: Dictionary = {}
+	for k: Variant in floor_set.keys():
+		var c: Vector2i = k as Vector2i
+		for oy: int in range(-1, 2):
+			for ox: int in range(-1, 2):
+				if ox == 0 and oy == 0:
+					continue
+				var n: Vector2i = c + Vector2i(ox, oy)
+				if not floor_set.has(n):
+					ring1_set[n] = true
+
+	var ring2_set: Dictionary = {}
+	for k: Variant in ring1_set.keys():
+		var c: Vector2i = k as Vector2i
+		for oy: int in range(-1, 2):
+			for ox: int in range(-1, 2):
+				if ox == 0 and oy == 0:
+					continue
+				var n: Vector2i = c + Vector2i(ox, oy)
+				if not floor_set.has(n) and not ring1_set.has(n):
+					ring2_set[n] = true
+
+	var rim_shader: Shader = _load_shader(SHADER_RIM_VOID_FADE)
+	var rim_mat: ShaderMaterial = null
+	var rim_back_mat: ShaderMaterial = null
+	if rim_shader != null and dist_info.has("tex"):
+		rim_mat = ShaderMaterial.new()
+		rim_mat.shader = rim_shader
+		rim_mat.set_shader_parameter("board_dist_tex", dist_info["tex"])
+		rim_mat.set_shader_parameter("mask_origin_world", dist_info["origin_world"])
+		rim_mat.set_shader_parameter("mask_size_world", dist_info["size_world"])
+		rim_mat.set_shader_parameter("void_color", preset.get("void_color", Color("#000000")))
+		rim_mat.set_shader_parameter("darken_start", 0.16)
+		rim_mat.set_shader_parameter("darken_end", 0.80)
+		rim_mat.set_shader_parameter("fade_start", 0.44)
+		rim_mat.set_shader_parameter("fade_end", 0.96)
+
+		rim_back_mat = rim_mat.duplicate() as ShaderMaterial
+		rim_back_mat.set_shader_parameter("darken_start", 0.08)
+		rim_back_mat.set_shader_parameter("darken_end", 0.72)
+		rim_back_mat.set_shader_parameter("fade_start", 0.34)
+		rim_back_mat.set_shader_parameter("fade_end", 0.94)
+
+	var back_root: Node2D = Node2D.new()
+	back_root.name = "OutskirtRimBack"
+	back_root.z_index = -2
+	back_root.y_sort_enabled = true
+	world.add_child(back_root)
+	world.move_child(back_root, ground.get_index())
+
+	var front_root: Node2D = Node2D.new()
+	front_root.name = "OutskirtRimFront"
+	front_root.z_index = 0
+	front_root.y_sort_enabled = true
+	world.add_child(front_root)
+	var ao_node: Node = world.get_node_or_null("WallAoLayer")
+	var front_idx: int = (ao_node.get_index() + 1) if ao_node != null else obstacles.get_index()
+	world.move_child(front_root, mini(front_idx, obstacles.get_index()))
+
+	var shadow_color: Color = preset.get("shadow_color", Color("#2A3328"))
+	var shadow_tex: ImageTexture = _get_or_create_oval_shadow_tex()
+	var cushion_tex: ImageTexture = _get_or_create_rim_cushion_tex()
+
+	# 1. Ring 1 柔和径向暗影垫（消除树干后黑孔且绝无硬树叶被 Ground 切边）+ Ring 2 外圈暗冠（外推避开 Ground 边界）
+	var ring1_list: Array[Vector2i] = _sorted_cell_keys(ring1_set)
+	var ring2_list: Array[Vector2i] = _sorted_cell_keys(ring2_set)
+	var floor_centers: Array[Vector2] = []
+	for fk: Variant in floor_set.keys():
+		var fc: Vector2i = fk as Vector2i
+		floor_centers.append(Vector2(fc))
+	var outer_tex: Texture2D = rim_tex.get("outer_puff", rim_tex.get("canopy_broad", null)) as Texture2D
+	var broad_tex: Texture2D = rim_tex.get("canopy_broad", outer_tex) as Texture2D
+	for c: Vector2i in ring1_list:
+		var pos_u: Vector2 = GridMetrics.cell_center(c) + Vector2(
+			(_hash_01(c.x, c.y, seed_salt ^ 0x1A2B) * 2.0 - 1.0) * 6.0,
+			(_hash_01(c.x, c.y, seed_salt ^ 0x2B3C) * 2.0 - 1.0) * 6.0
+		)
+		var sc_u: float = 1.05 + _hash_01(c.x, c.y, seed_salt ^ 0x3C4D) * 0.16
+		var sp_u: Sprite2D = _spawn_rim_sprite(back_root, cushion_tex, pos_u, Vector2.ZERO, sc_u, false, Color.WHITE, null, null, Color.TRANSPARENT)
+		sp_u.name = "RimCushion"
+		outskirt_rim_count += 1
+	for c: Vector2i in ring2_list:
+		if outer_tex == null:
+			continue
+		var is_south_outer: bool = ring1_set.has(c + Vector2i.UP) and not ring1_set.has(c + Vector2i.DOWN)
+		var pick_tex: Texture2D = outer_tex if (is_south_outer or _hash_01(c.x, c.y, seed_salt ^ 0x1144) > 0.28) else broad_tex
+		# 沿远离最近地板格的方向外推 16px，避免外二圈树叶伸入 Ground 下方被切一半
+		var push_away: Vector2 = Vector2.ZERO
+		if not floor_centers.is_empty():
+			var cv: Vector2 = Vector2(c)
+			var nearest: Vector2 = floor_centers[0]
+			var best_d2: float = cv.distance_squared_to(nearest)
+			for fpos: Vector2 in floor_centers:
+				var d2: float = cv.distance_squared_to(fpos)
+				if d2 < best_d2:
+					best_d2 = d2
+					nearest = fpos
+			var diff: Vector2 = cv - nearest
+			if diff.length_squared() > 0.001:
+				push_away = diff.normalized() * 16.0
+		var pos: Vector2 = GridMetrics.cell_center(c) + push_away
+		pos += Vector2(
+			(_hash_01(c.x, c.y, seed_salt ^ 0x2233) * 2.0 - 1.0) * 10.0,
+			(_hash_01(c.x, c.y, seed_salt ^ 0x3344) * 2.0 - 1.0) * 8.0
+		)
+		var sc: float = (0.86 if is_south_outer else 0.90) + _hash_01(c.x, c.y, seed_salt ^ 0x4455) * 0.14
+		var flip_h: bool = _hash_01(c.x, c.y, seed_salt ^ 0x5566) > 0.5
+		var tint: Color = Color(0.64, 0.70, 0.66, 0.96) if not is_south_outer else Color(0.52, 0.58, 0.54, 0.92)
+		_spawn_rim_sprite(back_root, pick_tex, pos, Vector2.ZERO, sc, flip_h, tint, rim_back_mat, null, Color.TRANSPARENT)
+		outskirt_rim_count += 1
+
+	# 2. Ring 1 贴边森林围墙（统一 2.5D 接地 Y-Sort：根部钉死接地点，北高南低、岛状空位仅刷中低矮灌木）
+	var consumed_north: Dictionary = {}
+	var shrub_keys: Array[String] = []
+	for k_sh: String in ["shrub_a", "shrub_b", "shrub_c"]:
+		if rim_tex.has(k_sh):
+			shrub_keys.append(k_sh)
+	var side_keys: Array[String] = shrub_keys.duplicate()
+	if rim_tex.has("tree_clump"):
+		side_keys.append("tree_clump")
+	var south_keys: Array[String] = []
+	for k_south: String in ["south_low_a", "south_low_b"]:
+		if rim_tex.has(k_south):
+			south_keys.append(k_south)
+	var wide_keys: Array[String] = []
+	for k_wide: String in ["canopy_wide", "canopy_broad"]:
+		if rim_tex.has(k_wide):
+			wide_keys.append(k_wide)
+
+	for c: Vector2i in ring1_list:
+		if consumed_north.has(c):
+			continue
+		var has_n: bool = floor_set.has(c + Vector2i.UP)
+		var has_s: bool = floor_set.has(c + Vector2i.DOWN)
+		var has_l: bool = floor_set.has(c + Vector2i.LEFT)
+		var has_r: bool = floor_set.has(c + Vector2i.RIGHT)
+		var is_pure_south: bool = has_n and not has_s and not has_l and not has_r
+		var is_pure_north: bool = has_s and not has_n and not has_l and not has_r
+		var is_north_concave: bool = has_s and not has_n and (has_l or has_r)
+		var is_island_pocket: bool = has_n and not is_pure_south
+		var flip_h: bool = _hash_01(c.x, c.y, seed_salt ^ 0x7711) > 0.5
+		var jx: float = (_hash_01(c.x, c.y, seed_salt ^ 0x8822) * 2.0 - 1.0) * 5.0
+		var jy: float = (_hash_01(c.x, c.y, seed_salt ^ 0x9933) * 2.0 - 1.0) * 3.0
+		var cc: Vector2 = GridMetrics.cell_center(c)
+
+		# 2a. 纯南缘：低矮收边灌木，贴合底边不挡底行可走格
+		if is_pure_south and not south_keys.is_empty():
+			var sk: String = south_keys[posmod(c.x * 31 + c.y * 17 + seed_salt, south_keys.size())]
+			var stex: Texture2D = rim_tex[sk] as Texture2D
+			var spos: Vector2 = Vector2(cc.x + jx, cc.y + 22.0 + jy)
+			var ssc: float = 1.12 + _hash_01(c.x, c.y, seed_salt ^ 0xAA44) * 0.12
+			_spawn_rim_sprite(front_root, stex, spos, Vector2(0.0, -float(stex.get_height()) * 0.24), ssc, flip_h, Color(0.76, 0.80, 0.78, 1.0), rim_mat, null, Color.TRANSPARENT)
+			outskirt_rim_count += 1
+			continue
+
+		# 2b. 中间岛状空位（北侧紧贴可走格）：禁刷高大树冠，仅用中低矮灌木/盘根堆保持北通道可读
+		if is_island_pocket and not shrub_keys.is_empty():
+			var ik: String = shrub_keys[posmod((c.x * 73856093) ^ (c.y * 19349663) ^ seed_salt, shrub_keys.size())]
+			var itex: Texture2D = rim_tex[ik] as Texture2D
+			var ipos: Vector2 = Vector2(cc.x + jx, cc.y + 22.0 + jy)
+			var isc: float = 0.88 + _hash_01(c.x, c.y, seed_salt ^ 0xAB12) * 0.14
+			var sh_tint_i: Color = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0.44)
+			_spawn_rim_sprite(front_root, itex, ipos, Vector2(0.0, -float(itex.get_height()) * 0.34), isc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint_i)
+			outskirt_rim_count += 1
+			continue
+
+		# 2c. 纯北缘直边：优先横向 2 格连拼高大双树冠，根部钉在 cell_bottom - 8（恒在最北行管道/花/阿吉后方）
+		if is_pure_north and not wide_keys.is_empty():
+			var c_right: Vector2i = c + Vector2i.RIGHT
+			var right_is_pure_north: bool = ring1_set.has(c_right) and not consumed_north.has(c_right) \
+				and floor_set.has(c_right + Vector2i.DOWN) and not floor_set.has(c_right + Vector2i.UP) \
+				and not floor_set.has(c_right + Vector2i.LEFT) and not floor_set.has(c_right + Vector2i.RIGHT)
+			if right_is_pure_north and _hash_01(c.x, c.y, seed_salt ^ 0xBB55) < 0.78:
+				consumed_north[c] = true
+				consumed_north[c_right] = true
+				var wk: String = wide_keys[posmod(c.x * 13 + c.y * 29 + seed_salt, wide_keys.size())]
+				var wtex: Texture2D = rim_tex[wk] as Texture2D
+				var wpos: Vector2 = Vector2((cc.x + GridMetrics.cell_center(c_right).x) * 0.5 + jx * 0.5, cc.y + 40.0 + jy)
+				var wsc: float = 1.06 + _hash_01(c.x, c.y, seed_salt ^ 0xCC66) * 0.14
+				var sh_tint_w: Color = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0.58)
+				_spawn_rim_sprite(front_root, wtex, wpos, Vector2(0.0, -float(wtex.get_height()) * 0.42), wsc, flip_h, Color(0.95, 0.98, 0.95, 1.0), rim_mat, shadow_tex, sh_tint_w)
+				outskirt_rim_count += 1
+				continue
+
+		if side_keys.is_empty():
+			continue
+
+		# 2d. 单格纯北缘 / L 型内凹转角 / 左右侧边 / 外拐角
+		var idx: int = posmod((c.x * 73856093) ^ (c.y * 19349663) ^ seed_salt, side_keys.size())
+		var pkey: String = side_keys[idx]
+		if is_pure_north and rim_tex.has("tree_clump") and _hash_01(c.x, c.y, seed_salt ^ 0xDD77) < 0.65:
+			pkey = "tree_clump"
+		var ptex: Texture2D = rim_tex[pkey] as Texture2D
+		var pull_x: float = 0.0
+		var base_y_off: float = 28.0
+		var off_ratio: float = 0.34
+		if is_pure_north:
+			base_y_off = 40.0
+			off_ratio = 0.42
+		elif is_north_concave:
+			base_y_off = 34.0
+			off_ratio = 0.36
+			if has_l:
+				pull_x -= 10.0
+			if has_r:
+				pull_x += 10.0
+		else:
+			if has_l:
+				pull_x -= 14.0
+			if has_r:
+				pull_x += 14.0
+			if pull_x == 0.0:
+				for d: Vector2i in DIAGONAL_DIRS:
+					if floor_set.has(c + d):
+						pull_x += float(d.x) * 5.0
+						break
+		var base_pos: Vector2 = Vector2(cc.x + pull_x + jx, cc.y + base_y_off + jy)
+		var psc: float = (1.02 if pkey == "tree_clump" else 0.96) + _hash_01(c.x, c.y, seed_salt ^ 0xEE88) * 0.16
+		var sh_tint: Color = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0.48)
+		_spawn_rim_sprite(front_root, ptex, base_pos, Vector2(0.0, -float(ptex.get_height()) * off_ratio), psc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint)
+		outskirt_rim_count += 1
+
+
+func _spawn_rim_sprite(
+	parent: Node2D,
+	tex: Texture2D,
+	pos: Vector2,
+	offset: Vector2,
+	scale_val: float,
+	flip_h: bool,
+	tint: Color,
+	mat: ShaderMaterial,
+	shadow_tex: Texture2D,
+	shadow_tint: Color
+) -> Sprite2D:
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = tex
+	sp.position = pos
+	sp.offset = offset
+	sp.scale = Vector2(scale_val, scale_val)
+	sp.flip_h = flip_h
+	sp.modulate = tint
+	if mat != null:
+		sp.material = mat
+	parent.add_child(sp)
+	if shadow_tex != null and shadow_tint.a > 0.01:
+		var sh: Sprite2D = Sprite2D.new()
+		sh.name = "RimShadow"
+		sh.texture = shadow_tex
+		sh.modulate = shadow_tint
+		sh.show_behind_parent = true
+		sh.position = Vector2(0.0, offset.y + float(tex.get_height()) * 0.28)
+		sh.scale = Vector2(float(tex.get_width()) / 64.0 * 1.05, float(tex.get_height()) / 64.0 * 0.55)
+		sp.add_child(sh)
+	return sp
+
+
+static func _sorted_cell_keys(cell_set: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for k: Variant in cell_set.keys():
+		out.append(k as Vector2i)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if a.y != b.y:
+			return a.y < b.y
+		return a.x < b.x
+	)
+	return out
+
+
 func _build_dappled_light(
 	world: Node2D,
 	board_origin: Vector2i,
 	board_size: Vector2i,
 	preset: Dictionary,
-	reduced_motion: bool
+	reduced_motion: bool,
+	dist_info: Dictionary = {}
 ) -> void:
 	var shader: Shader = _load_shader(SHADER_DAPPLED_LIGHT)
 	if shader == null:
@@ -985,11 +1778,20 @@ func _build_dappled_light(
 	mat.set_shader_parameter("drift_speed", float(preset.get("drift_speed", 0.18)))
 	mat.set_shader_parameter("pattern_mode", int(preset.get("pattern_mode", 0)))
 	mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+	if dist_info.has("tex"):
+		mat.set_shader_parameter("use_board_mask", 1.0)
+		mat.set_shader_parameter("board_dist_tex", dist_info["tex"])
+		mat.set_shader_parameter("mask_origin_world", dist_info["origin_world"])
+		mat.set_shader_parameter("mask_size_world", dist_info["size_world"])
+		mat.set_shader_parameter("mask_fade_start", 0.08)
+		mat.set_shader_parameter("mask_fade_end", 0.46)
+	else:
+		mat.set_shader_parameter("use_board_mask", 0.0)
 	_dappled_mat = mat
 
 	var board_px: Vector2 = Vector2(board_size) * float(GridMetrics.CELL_PX)
 	var origin_px: Vector2 = Vector2(board_origin) * float(GridMetrics.CELL_PX)
-	var margin: float = float(GridMetrics.CELL_PX) * 3.0
+	var margin: float = float(GridMetrics.CELL_PX) * 3.5
 
 	var overlay: Sprite2D = Sprite2D.new()
 	overlay.name = "DappledLightOverlay"
@@ -1082,6 +1884,26 @@ func _get_or_create_white_1x1_tex() -> ImageTexture:
 	img.set_pixel(0, 0, Color.WHITE)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_tex_cache["white_1x1"] = tex
+	return tex
+
+
+func _get_or_create_rim_cushion_tex() -> ImageTexture:
+	if _tex_cache.has("rim_cushion"):
+		return _tex_cache["rim_cushion"] as ImageTexture
+	var size: int = 192
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var half: float = float(size) * 0.5
+	var base_col: Color = Color("#142016")
+	for y: int in range(size):
+		for x: int in range(size):
+			var dx: float = (float(x) + 0.5 - half) / half
+			var dy: float = (float(y) + 0.5 - half) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var t: float = clampf((r - 0.18) / 0.80, 0.0, 1.0)
+			var falloff: float = 1.0 - (t * t * (3.0 - 2.0 * t))
+			img.set_pixel(x, y, Color(base_col.r, base_col.g, base_col.b, 0.94 * falloff))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_tex_cache["rim_cushion"] = tex
 	return tex
 
 

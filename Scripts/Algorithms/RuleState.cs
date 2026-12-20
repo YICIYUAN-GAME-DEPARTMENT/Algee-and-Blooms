@@ -385,7 +385,7 @@ public partial class RuleState : RefCounted
         }
         foreach (Cell c in _shielded)
         {
-            if (!_trail.Contains(c) && !_mechCells.Contains(c))
+            if (!_mechCells.Contains(c))
             {
                 outSet.Add(c);
             }

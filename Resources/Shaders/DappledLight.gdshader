@@ -8,6 +8,12 @@ uniform float shadow_strength : hint_range(0.0, 0.4) = 0.12;
 uniform float drift_speed : hint_range(0.0, 2.0) = 0.18;
 uniform int pattern_mode : hint_range(0, 3) = 0;
 uniform float reduced_motion : hint_range(0.0, 1.0) = 0.0;
+uniform float use_board_mask : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D board_dist_tex : filter_linear, repeat_disable;
+uniform vec2 mask_origin_world = vec2(0.0, 0.0);
+uniform vec2 mask_size_world = vec2(1000.0, 1000.0);
+uniform float mask_fade_start : hint_range(0.0, 1.0) = 0.08;
+uniform float mask_fade_end : hint_range(0.0, 1.0) = 0.46;
 
 varying vec2 v_world_pos;
 
@@ -81,5 +87,14 @@ void fragment() {
 		? (sun_color.rgb * sun_w + shadow_color.rgb * shd_w) / total_w
 		: sun_color.rgb;
 	float out_a = clamp(total_w, 0.0, 0.45);
+	if (use_board_mask >= 0.5) {
+		vec2 safe_size = max(mask_size_world, vec2(1.0));
+		vec2 dist_uv = (v_world_pos - mask_origin_world) / safe_size;
+		float inside = step(0.0, dist_uv.x) * step(dist_uv.x, 1.0) * step(0.0, dist_uv.y) * step(dist_uv.y, 1.0);
+		float sampled_d = texture(board_dist_tex, clamp(dist_uv, 0.0, 1.0)).r;
+		float d = mix(1.0, sampled_d, inside);
+		float board_vis = 1.0 - smoothstep(mask_fade_start, mask_fade_end, d);
+		out_a *= board_vis;
+	}
 	COLOR = vec4(out_rgb, out_a);
 }

@@ -58,8 +58,11 @@ void fragment() {
 		vec2 splat_uv = clamp((v_world_pos - splat_origin_world) / max(splat_size_world, vec2(1.0)), vec2(0.001), vec2(0.999));
 		float raw_w = texture(splat_tex, splat_uv).r;
 
-		float macro_wobble = (fbm2(v_world_pos * 0.014) - 0.5) * 0.26;
-		float blade_fuzz = (value_noise(v_world_pos * 0.085) - 0.5) * 0.14;
+		vec2 rot_p = vec2(v_world_pos.x * 0.7071 - v_world_pos.y * 0.7071,
+		                  v_world_pos.x * 0.7071 + v_world_pos.y * 0.7071);
+		float macro_wobble = (fbm2(v_world_pos * 0.011) - 0.5) * 0.24
+		                   + (fbm2(rot_p * 0.019 + vec2(7.3, 13.1)) - 0.5) * 0.14;
+		float blade_fuzz = (value_noise(rot_p * 0.045 + vec2(3.7, 9.2)) - 0.5) * 0.08;
 		float w = raw_w + macro_wobble + blade_fuzz;
 
 		float blend = smoothstep(0.50 - grass_edge_softness, 0.50 + grass_edge_softness, w) * soil_mask * grass_blend_enabled;

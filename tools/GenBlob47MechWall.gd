@@ -93,9 +93,11 @@ func _build_tileset(tex_path: String, out_path: String, rows: int, tname: String
 
 	var src := TileSetAtlasSource.new()
 	src.texture = tex
-	src.texture_region_size = CELL
 	var col_masks := _load_col_masks(tex_path)
 	var col_count := col_masks.size()
+	var region_w := tex.get_width() / col_count
+	var region_h := tex.get_height() / rows
+	src.texture_region_size = Vector2i(region_w, region_h)
 	for row in rows:
 		for col in col_count:
 			var coords := Vector2i(col, row)
@@ -113,7 +115,7 @@ func _build_tileset(tex_path: String, out_path: String, rows: int, tname: String
 		push_error("%s 保存失败 err=%d" % [out_path, err])
 		return
 	_patch_tres(out_path, ts_uid, tex_uid, tex_path)
-	print("%s 已生成（%d 列 × %d 行）" % [out_path, col_count, rows])
+	print("%s 已生成（%d 列 × %d 行, region_size=%dx%d）" % [out_path, col_count, rows, region_w, region_h])
 
 
 ## 优先读取贴图旁的 .masks.json（支持 col>=47 额外变体列），否则回退基础 47 列掩码

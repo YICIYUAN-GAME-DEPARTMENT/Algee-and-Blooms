@@ -21,6 +21,7 @@ void fragment() {
 	float outer = clamp(inner + vignette_softness * 0.65, inner + 0.05, 0.95);
 	float vig = smoothstep(inner, outer, dist) * vignette_strength;
 
-	vec3 final_rgb = mix(graded, vignette_color.rgb, clamp(vig, 0.0, 0.85));
+	vec3 vig_target = min(graded, vignette_color.rgb);
+	vec3 final_rgb = mix(graded, vig_target, clamp(vig, 0.0, 0.85));
 	COLOR = vec4(final_rgb, src.a);
 }

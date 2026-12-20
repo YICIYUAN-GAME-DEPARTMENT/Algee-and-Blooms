@@ -238,13 +238,27 @@ World（从底到顶）
    - [x] 通过 [slice_stepd_assets.mjs](../../tools/art/slice_stepd_assets.mjs) 切片重建 `TILE_Grass_Blob47_01.png`（`5184×96`，54 列，保持 `TerrainGrassBlob47.tres` `uid://7oycm5hew1qb`）并跑通双通道平滑接缝融合（`mean=68.5%, std=11.2%`）；同步调整 [LevelDecorator.gd](../../Scripts/Systems/LevelDecorator.gd) 强化北缘落影（`0.64`）、柔化南缘 AO（`0.24`）。
    - [x] 重绘并切出大俯角 3/4 顶视 `Art/Sprites/Charlie-Default.png`（`116×116`，`mean=40.0%`）。
 
-### Wave 2 · 疯长粉花 3 阶段（2.0 双框 SDF 无缝合成）+ 第 1 幕闭环（✅ 已完成）
+### Wave 2 · 疯长粉花 3 阶段（2.1 透底三态 `120×120` 溢出）+ 纯黑底幕与做法 A 外围封边（✅ 已完成）
 
-1. **疯长粉花 3 阶段 47-Blob 图集（全 4 幕终生通用 · ✅ 已完成）**：
-   - [x] 通过 Flow 生成四方连续深墨绿藤叶海基底 + 纯 `#FFFFFF` 白底 3×3 手绘花/苞/藤/叶尖/嫩芽散件包，经 [slice_wave2_flower.mjs](../../tools/art/slice_wave2_flower.mjs) 按 **2.0 双框圆角 SDF** 合成 `Art/Tiles/TILE_Flower_Blob47_Animated_01.png`（`5184×288`，`54` 列 × `3` 行，`row0=7.9% / row1=29.5% / row2=89.1%`）；并在 [GenBlob47MechWall.gd](../../tools/GenBlob47MechWall.gd) 新增 `--mech-only` 模式就地重建 54×3 `TerrainMech.tres`（保留 `uid://dt67is7gr5ute`）。
-2. **第 1 幕·静默密林局内大背景（✅ 已完成）**：
-   - [x] 锚定 `CONCEPT_05c` 经 Flow（`Nano Banana 3` `2K 16:9`）重绘并通过 [process_backdrop.mjs](../../tools/art/process_backdrop.mjs) 输出 `Art/Backdrops/BG.png`（`1920×1080`，`mean=23.3%`，`inspect_art_assets` `8/8 PASS`）。
-- **Wave 2 出口（✅ 已验证）**：`VerifyWave2`（`PASS=20 FAIL=0`）、Godot `--import`、全量 mipmaps、`inspect_art_assets.mjs --scan-art`（`8 passed, 0 warned`）全部通过。
+1. **疯长粉花 3 阶段 47-Blob 图集（全 4 幕终生通用 · ✅ 已完成升级至 2.1）**：
+   - [x] 初版（2.0）已验证实心叶毯质地过死；升级版（2.1）通过 Flow 生成纯 `#FFFFFF` 白底 3×3 **透底枝叶藤簇与迷你花束**（`raw_flower_foliage_clusters.png`），配合 `raw_flower_components.png` 经 [slice_wave2_flower.mjs](../../tools/art/slice_wave2_flower.mjs) 彻底移除实心底毯，输出 `Art/Tiles/TILE_Flower_Blob47_Animated_01.png`（`6480×360`，`54` 列 × `3` 行，逻辑 `96×96` / 视觉 `120×120` 四周各 `12px` 自然溢出）。
+   - [x] 不透明覆盖率（`alpha>=128`，统计 `96×96` 逻辑格内）：`row0=7.7%`（芽点裂纹）/ `row1=35.9%`（疏松藤蔓花苞）/ `row2=84.8%`（透底茂密丛 + 自然探出叶尖，零半朵截断）；[GenBlob47MechWall.gd](../../tools/GenBlob47MechWall.gd) 支持动态 `texture_region_size` 并就地重建 `54×3` `120×120` `TerrainMech.tres`（保留 `uid://dt67is7gr5ute`）。
+2. **纯黑底幕 + 做法 A（RPG Maker 式双圈密林外围封边 · ✅ 已完成）**：
+   - [x] 放弃随棋盘尺寸难以贴合的整张风景插画局内背景（保留 `Art/Backdrops/BG.png` 文件兼容，运行时默认由 `LevelDecorator._build_void_backdrop()` 以 `VoidBackdropLayer` `layer=-10` 纯黑 `#000000` 取代并隐藏 `World/Bg`）。
+   - [x] 新增 `Resources/Shaders/RimVoidFade.gdshader`（世界空间棋盘距离场渐暗羽化），同步更新 `DappledLight.gdshader`（按距离场裁剪光影防矩形边界）与 `ActColorGrade.gdshader`（`min(graded, vignette_color.rgb)` 防止暗角提亮纯黑四角）。
+   - [x] 通过 Flow 生成第 1 幕 3×3 密林封边套件并经 [slice_act1_rim.mjs](../../tools/art/slice_act1_rim.mjs) 输出 9 张透明贴图至 `Art/Props/Rim/`（`A-22`，已开启 `mipmaps/generate=true`），由 `LevelDecorator._build_outskirt_rim()` 自动按 Ring 1 柔和径向暗影垫 + 外推 Ring 2 暗冠（`OutskirtRimBack`，`z=-2`，零树叶被 `Ground` 切边）与北侧连拼双树冠 / 两侧灌木 / 中间岛状空位中低矮灌木 / 南侧低矮收边防遮挡（`OutskirtRimFront`，`z=0`, `y_sort_enabled`）包裹任意尺寸手工关与随机关。
+3. **统一 2.5D 接地 Y-Sort + 实线岩石与草土平滑（✅ 已完成）**：
+   - [x] 在 `Level.gd` / `LevelDecorator.gd` 启用 `World.y_sort_enabled = true`：平铺底层（`Ground` / `GroundDecals` / `WallAoLayer` / `MechRangeLayer` / `MechNextLayer`）锁 `z_index=-1`，立体与主体层统一 `z_index=0` 按接地点 Y 排序（`MechanismCells` `-18` < `PlayerCells` `-6` < `EntityRoot` `0` < `Tail` `+1` < `Head` `+3` < 障碍底座）；彻底解决北缘树、中间岛状空位灌木、管道、花丛与角色间的前后遮挡冲突。
+   - [x] 通过 Flow 重绘 2×2 实线炭墨苔藓岩石并经 [slice_act1_boulders.mjs](../../tools/art/slice_act1_boulders.mjs) 替换发虚的 `PROP_Act1_BoulderA_1x1.png`（`mean=38.0%`）与 `PROP_Act1_BoulderB_1x1.png`（`mean=37.5%`）；`BoardWatercolor.gdshader` 改为 45° 旋转双八度柔化噪声并调 `grass_edge_softness=0.115` 消除草土交界方块锯齿。
+4. **扩展障碍包 + 踩踏不清预览修复 + 60/80/90 透明度 + 清晨混沌光雾（✅ 已完成）**：
+   - [x] [slice_act1_rim.mjs](../../tools/art/slice_act1_rim.mjs) 新增纯白谷底检测 + `--only-clipped`，仅最小量重切被旧 `width/3` 误切的 7 张边缘树图（零残留断片），未动已切好的 `Shrub_A` / `South_LowA`。
+   - [x] 修复 [RuleState.cs](../../Scripts/Algorithms/RuleState.cs) `GetNextGrowthCells()` 移除 `!_trail.Contains(c)`（踩踏/遮挡仅阻挡生成最终障碍，不清掉预告贴图）；[Level.gd](../../Scripts/Systems/Level.gd) 将花丛三态透明度改为 `0.60 / 0.80 / 0.90`，非生长步仅调 `_sync_mech_urgency()`，机关核心恢复 `z_index = 1`。
+   - [x] 新增域扭曲混沌 Shader [GodRays.gdshader](../../Resources/Shaders/GodRays.gdshader)（`z=4`，非公约倍频光束 + 浮尘闪烁）与 [MorningMist.gdshader](../../Resources/Shaders/MorningMist.gdshader)（`z=2`，中心淡/林缘微浓晨雾）。
+   - [x] 通过 Flow 生成并经 [slice_act1_obstacles_v2.mjs](../../tools/art/slice_act1_obstacles_v2.mjs) 切出 8 件新障碍（满底 `2×2` 巨石阵、`L` 型拐角 A/B、`3×1` 长倒木、`1×2` 纵向倒木、`1×1` 高树 A/B、`2×1` 双树冠）；大树桩改绑 `2×1` 根基并接入 `update_occlusion_reveal()` 遮挡平滑虚化（`alpha=0.36`）。
+5. **障碍多样性：4 级稀有度灵活令牌桶冷却 + 2D 空间排斥 + 确定性乱序调度（✅ 已完成）**：
+   - [x] 在 [LevelDecorator.gd](../../Scripts/Systems/LevelDecorator.gd) 定义 `RARITY_TIERS`（`T1 普通` `cd=2 / dist=2` → `T2 常规` `cd=4 / dist=3` → `T3 特色` `cd=6 / dist=4` → `T4 稀有地标` `cd=10 / dist=6`），每落下一个障碍按占地格数累加全局积分（`1×1=+1 / 2×1=+2 / L,3×1=+3 / 2×2=+4`），单道具可单独覆写参数并跨 1–4 幕复用。
+   - [x] 引入确定性 Fisher-Yates 乱序扫描（消除左上角稀有偏置）、`±12%` 弹性冷却微抖动与 3 档选取（完全就绪 → 柔化半就绪 → 多格让位或单格最远最久兜底）；10 粒 seed 实测分布均衡（`T1: 86 / T2: 48 / T3: 47 / T4: 19`，`T4` 最小间距 `3.16` 格，`VerifyDiversity PASS=81 FAIL=0`）。
+- **Wave 2 出口（✅ 已验证）**：`dotnet build`（0 警告 0 错误）、`VerifyPhaseAll`（`PASS=73 FAIL=0`）、`VerifyDiversity`（`PASS=81 FAIL=0`）、Godot `--import`、全量 mipmaps、`inspect_art_assets.mjs --scan-art`（`8 passed, 0 warned`）与 `LevelSolver.tscn`（`SOLVABLE=6 UNSOLVABLE=0 UNKNOWN=1 MODEL_ERROR=0`）全部通过。
 
 ### Wave 3 · 新设定主角正式立绘 & AVG 全表情（第 3 个 5h 窗口：主力 3 张 + 缓冲 2–3 张）
 
@@ -286,10 +300,19 @@ World（从底到顶）
 
 ---
 
-## 6. 当前推进状态与接续点（Handoff）
+## 6. 当前推进状态与接续点（Handoff · 2026-12-21）
 
-- **已完成**：`Wave 0`、`Wave 0.5`、`Wave 1`、`Step A`、`Step B`、`Step C + 精修`、**`Step D`**（`CONCEPT_05c`/`06b` 下沉概念锚点 + 47-Blob 2.0 凹坑空地地板 + 大俯角查理 + 北强南柔 AO）以及 **`Wave 2`**（锚定 `CONCEPT_05c` 的 `BG.png` + 2.0 双框 SDF 零割裂 3 阶段粉花 `TILE_Flower_Blob47_Animated_01.png` `5184×288` + 54×3 `TerrainMech.tres`），完成**第 1 幕「静默密林」`96×96` 路线 B 成品级全套实机闭环**（`inspect_art_assets` `8 passed, 0 warned`）。
-- **下一步按以下顺序直接推进**：
-  1. **Wave 3（立绘与 AVG 全表情）**：利用 Flow 无额度限制与 `修改` 局部锁躯干能力，重绘新版阿吉正式立绘 + `worried / panic / happy / wonder` 多表情差分、新版查理正式立绘 + 0 额度 CRT 表情，并接入 [Characters.json](../../Resources/Dialogue/Characters.json)。
-  2. **Wave 4（门面主视觉）**：重绘 `16:9` 主菜单/选关背景 `MainMenu_Bg.png`（对齐新版阿吉 + 新版查理 + 零动物）。
-  3. **Wave 5（多章节扩展）**：按需扩展第 2 幕高架（`elevated`）、第 3 幕地铁温室（`recessed`）、第 4 幕地下档案库（`recessed`）。
+### 6.1 已完成（第 1 幕「静默密林」实机闭环 + 全 4 幕通用底层）
+- **前期管线与基础资产（`Wave 0` / `Wave 0.5` / `Wave 1` / `Step A–D`）**：`96×96` 升级、4 层沙盘 `LevelDecorator.gd`、Splatmap 无缝草土混色、粗描边阿吉 `360×704`（无外露假尾巴）、大俯角 3/4 查理 `116×116`、整株终点蓝花 `136×172`、纤细 `12.5px` 脐带管道、凹坑透视 47-Blob 2.0 地板（`mean=68.5%`）、北强南柔伪 AO。
+- **纯黑底幕 + 做法 A（RPG Maker 式双圈密林封边，`A-08 / A-22`）**：`VoidBackdropLayer`（`#000000`，隐藏 `World/Bg` 兼容旧场景）；9 张 `Art/Props/Rim/RIM_Act1_*.png`（纯白谷底检测仅重切被误切的 7 张，零碎叶断片）；`RimVoidFade.gdshader` 距离场羽化 + `ActColorGrade.gdshader` 防提亮纯黑四角 + `DappledLight.gdshader` 距离场裁剪；`OutskirtRimBack`（`z=-2`）用程序化柔和径向暗影垫防切边。
+- **透底三态 `120×120` 溢出粉花与踩踏修复（`A-05` 2.1）**：移除实心底毯，改用透底枝叶藤簇与迷你花束按逻辑 `96×96` / 视觉 `120×120`（四周 `12px` 自然溢出）合成 `6480×360`（54×3）；不透明覆盖率 `row0=7.7% / row1=35.9% / row2=84.8%`；透明度阶梯调整为 **`0.60 / 0.80 / 0.90`**；修复 `RuleState.cs` `GetNextGrowthCells()` 与 `Level.gd` 非生长步 `_sync_mech_urgency()`，踩踏/遮挡仅阻挡最终成障碍、不再清空预告贴图。
+- **统一 2.5D 接地 Y-Sort + 机关核心 `z=1`**：`World`、`OutskirtRimFront`、`ObstacleProps`、`MechanismCells`（`-18`）、`PlayerCells`（`-6`）、`EntityRoot`（`0`）、`PlayerFx`（`Tail +1 / Head +3` 反向补偿）全部按接地点排序；北缘高树恒在北行管道/花/阿吉后方，中间岛状空位禁刷高树冠仅刷中低矮灌木；`Mechanism` 机关核心恢复 `z_index = 1` 清晰浮于障碍之上。
+- **扩展障碍包 + 体感校准 + 树冠遮挡平滑虚化（`A-21`）**：Flow 重绘实线炭墨 `BoulderA/B` 替换发虚旧石；新增 8 件障碍（满底 `2×2` 巨石阵、`L` 型拐角 A/B、`3×1` 长倒木、`1×2` 纵向倒木、`1×1` 高树 A/B、`2×1` 双树冠）；原 `2×2` 大树桩改绑 `2×1` 逻辑根基（上溢 `96px`）；大树桩与高树接入 `update_occlusion_reveal()`（角色/管道/花瓣/蓝花进入北侧树冠区时 `0.14s` 平滑淡出至 `alpha=0.36`）。
+- **清晨密林动态混沌光雾与平滑草土**：`GodRays.gdshader`（`z=4`，40° 左上斜射 + 双层域扭曲 + 非公约倍频混沌光束 + 微浮尘）、`MorningMist.gdshader`（`z=2`，三层域扭曲流场薄雾，中心 `0.036` / 林缘 `0.128`）、`BoardWatercolor.gdshader` 45° 旋转双八度柔化噪声（`grass_edge_softness=0.115`）。
+- **障碍多样性调度器**：`LevelDecorator.gd` 落地 4 级稀有度灵活令牌桶冷却（`RARITY_TIERS`）+ 2D 最小排斥间距 + 确定性乱序扫描（10 seed `VerifyDiversity PASS=81 FAIL=0`）。
+
+### 6.2 待办路线（按优先级推进）
+1. **Wave 3（下一优先级 · 立绘与 AVG 全表情）**：利用 Flow `Nano Banana 3` 零积分与 `修改` 局部锁躯干能力，重绘新版做旧宇航服阿吉正式立绘 + 4 表情差分（`worried / panic / happy / wonder`），重绘新版查理立绘 + 0 额度 CRT 表情（`alert / deadlock`），接入 [Characters.json](../../Resources/Dialogue/Characters.json)。
+2. **Wave 4（门面主视觉）**：严格对齐 Wave 3 新版阿吉/查理立绘与零动物红线，重绘 `16:9` 主菜单/选关背景 `Art/UI/MainMenu_Bg.png`（及可选手账水彩纸纹底图）。
+3. **Wave 5（第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
+4. **实机体验验收项**：用户确认第 1 幕手工关与随机关中大树桩/高树虚化、晨雾/丁达尔浓度、以及多 seed 障碍稀有度节奏，如需微调直接改 `ACT_PRESETS[1]` / `RARITY_TIERS` 或 Shader uniforms 即可。

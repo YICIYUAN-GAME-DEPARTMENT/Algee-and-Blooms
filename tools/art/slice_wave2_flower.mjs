@@ -15,8 +15,6 @@ import {
   resizeBoxArea,
   floodRemoveWhiteBg,
   decontaminateEdges,
-  analyzeValueHierarchy,
-  adjustLuminanceContrast,
 } from './png_lib.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -24,12 +22,13 @@ const ROOT = path.resolve(__dirname, '../..');
 const WAVE2_OUT = path.join(ROOT, 'tools/art/out/wave2');
 const META_PATH = path.join(ROOT, 'tools/art/out/blob47_skeleton_meta.json');
 
-const RAW_CARPET = path.join(WAVE2_OUT, 'raw_flower_leaf_carpet.png');
 const RAW_COMPONENTS = path.join(WAVE2_OUT, 'raw_flower_components.png');
+const RAW_CLUSTERS = path.join(WAVE2_OUT, 'raw_flower_foliage_clusters.png');
 const FLOOR_ATLAS_PATH = path.join(ROOT, 'Art/Tiles/TILE_Grass_Blob47_01.png');
-const BG_PATH = path.join(ROOT, 'Art/Backdrops/BG.png');
 
-const CELL = 96;
+const LOGIC_CELL = 96;
+const PAD = 12;
+const TILE_SZ = LOGIC_CELL + PAD * 2; // 120x120 visual region for 96x96 logic cell
 
 function hashU32(a, b, c = 0) {
   let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
@@ -43,61 +42,6 @@ function makeRng(seed) {
     s = (Math.imul(1664525, s) + 1013904223) >>> 0;
     return s / 4294967296;
   };
-}
-
-function makeSeamlessCarpet96(rawCarpetPath) {
-  const raw = readPng(rawCarpetPath);
-  // Crop a crisp 768x768 region (instead of shrinking the whole 2048x2048 frame) so individual
-  // hand-inked leaves stay ~14-18px wide at 96x96 resolution with razor-sharp charcoal veins!
-  const patch = crop(raw, 220, 220, Math.min(768, raw.width - 220), Math.min(768, raw.height - 220));
-  const w = patch.width;
-  const h = patch.height;
-  const halfW = w >> 1;
-  const halfH = h >> 1;
-
-  // Separable 2-pass periodic wrap (guaranteed 0 midline seam!)
-  const wrapX = createImage(w, h, [0, 0, 0, 0]);
-  const bandX = Math.round(halfW * 0.28);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const sx = (x + halfW) % w;
-      const dEdge = Math.min(x, w - 1 - x);
-      const t = Math.max(0, Math.min(1, dEdge / bandX));
-      const smooth = t * t * (3 - 2 * t);
-      const pA = (y * w + sx) * 4;
-      const pB = (y * w + x) * 4;
-      const dp = (y * w + x) * 4;
-      wrapX.data[dp] = Math.round(patch.data[pA] * (1 - smooth) + patch.data[pB] * smooth);
-      wrapX.data[dp + 1] = Math.round(patch.data[pA + 1] * (1 - smooth) + patch.data[pB + 1] * smooth);
-      wrapX.data[dp + 2] = Math.round(patch.data[pA + 2] * (1 - smooth) + patch.data[pB + 2] * smooth);
-      wrapX.data[dp + 3] = 255;
-    }
-  }
-
-  const wrapXY = createImage(w, h, [0, 0, 0, 0]);
-  const bandY = Math.round(halfH * 0.28);
-  for (let y = 0; y < h; y++) {
-    const sy = (y + halfH) % h;
-    const dEdge = Math.min(y, h - 1 - y);
-    const t = Math.max(0, Math.min(1, dEdge / bandY));
-    const smooth = t * t * (3 - 2 * t);
-    for (let x = 0; x < w; x++) {
-      const pA = (sy * w + x) * 4;
-      const pB = (y * w + x) * 4;
-      const dp = (y * w + x) * 4;
-      wrapXY.data[dp] = Math.round(wrapX.data[pA] * (1 - smooth) + wrapX.data[pB] * smooth);
-      wrapXY.data[dp + 1] = Math.round(wrapX.data[pA + 1] * (1 - smooth) + wrapX.data[pB + 1] * smooth);
-      wrapXY.data[dp + 2] = Math.round(wrapX.data[pA + 2] * (1 - smooth) + wrapX.data[pB + 2] * smooth);
-      wrapXY.data[dp + 3] = 255;
-    }
-  }
-
-  let carpet96 = resizeBoxArea(wrapXY, CELL, CELL);
-  // Keep carpet muted & dark (~37% luminance) with crisp internal contrast so leaves stay readable
-  carpet96 = adjustLuminanceContrast(carpet96, { targetMeanPct: 37.5, contrastScale: 1.06 });
-  const qa = analyzeValueHierarchy(carpet96, 'obstacle');
-  console.log('Seamless leaf carpet 96x96 QA:', { meanPct: qa.meanPct, stdPct: qa.stdPct });
-  return carpet96;
 }
 
 function getOpaqueBounds(img, alphaThreshold = 20) {
@@ -121,14 +65,13 @@ function cleanComponentCell(cellImg, clearInteriorWhite = true) {
   const { width: w, height: h, data } = out;
 
   if (clearInteriorWhite) {
-    // Clear trapped pure-white paper pockets inside vine loops / crack loops without touching pale-pink petal centers
     for (let i = 0; i < w * h; i++) {
       const p = i * 4;
       if (data[p + 3] === 0) continue;
       const r = data[p], g = data[p + 1], b = data[p + 2];
       const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      if (lum >= 236 && chroma <= 12) {
+      if (lum >= 235 && chroma <= 12) {
         data[p + 3] = 0;
       }
     }
@@ -146,33 +89,46 @@ function cleanComponentCell(cellImg, clearInteriorWhite = true) {
   return crop(decontam, b.minX, b.minY, b.w, b.h);
 }
 
-function extractComponents() {
-  const sheet = readPng(RAW_COMPONENTS);
-  const cw = Math.floor(sheet.width / 3);
-  const ch = Math.floor(sheet.height / 3);
+function fitSize(img, maxSide) {
+  const scale = maxSide / Math.max(img.width, img.height);
+  return resizeBoxArea(img, Math.max(4, Math.round(img.width * scale)), Math.max(4, Math.round(img.height * scale)));
+}
 
-  const cells = [];
+function extractAllComponents() {
+  const compSheet = readPng(RAW_COMPONENTS);
+  const cw1 = Math.floor(compSheet.width / 3);
+  const ch1 = Math.floor(compSheet.height / 3);
+  const c1 = [];
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 3; c++) {
-      const rawCell = crop(sheet, c * cw, r * ch, cw, ch);
-      cells.push(cleanComponentCell(rawCell, r >= 1));
+      c1.push(cleanComponentCell(crop(compSheet, c * cw1, r * ch1, cw1, ch1), r >= 1));
     }
   }
 
-  const fitSize = (img, maxSide) => {
-    const scale = maxSide / Math.max(img.width, img.height);
-    return resizeBoxArea(img, Math.max(4, Math.round(img.width * scale)), Math.max(4, Math.round(img.height * scale)));
-  };
+  const clusSheet = readPng(RAW_CLUSTERS);
+  const cw2 = Math.floor(clusSheet.width / 3);
+  const ch2 = Math.floor(clusSheet.height / 3);
+  const c2 = [];
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      c2.push(cleanComponentCell(crop(clusSheet, c * cw2, r * ch2, cw2, ch2), r <= 1));
+    }
+  }
 
   return {
-    blooms: [fitSize(cells[0], 32), fitSize(cells[1], 32), fitSize(cells[2], 32)],
-    vineSprig: fitSize(cells[3], 64),
-    budSprig: fitSize(cells[4], 54),
-    leafFan: fitSize(cells[5], 32),
-    sprouts: [fitSize(cells[6], 56), fitSize(cells[7], 56), fitSize(cells[8], 56)],
+    blooms: [fitSize(c1[0], 34), fitSize(c1[1], 34), fitSize(c1[2], 34)],
+    vineSprig: fitSize(c1[3], 64),
+    budSprig: fitSize(c1[4], 54),
+    leafFan: fitSize(c1[5], 38),
+    sprouts: [fitSize(c1[6], 54), fitSize(c1[7], 54), fitSize(c1[8], 54)],
+    // New translucent foliage & mini-bloom clusters
+    airyClusters: [fitSize(c2[0], 68), fitSize(c2[1], 72), fitSize(c2[2], 68)],
+    denseClusters: [fitSize(c2[3], 76), fitSize(c2[4], 78), fitSize(c2[5], 76)],
+    miniBouquets: [fitSize(c2[6], 46), fitSize(c2[7], 48), fitSize(c2[8], 50)],
   };
 }
 
+// Logical-coordinate double-frame SDF (lx, ly in [0..96], extending into [-PAD..96+PAD])
 function evalDoubleFrameSdf(mask, lx, ly, inset, rOut) {
   const hasTL = (mask & 1) !== 0;
   const hasN = (mask & 2) !== 0;
@@ -183,37 +139,50 @@ function evalDoubleFrameSdf(mask, lx, ly, inset, rOut) {
   const hasS = (mask & 64) !== 0;
   const hasBR = (mask & 128) !== 0;
 
-  const bx0 = hasL ? -CELL : inset + rOut;
-  const bx1 = hasR ? CELL * 2 : CELL - inset - rOut;
-  const by0 = hasN ? -CELL : inset + rOut;
-  const by1 = hasS ? CELL * 2 : CELL - inset - rOut;
+  const bx0 = hasL ? -LOGIC_CELL : inset + rOut;
+  const bx1 = hasR ? LOGIC_CELL * 2 : LOGIC_CELL - inset - rOut;
+  const by0 = hasN ? -LOGIC_CELL : inset + rOut;
+  const by1 = hasS ? LOGIC_CELL * 2 : LOGIC_CELL - inset - rOut;
 
   const qx = lx < bx0 ? bx0 - lx : lx > bx1 ? lx - bx1 : 0;
   const qy = ly < by0 ? by0 - ly : ly > by1 ? ly - by1 : 0;
   let sdf = Math.hypot(qx, qy) - rOut;
 
   if (hasN && hasL && !hasTL) sdf = Math.max(sdf, inset - Math.hypot(lx, ly));
-  if (hasN && hasR && !hasTR) sdf = Math.max(sdf, inset - Math.hypot(CELL - lx, ly));
-  if (hasS && hasL && !hasBL) sdf = Math.max(sdf, inset - Math.hypot(lx, CELL - ly));
-  if (hasS && hasR && !hasBR) sdf = Math.max(sdf, inset - Math.hypot(CELL - lx, CELL - ly));
+  if (hasN && hasR && !hasTR) sdf = Math.max(sdf, inset - Math.hypot(LOGIC_CELL - lx, ly));
+  if (hasS && hasL && !hasBL) sdf = Math.max(sdf, inset - Math.hypot(lx, LOGIC_CELL - ly));
+  if (hasS && hasR && !hasBR) sdf = Math.max(sdf, inset - Math.hypot(LOGIC_CELL - lx, LOGIC_CELL - ly));
 
   return sdf;
 }
 
-function evalSdfNormal(mask, lx, ly, inset, rOut) {
-  const eps = 0.75;
-  const dx = evalDoubleFrameSdf(mask, lx + eps, ly, inset, rOut) - evalDoubleFrameSdf(mask, lx - eps, ly, inset, rOut);
-  const dy = evalDoubleFrameSdf(mask, lx, ly + eps, inset, rOut) - evalDoubleFrameSdf(mask, lx, ly - eps, inset, rOut);
-  const len = Math.hypot(dx, dy) || 1;
-  return [dx / len, dy / len];
+function evalConcaveKeepout(mask, lx, ly, keepRadius = 24) {
+  const hasTL = (mask & 1) !== 0;
+  const hasN = (mask & 2) !== 0;
+  const hasTR = (mask & 4) !== 0;
+  const hasL = (mask & 8) !== 0;
+  const hasR = (mask & 16) !== 0;
+  const hasBL = (mask & 32) !== 0;
+  const hasS = (mask & 64) !== 0;
+  const hasBR = (mask & 128) !== 0;
+
+  let m = 1.0;
+  const ramp = (d) => Math.max(0, Math.min(1, (d - (keepRadius - 8)) / 10));
+  if (hasN && hasL && !hasTL) m = Math.min(m, ramp(Math.hypot(lx, ly)));
+  if (hasN && hasR && !hasTR) m = Math.min(m, ramp(Math.hypot(LOGIC_CELL - lx, ly)));
+  if (hasS && hasL && !hasBL) m = Math.min(m, ramp(Math.hypot(lx, LOGIC_CELL - ly)));
+  if (hasS && hasR && !hasBR) m = Math.min(m, ramp(Math.hypot(LOGIC_CELL - lx, LOGIC_CELL - ly)));
+  return m;
 }
 
-function stampRotated(dst, src, cx, cy, scale, angleRad, { flipH = false, alphaMul = 1.0, maskFn = null } = {}) {
+function stampRotated(dst, src, lx, ly, scale, angleRad, { flipH = false, alphaMul = 1.0, darkMul = 1.0, maskFn = null } = {}) {
+  const cx = lx + PAD;
+  const cy = ly + PAD;
   const halfDiag = Math.hypot(src.width, src.height) * 0.5 * scale + 2;
-  const x0 = Math.max(0, Math.floor(cx - halfDiag));
-  const x1 = Math.min(dst.width - 1, Math.ceil(cx + halfDiag));
-  const y0 = Math.max(0, Math.floor(cy - halfDiag));
-  const y1 = Math.min(dst.height - 1, Math.ceil(cy + halfDiag));
+  const x0 = Math.max(2, Math.floor(cx - halfDiag));
+  const x1 = Math.min(TILE_SZ - 3, Math.ceil(cx + halfDiag));
+  const y0 = Math.max(2, Math.floor(cy - halfDiag));
+  const y1 = Math.min(TILE_SZ - 3, Math.ceil(cy + halfDiag));
 
   const cosA = Math.cos(-angleRad);
   const sinA = Math.sin(-angleRad);
@@ -223,7 +192,8 @@ function stampRotated(dst, src, cx, cy, scale, angleRad, { flipH = false, alphaM
 
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      const mCov = maskFn ? maskFn(x, y) : 1.0;
+      // Zero-clipping guard: strictly keep ink inside [2..117]
+      const mCov = maskFn ? maskFn(x - PAD, y - PAD) : 1.0;
       if (mCov <= 0.01) continue;
 
       const dx = (x + 0.5 - cx) * invS;
@@ -231,7 +201,6 @@ function stampRotated(dst, src, cx, cy, scale, angleRad, { flipH = false, alphaM
       let sx = dx * cosA - dy * sinA + shw;
       const sy = dx * sinA + dy * cosA + shh;
       if (flipH) sx = src.width - sx;
-
       if (sx < 0 || sx >= src.width - 1 || sy < 0 || sy >= src.height - 1) continue;
 
       const ix = Math.floor(sx);
@@ -253,9 +222,15 @@ function stampRotated(dst, src, cx, cy, scale, angleRad, { flipH = false, alphaM
       const waSum = w00 * a00 + w10 * a10 + w01 * a01 + w11 * a11;
       if (waSum <= 4) continue;
 
-      const sr = (w00 * a00 * src.data[p00] + w10 * a10 * src.data[p10] + w01 * a01 * src.data[p01] + w11 * a11 * src.data[p11]) / waSum;
-      const sg = (w00 * a00 * src.data[p00 + 1] + w10 * a10 * src.data[p10 + 1] + w01 * a01 * src.data[p01 + 1] + w11 * a11 * src.data[p11 + 1]) / waSum;
-      const sb = (w00 * a00 * src.data[p00 + 2] + w10 * a10 * src.data[p10 + 2] + w01 * a01 * src.data[p01 + 2] + w11 * a11 * src.data[p11 + 2]) / waSum;
+      let sr = (w00 * a00 * src.data[p00] + w10 * a10 * src.data[p10] + w01 * a01 * src.data[p01] + w11 * a11 * src.data[p11]) / waSum;
+      let sg = (w00 * a00 * src.data[p00 + 1] + w10 * a10 * src.data[p10 + 1] + w01 * a01 * src.data[p01 + 1] + w11 * a11 * src.data[p11 + 1]) / waSum;
+      let sb = (w00 * a00 * src.data[p00 + 2] + w10 * a10 * src.data[p10 + 2] + w01 * a01 * src.data[p01 + 2] + w11 * a11 * src.data[p11 + 2]) / waSum;
+
+      if (darkMul !== 1.0) {
+        sr *= darkMul;
+        sg *= darkMul;
+        sb *= darkMul;
+      }
 
       const sa = (waSum / 255) * alphaMul * mCov;
       const dp = (y * dst.width + x) * 4;
@@ -271,245 +246,241 @@ function stampRotated(dst, src, cx, cy, scale, angleRad, { flipH = false, alphaM
   }
 }
 
-function drawCapsule(img, x0, y0, x1, y1, radius, rgb) {
-  const minX = Math.max(0, Math.floor(Math.min(x0, x1) - radius - 2));
-  const maxX = Math.min(img.width - 1, Math.ceil(Math.max(x0, x1) + radius + 2));
-  const minY = Math.max(0, Math.floor(Math.min(y0, y1) - radius - 2));
-  const maxY = Math.min(img.height - 1, Math.ceil(Math.max(y0, y1) + radius + 2));
-  const vx = x1 - x0;
-  const vy = y1 - y0;
-  const len2 = vx * vx + vy * vy || 1;
-
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const t = Math.max(0, Math.min(1, ((x + 0.5 - x0) * vx + (y + 0.5 - y0) * vy) / len2));
-      const px = x0 + t * vx;
-      const py = y0 + t * vy;
-      const d = Math.hypot(x + 0.5 - px, y + 0.5 - py);
-      if (d > radius + 1.4) continue;
-      const inkCov = Math.max(0, Math.min(1, radius + 1.1 - d));
-      const isCore = d <= radius - 0.35;
-      const cr = isCore ? rgb[0] : 40;
-      const cg = isCore ? rgb[1] : 48;
-      const cb = isCore ? rgb[2] : 46;
-      const dp = (y * img.width + x) * 4;
-      const da = img.data[dp + 3] / 255;
-      const outA = inkCov + da * (1 - inkCov);
-      if (outA <= 1e-4) continue;
-      img.data[dp] = Math.round((cr * inkCov + img.data[dp] * da * (1 - inkCov)) / outA);
-      img.data[dp + 1] = Math.round((cg * inkCov + img.data[dp + 1] * da * (1 - inkCov)) / outA);
-      img.data[dp + 2] = Math.round((cb * inkCov + img.data[dp + 2] * da * (1 - inkCov)) / outA);
-      img.data[dp + 3] = Math.round(Math.min(1, outA) * 255);
-    }
-  }
-}
-
-function safeInteriorBounds(mask, marginConn, marginOpen) {
-  const hasN = (mask & 2) !== 0;
-  const hasL = (mask & 8) !== 0;
-  const hasR = (mask & 16) !== 0;
-  const hasS = (mask & 64) !== 0;
-  return {
-    xMin: hasL ? marginConn : marginOpen,
-    xMax: CELL - 1 - (hasR ? marginConn : marginOpen),
-    yMin: hasN ? marginConn : marginOpen,
-    yMax: CELL - 1 - (hasS ? marginConn : marginOpen),
+function tileSafeMask(mask, inset, rOut, keepRadius = 24) {
+  return (lx, ly) => {
+    const sdf = evalDoubleFrameSdf(mask, lx + 0.5, ly + 0.5, inset, rOut);
+    const edge = Math.max(0, Math.min(1, 0.75 - sdf * 0.25));
+    const concave = evalConcaveKeepout(mask, lx + 0.5, ly + 0.5, keepRadius);
+    // Softly guard the outer 120x120 boundary so no stray pixel ever clips flat
+    const px = lx + PAD;
+    const py = ly + PAD;
+    if (px < 2 || px > TILE_SZ - 3 || py < 2 || py > TILE_SZ - 3) return 0;
+    const dWall = Math.min(px - 2, TILE_SZ - 3 - px, py - 2, TILE_SZ - 3 - py);
+    const wallFade = Math.max(0, Math.min(1, dWall / 4.0));
+    return edge * concave * wallFade;
   };
-}
-
-function buildRow2Tile(colInfo, carpet96, comps) {
-  const { mask, col } = colInfo;
-  const rng = makeRng(hashU32(col, mask, 2026));
-  const tile = createImage(CELL, CELL, [0, 0, 0, 0]);
-  const INSET = 11;
-  const ROUT = 18;
-  const clampSafe = (x, y) => (x >= 2 && x <= CELL - 3 && y >= 2 && y <= CELL - 3 ? 1.0 : 0.0);
-
-  // 1. Blit seamless 96x96 leaf carpet inside 2.0 double-frame SDF with subtle ink edge
-  for (let y = 0; y < CELL; y++) {
-    for (let x = 0; x < CELL; x++) {
-      const sdf = evalDoubleFrameSdf(mask, x + 0.5, y + 0.5, INSET, ROUT);
-      if (sdf > 1.0) continue;
-      const cov = Math.max(0, Math.min(1, 0.85 - sdf));
-      if (cov <= 0.01) continue;
-
-      const cp = (y * CELL + x) * 4;
-      let r = carpet96.data[cp];
-      let g = carpet96.data[cp + 1];
-      let b = carpet96.data[cp + 2];
-
-      if (sdf >= -2.1 && sdf <= 0.6) {
-        const inkT = Math.max(0, 1 - Math.abs(sdf + 0.75) / 1.45) * 0.78;
-        r = Math.round(r * (1 - inkT) + 40 * inkT);
-        g = Math.round(g * (1 - inkT) + 48 * inkT);
-        b = Math.round(b * (1 - inkT) + 46 * inkT);
-      }
-
-      const dp = (y * CELL + x) * 4;
-      tile.data[dp] = r;
-      tile.data[dp + 1] = g;
-      tile.data[dp + 2] = b;
-      tile.data[dp + 3] = Math.round(cov * 255);
-    }
-  }
-
-  // 2. Grow lush pointed leaf fans OUTWARD along open SDF edges ON TOP of the rim
-  //    breaking up any geometric rounded-box silhouette while clamping strictly within [2..93]!
-  const placedFans = [];
-  for (let sy = 8; sy <= CELL - 8; sy += 5) {
-    for (let sx = 8; sx <= CELL - 8; sx += 5) {
-      const sdf = evalDoubleFrameSdf(mask, sx, sy, INSET, ROUT);
-      if (sdf < -2.6 || sdf > 2.0) continue;
-      if (placedFans.some(([fx, fy]) => Math.hypot(fx - sx, fy - sy) < 13)) continue;
-      const [nx, ny] = evalSdfNormal(mask, sx, sy, INSET, ROUT);
-      const angle = Math.atan2(ny, nx) + Math.PI * 0.5 + (rng() - 0.5) * 0.45;
-      const cx = sx + nx * 3.8;
-      const cy = sy + ny * 3.8;
-      const tipX = cx + nx * 11.0;
-      const tipY = cy + ny * 11.0;
-      if (tipX < 2 || tipX > CELL - 3 || tipY < 2 || tipY > CELL - 3) continue;
-      const scale = 0.68 + rng() * 0.24;
-      stampRotated(tile, comps.leafFan, cx, cy, scale, angle, {
-        flipH: rng() > 0.5,
-        maskFn: clampSafe,
-      });
-      placedFans.push([sx, sy]);
-    }
-  }
-
-  // 3. Scatter 4-6 varied coral-pink small blooms (22-28px) strictly inside safe zone (0 half-cut flowers!)
-  const bounds = safeInteriorBounds(mask, 14, 20);
-  const placedFlowers = [];
-  const wantFlowers = mask === 0 ? 3 : mask === 255 ? 6 : 5;
-  for (let attempt = 0; attempt < 110 && placedFlowers.length < wantFlowers; attempt++) {
-    const cx = bounds.xMin + rng() * Math.max(2, bounds.xMax - bounds.xMin);
-    const cy = bounds.yMin + rng() * Math.max(2, bounds.yMax - bounds.yMin);
-    const sdf = evalDoubleFrameSdf(mask, cx, cy, INSET, ROUT);
-    if (sdf > -6.5) continue;
-    if (placedFlowers.some(([fx, fy]) => Math.hypot(fx - cx, fy - cy) < 20)) continue;
-    placedFlowers.push([cx, cy]);
-
-    const idx = Math.floor(rng() * comps.blooms.length);
-    const bloom = comps.blooms[idx];
-    const targetPx = 22 + rng() * 6.5; // 22..28.5px -> supports 108px core.png hierarchy!
-    const scale = targetPx / Math.max(bloom.width, bloom.height);
-    const angle = (rng() - 0.5) * Math.PI * 1.4;
-    stampRotated(tile, bloom, cx, cy, scale, angle, { flipH: rng() > 0.5 });
-  }
-
-  // 4. Tuck 1-2 coral buds inside remaining gaps
-  let addedBuds = 0;
-  for (let attempt = 0; attempt < 50 && addedBuds < 2; attempt++) {
-    const cx = bounds.xMin + rng() * Math.max(2, bounds.xMax - bounds.xMin);
-    const cy = bounds.yMin + rng() * Math.max(2, bounds.yMax - bounds.yMin);
-    const sdf = evalDoubleFrameSdf(mask, cx, cy, INSET, ROUT);
-    if (sdf > -5.5) continue;
-    if (placedFlowers.some(([fx, fy]) => Math.hypot(fx - cx, fy - cy) < 15)) continue;
-    placedFlowers.push([cx, cy]);
-    const scale = 0.42 + rng() * 0.10;
-    stampRotated(tile, comps.budSprig, cx, cy, scale, (rng() - 0.5) * Math.PI, { flipH: rng() > 0.5 });
-    addedBuds++;
-  }
-
-  return tile;
-}
-
-function drawWavyVine(img, x0, y0, x1, y1, seed, rgb) {
-  const steps = 10;
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-  let px = x0;
-  let py = y0;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const env = Math.sin(Math.PI * t);
-    const offset = Math.sin(t * Math.PI * 2 + seed) * 5.5 * env;
-    const qx = x0 + dx * t + nx * offset;
-    const qy = y0 + dy * t + ny * offset;
-    drawCapsule(img, px, py, qx, qy, 1.5, rgb);
-    px = qx;
-    py = qy;
-  }
-}
-
-function buildRow1Tile(colInfo, comps) {
-  const { mask, col } = colInfo;
-  const rng = makeRng(hashU32(col, mask, 1014));
-  const tile = createImage(CELL, CELL, [0, 0, 0, 0]);
-  const sdfGuard = (x, y) => {
-    const s = evalDoubleFrameSdf(mask, x + 0.5, y + 0.5, 9, 18);
-    return Math.max(0, Math.min(1, 0.5 - s * 0.5));
-  };
-
-  // Organic wavy tendrils reaching toward connected cardinal neighbors (zero geometric grid lines!)
-  const vineRgb = [68, 104, 76];
-  const hasN = (mask & 2) !== 0;
-  const hasL = (mask & 8) !== 0;
-  const hasR = (mask & 16) !== 0;
-  const hasS = (mask & 64) !== 0;
-  const cxHub = 48 + (rng() - 0.5) * 14;
-  const cyHub = 48 + (rng() - 0.5) * 14;
-  if (hasN) drawWavyVine(tile, 48, 0, cxHub, cyHub, col * 0.7, vineRgb);
-  if (hasS) drawWavyVine(tile, 48, 95, cxHub, cyHub, col * 0.7 + 1.4, vineRgb);
-  if (hasL) drawWavyVine(tile, 0, 48, cxHub, cyHub, col * 0.7 + 2.8, vineRgb);
-  if (hasR) drawWavyVine(tile, 95, 48, cxHub, cyHub, col * 0.7 + 4.1, vineRgb);
-
-  // Airy organic vine + bud sprigs layered cleanly (~32-46% target coverage)
-  stampRotated(tile, comps.vineSprig, cxHub, cyHub, 0.98 + rng() * 0.18, (rng() - 0.5) * 1.4, {
-    flipH: rng() > 0.5,
-    maskFn: sdfGuard,
-  });
-
-  const cxBud = 48 + (rng() - 0.5) * 24;
-  const cyBud = 48 + (rng() - 0.5) * 24;
-  stampRotated(tile, comps.budSprig, cxBud, cyBud, 0.88 + rng() * 0.16, (rng() - 0.5) * 1.6, {
-    flipH: rng() > 0.5,
-    maskFn: sdfGuard,
-  });
-
-  // Additional organic leaf clusters along diagonal interior corners so connected clusters feel lush
-  const ox = (hasL ? 28 : 54) + (hasR ? 14 : -4);
-  const oy = (hasN ? 28 : 54) + (hasS ? 14 : -4);
-  stampRotated(tile, comps.leafFan, ox, oy, 0.85 + rng() * 0.2, rng() * Math.PI * 2, {
-    flipH: rng() > 0.5,
-    maskFn: sdfGuard,
-  });
-
-  return tile;
 }
 
 function buildRow0Tile(colInfo, comps) {
+  // Stage 0 (Future range): very sparse ~12-19% inside logic 96x96
   const { mask, col } = colInfo;
   const rng = makeRng(hashU32(col, mask, 505));
-  const tile = createImage(CELL, CELL, [0, 0, 0, 0]);
-  const sdfGuard = (x, y) => {
-    const s = evalDoubleFrameSdf(mask, x + 0.5, y + 0.5, 13, 20);
-    return Math.max(0, Math.min(1, 0.5 - s * 0.5));
-  };
+  const tile = createImage(TILE_SZ, TILE_SZ, [0, 0, 0, 0]);
+  const guard = tileSafeMask(mask, 6, 18, 22);
 
-  // Subtle range crack + tiny emerging sprout cluster (~10-16% unobtrusive cue)
-  const idxA = Math.floor(rng() * comps.sprouts.length);
-  const cx = 48 + (rng() - 0.5) * 14;
-  const cy = 48 + (rng() - 0.5) * 14;
-  stampRotated(tile, comps.sprouts[idxA], cx, cy, 0.96 + rng() * 0.14, (rng() - 0.5) * 0.9, {
+  const s1 = comps.sprouts[Math.floor(rng() * comps.sprouts.length)];
+  stampRotated(tile, s1, 48 + (rng() - 0.5) * 14, 48 + (rng() - 0.5) * 14, 1.06 + rng() * 0.16, (rng() - 0.5) * 1.1, {
     flipH: rng() > 0.5,
-    alphaMul: 0.88,
-    maskFn: sdfGuard,
+    alphaMul: 0.92,
+    maskFn: guard,
+  });
+
+  // Add 1 small airy sprout/leaf accent so coverage sits naturally in ~12-18%
+  const accent = rng() > 0.35 ? comps.leafFan : comps.sprouts[Math.floor(rng() * comps.sprouts.length)];
+  const ax = 48 + (rng() > 0.5 ? 1 : -1) * (16 + rng() * 12);
+  const ay = 48 + (rng() > 0.5 ? 1 : -1) * (14 + rng() * 12);
+  stampRotated(tile, accent, ax, ay, 0.72 + rng() * 0.16, rng() * Math.PI * 2, {
+    flipH: rng() > 0.5,
+    alphaMul: 0.85,
+    maskFn: guard,
   });
 
   return tile;
 }
 
-function measureTileCoveragePct(atlas, rowIdx, colCount) {
+function buildRow1Tile(colInfo, comps) {
+  // Stage 1 (Next growth warning): airy medium ~36-46% translucent vines + bud sprigs
+  const { mask, col } = colInfo;
+  const rng = makeRng(hashU32(col, mask, 1014));
+  const tile = createImage(TILE_SZ, TILE_SZ, [0, 0, 0, 0]);
+  const guard = tileSafeMask(mask, 4, 16, 22);
+
+  const hasN = (mask & 2) !== 0;
+  const hasL = (mask & 8) !== 0;
+  const hasR = (mask & 16) !== 0;
+  const hasS = (mask & 64) !== 0;
+
+  // Reach light airy vine clusters slightly across connected cardinal seams
+  const reachDirs = [];
+  if (hasN) reachDirs.push([48 + (rng() - 0.5) * 14, 10 + rng() * 10]);
+  if (hasS) reachDirs.push([48 + (rng() - 0.5) * 14, 86 - rng() * 10]);
+  if (hasL) reachDirs.push([10 + rng() * 10, 48 + (rng() - 0.5) * 14]);
+  if (hasR) reachDirs.push([86 - rng() * 10, 48 + (rng() - 0.5) * 14]);
+
+  for (const [rx, ry] of reachDirs) {
+    const air = comps.airyClusters[Math.floor(rng() * comps.airyClusters.length)];
+    stampRotated(tile, air, rx, ry, 0.72 + rng() * 0.14, rng() * Math.PI * 2, {
+      flipH: rng() > 0.5,
+      alphaMul: 0.90,
+      maskFn: guard,
+    });
+  }
+
+  // Central airy vine + leaf sprig
+  const mainAir = comps.airyClusters[Math.floor(rng() * comps.airyClusters.length)];
+  stampRotated(tile, mainAir, 48 + (rng() - 0.5) * 14, 48 + (rng() - 0.5) * 14, 0.88 + rng() * 0.16, rng() * Math.PI * 2, {
+    flipH: rng() > 0.5,
+    maskFn: guard,
+  });
+
+  // 1 vineSprig + 1 bud/mini-bud twig for clear coral-pink "next turn" readability
+  stampRotated(tile, comps.vineSprig, 48 + (rng() - 0.5) * 24, 48 + (rng() - 0.5) * 24, 0.80 + rng() * 0.16, (rng() - 0.5) * 1.6, {
+    flipH: rng() > 0.5,
+    maskFn: guard,
+  });
+
+  const budPick = rng() > 0.4 ? comps.miniBouquets[1] : comps.budSprig;
+  stampRotated(tile, budPick, 48 + (rng() - 0.5) * 22, 48 + (rng() - 0.5) * 22, 0.72 + rng() * 0.14, (rng() - 0.5) * 1.2, {
+    flipH: rng() > 0.5,
+    maskFn: guard,
+  });
+
+  return tile;
+}
+
+function buildRow2Tile(colInfo, comps) {
+  // Stage 2 (Claimed bloom obstacle): lush layered translucent thicket (~72-83% coverage, ZERO opaque square carpet!)
+  const { mask, col } = colInfo;
+  const rng = makeRng(hashU32(col, mask, 2026));
+  const tile = createImage(TILE_SZ, TILE_SZ, [0, 0, 0, 0]);
+  const hasN = (mask & 2) !== 0;
+  const hasL = (mask & 8) !== 0;
+  const hasR = (mask & 16) !== 0;
+  const hasS = (mask & 64) !== 0;
+
+  // Soft negative inset lets pointed leaf tips breathe 4-8px past 96px logic border while staying strictly inside 120x120
+  const foliageGuard = tileSafeMask(mask, -3, 14, 24);
+
+  // 1. Subtle soft deep-moss shadow wash strictly under center core (max alpha 0.28, tight feathered edge)
+  for (let y = 2; y < TILE_SZ - 2; y++) {
+    for (let x = 2; x < TILE_SZ - 2; x++) {
+      const lx = x - PAD;
+      const ly = y - PAD;
+      const sdf = evalDoubleFrameSdf(mask, lx + 0.5, ly + 0.5, 14, 22);
+      if (sdf > 0) continue;
+      const radial = Math.max(0, Math.min(1, -sdf / 18));
+      const concave = evalConcaveKeepout(mask, lx + 0.5, ly + 0.5, 26);
+      const a = radial * radial * (3 - 2 * radial) * 0.28 * concave;
+      if (a <= 0.01) continue;
+      const dp = (y * TILE_SZ + x) * 4;
+      tile.data[dp] = 27;
+      tile.data[dp + 1] = 40;
+      tile.data[dp + 2] = 30;
+      tile.data[dp + 3] = Math.round(a * 255);
+    }
+  }
+
+  // 2. Seam-bridging dense/airy foliage along connected cardinal & corner edges (interlocks cleanly with neighbors!)
+  const seamPts = [
+    [48, 48],
+    [28, 30], [68, 30], [28, 66], [68, 66],
+  ];
+  if (hasN) {
+    seamPts.push([30, 8], [66, 8], [48, 2]);
+  }
+  if (hasS) {
+    seamPts.push([30, 88], [66, 88], [48, 94]);
+  }
+  if (hasL) {
+    seamPts.push([8, 30], [8, 66], [2, 48]);
+  }
+  if (hasR) {
+    seamPts.push([88, 30], [88, 66], [94, 48]);
+  }
+
+  // Layer A: darker base foliage clusters for rich depth
+  for (let i = 0; i < seamPts.length; i++) {
+    const [bx, by] = seamPts[i];
+    const px = bx + (rng() - 0.5) * 14;
+    const py = by + (rng() - 0.5) * 14;
+    const isDense = i < 4 && rng() > 0.3;
+    const pool = isDense ? comps.denseClusters : comps.airyClusters;
+    const src = pool[Math.floor(rng() * pool.length)];
+    const sc = (isDense ? 0.72 : 0.68) + rng() * 0.22;
+    stampRotated(tile, src, px, py, sc, rng() * Math.PI * 2, {
+      flipH: rng() > 0.5,
+      darkMul: 0.76 + rng() * 0.14,
+      maskFn: foliageGuard,
+    });
+  }
+
+  // Layer B: brighter top dense foliage + outward leaf fans along open borders
+  for (let i = 0; i < 3; i++) {
+    const px = 22 + rng() * 52;
+    const py = 22 + rng() * 52;
+    const src = comps.denseClusters[Math.floor(rng() * comps.denseClusters.length)];
+    stampRotated(tile, src, px, py, 0.66 + rng() * 0.18, rng() * Math.PI * 2, {
+      flipH: rng() > 0.5,
+      darkMul: 0.94 + rng() * 0.08,
+      maskFn: foliageGuard,
+    });
+  }
+
+  const openPts = [];
+  if (!hasN) openPts.push([28, 12, Math.PI * 0.0], [52, 10, Math.PI * 0.05], [70, 14, -Math.PI * 0.1]);
+  if (!hasS) openPts.push([28, 84, Math.PI], [50, 86, Math.PI], [70, 82, Math.PI * 0.92]);
+  if (!hasL) openPts.push([12, 28, -Math.PI * 0.5], [10, 50, -Math.PI * 0.5], [14, 70, -Math.PI * 0.45]);
+  if (!hasR) openPts.push([84, 28, Math.PI * 0.5], [86, 50, Math.PI * 0.5], [82, 70, Math.PI * 0.48]);
+  for (const [ox, oy, ang] of openPts) {
+    if (rng() < 0.28) continue;
+    stampRotated(tile, comps.leafFan, ox + (rng() - 0.5) * 8, oy + (rng() - 0.5) * 8, 0.78 + rng() * 0.22, ang + (rng() - 0.5) * 0.5, {
+      flipH: rng() > 0.5,
+      maskFn: foliageGuard,
+    });
+  }
+
+  // 3. Coral-pink blossoms & mini bouquets strictly inside safe zone (ZERO half-cut flowers!)
+  //    Safe logical range: [16..80] on open edges, [10..86] on connected edges -> never touches 120x120 border
+  const xMin = hasL ? 14 : 20;
+  const xMax = hasR ? 82 : 76;
+  const yMin = hasN ? 14 : 20;
+  const yMax = hasS ? 82 : 76;
+  const placed = [];
+
+  // 1-2 mini bouquets first for natural clustered rhythm
+  const wantBouquets = mask === 0 ? 1 : 2;
+  for (let attempt = 0; attempt < 60 && placed.length < wantBouquets; attempt++) {
+    const bx = xMin + rng() * Math.max(2, xMax - xMin);
+    const by = yMin + rng() * Math.max(2, yMax - yMin);
+    if (evalConcaveKeepout(mask, bx, by, 28) < 0.85) continue;
+    if (placed.some(([fx, fy]) => Math.hypot(fx - bx, fy - by) < 26)) continue;
+    placed.push([bx, by]);
+    const bq = comps.miniBouquets[Math.floor(rng() * comps.miniBouquets.length)];
+    stampRotated(tile, bq, bx, by, 0.70 + rng() * 0.16, (rng() - 0.5) * Math.PI * 1.4, {
+      flipH: rng() > 0.5,
+    });
+  }
+
+  // 3-4 varied coral-pink single blossoms (20-28px)
+  const wantSingles = mask === 0 ? 2 : 4;
+  for (let attempt = 0; attempt < 90 && placed.length < wantBouquets + wantSingles; attempt++) {
+    const bx = xMin + rng() * Math.max(2, xMax - xMin);
+    const by = yMin + rng() * Math.max(2, yMax - yMin);
+    if (evalConcaveKeepout(mask, bx, by, 26) < 0.85) continue;
+    if (placed.some(([fx, fy]) => Math.hypot(fx - bx, fy - by) < 20)) continue;
+    placed.push([bx, by]);
+    const bloom = comps.blooms[Math.floor(rng() * comps.blooms.length)];
+    const targetPx = 20 + rng() * 8.0;
+    stampRotated(tile, bloom, bx, by, targetPx / Math.max(bloom.width, bloom.height), (rng() - 0.5) * Math.PI * 1.6, {
+      flipH: rng() > 0.5,
+    });
+  }
+
+  return tile;
+}
+
+function measureLogicCoveragePct(atlas, rowIdx, colCount, alphaThresh = 128) {
   let opaque = 0;
-  const total = colCount * CELL * CELL;
-  const y0 = rowIdx * CELL;
-  for (let y = 0; y < CELL; y++) {
-    for (let x = 0; x < colCount * CELL; x++) {
-      if (atlas.data[((y0 + y) * atlas.width + x) * 4 + 3] >= 32) opaque++;
+  const total = colCount * LOGIC_CELL * LOGIC_CELL;
+  const y0 = rowIdx * TILE_SZ;
+  for (let col = 0; col < colCount; col++) {
+    const x0 = col * TILE_SZ;
+    for (let ly = 0; ly < LOGIC_CELL; ly++) {
+      for (let lx = 0; lx < LOGIC_CELL; lx++) {
+        const px = x0 + PAD + lx;
+        const py = y0 + PAD + ly;
+        if (atlas.data[(py * atlas.width + px) * 4 + 3] >= alphaThresh) opaque++;
+      }
     }
   }
   return (opaque / total) * 100;
@@ -518,17 +489,14 @@ function measureTileCoveragePct(atlas, rowIdx, colCount) {
 function build3StagePreview(flowerAtlas, meta) {
   const cols = TEST_PREVIEW_GRID[0].length;
   const rows = TEST_PREVIEW_GRID.length;
-  const w = cols * CELL;
-  const h = rows * CELL;
-  const panelPad = 16;
+  const w = cols * LOGIC_CELL;
+  const h = rows * LOGIC_CELL;
+  const panelPad = 24;
   const pw = w * 3 + panelPad * 4;
   const ph = h + panelPad * 2;
-  const preview = createImage(pw, ph, [34, 42, 38, 255]);
+  const preview = createImage(pw, ph, [0, 0, 0, 255]); // Pure black backdrop!
 
-  // Background + recessed floor base reused on all 3 stage panels
-  const baseBoard = fs.existsSync(BG_PATH)
-    ? resizeBoxArea(readPng(BG_PATH), w, h)
-    : createImage(w, h, [42, 52, 42, 255]);
+  const baseBoard = createImage(w, h, [0, 0, 0, 255]);
   const floorAtlas = readPng(FLOOR_ATLAS_PATH);
   const maskToCol = new Map();
   for (let c = 0; c < meta.columns.length; c++) {
@@ -542,11 +510,10 @@ function build3StagePreview(flowerAtlas, meta) {
       const m = computeCanonicalMask(TEST_PREVIEW_GRID, x, y);
       const vars = maskToCol.get(m);
       const col = vars[(x * 7 + y * 13) % vars.length];
-      blitAlpha(baseBoard, crop(floorAtlas, col * CELL, 0, CELL, CELL), x * CELL, y * CELL);
+      blitAlpha(baseBoard, crop(floorAtlas, col * LOGIC_CELL, 0, LOGIC_CELL, LOGIC_CELL), x * LOGIC_CELL, y * LOGIC_CELL);
     }
   }
 
-  // Sample mech sub-island carved inside the floor island so all neighbor shapes show cleanly
   const MECH_DEMO = [
     '..........',
     '..###.....',
@@ -567,36 +534,38 @@ function build3StagePreview(flowerAtlas, meta) {
         const m = computeCanonicalMask(MECH_DEMO, x, y);
         const vars = maskToCol.get(m);
         const col = vars[(x * 11 + y * 5) % vars.length];
-        const tile = crop(flowerAtlas, col * CELL, rowIdx * CELL, CELL, CELL);
-        blitAlpha(preview, tile, ox + x * CELL, panelPad + y * CELL);
+        const tile = crop(flowerAtlas, col * TILE_SZ, rowIdx * TILE_SZ, TILE_SZ, TILE_SZ);
+        // Align 120x120 tile centered on 96x96 logic cell (offset by -PAD)
+        blitAlpha(preview, tile, ox + x * LOGIC_CELL - PAD, panelPad + y * LOGIC_CELL - PAD);
       }
     }
   }
 
-  writePng(path.join(WAVE2_OUT, 'flower_3stage_preview.png'), preview.width, preview.height, preview.data);
+  const outPreview = path.join(WAVE2_OUT, 'flower_v2_120_preview.png');
+  writePng(outPreview, preview.width, preview.height, preview.data);
+  console.log(`Wrote 120x120 preview -> ${outPreview}`);
 }
 
 function main() {
   fs.mkdirSync(WAVE2_OUT, { recursive: true });
   const meta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
-  const carpet96 = makeSeamlessCarpet96(RAW_CARPET);
-  const comps = extractComponents();
+  const comps = extractAllComponents();
 
-  const atlas = createImage(meta.totalColumns * CELL, CELL * 3, [0, 0, 0, 0]);
+  const atlas = createImage(meta.totalColumns * TILE_SZ, TILE_SZ * 3, [0, 0, 0, 0]);
   for (const colInfo of meta.columns) {
     const t0 = buildRow0Tile(colInfo, comps);
     const t1 = buildRow1Tile(colInfo, comps);
-    const t2 = buildRow2Tile(colInfo, carpet96, comps);
-    blitAlpha(atlas, t0, colInfo.col * CELL, 0 * CELL);
-    blitAlpha(atlas, t1, colInfo.col * CELL, 1 * CELL);
-    blitAlpha(atlas, t2, colInfo.col * CELL, 2 * CELL);
+    const t2 = buildRow2Tile(colInfo, comps);
+    blitAlpha(atlas, t0, colInfo.col * TILE_SZ, 0 * TILE_SZ);
+    blitAlpha(atlas, t1, colInfo.col * TILE_SZ, 1 * TILE_SZ);
+    blitAlpha(atlas, t2, colInfo.col * TILE_SZ, 2 * TILE_SZ);
   }
 
-  const cov0 = measureTileCoveragePct(atlas, 0, meta.totalColumns);
-  const cov1 = measureTileCoveragePct(atlas, 1, meta.totalColumns);
-  const cov2 = measureTileCoveragePct(atlas, 2, meta.totalColumns);
+  const cov0 = measureLogicCoveragePct(atlas, 0, meta.totalColumns, 128);
+  const cov1 = measureLogicCoveragePct(atlas, 1, meta.totalColumns, 128);
+  const cov2 = measureLogicCoveragePct(atlas, 2, meta.totalColumns, 128);
   console.log(
-    `Wave 2 3-Stage Coverage: row0=${cov0.toFixed(1)}% | row1=${cov1.toFixed(1)}% | row2=${cov2.toFixed(1)}%`
+    `Wave 2 120x120 Opaque Coverage (alpha>=128 in 96x96 logic cell): row0=${cov0.toFixed(1)}% | row1=${cov1.toFixed(1)}% | row2=${cov2.toFixed(1)}%`
   );
 
   const outPngPath = path.join(ROOT, 'Art/Tiles/TILE_Flower_Blob47_Animated_01.png');
@@ -607,7 +576,7 @@ function main() {
   fs.writeFileSync(`${outPngPath}.masks.json`, JSON.stringify({ col_masks: maskList }), 'utf8');
 
   build3StagePreview(atlas, meta);
-  console.log(`Wrote ${atlas.width}x${atlas.height} -> ${outPngPath}`);
+  console.log(`Wrote ${atlas.width}x${atlas.height} (${TILE_SZ}x${TILE_SZ} tiles for ${LOGIC_CELL}x${LOGIC_CELL} logic) -> ${outPngPath}`);
 }
 
 main();

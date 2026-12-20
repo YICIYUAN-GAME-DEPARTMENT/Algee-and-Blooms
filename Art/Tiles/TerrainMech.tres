@@ -4,7 +4,7 @@
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_5fftr"]
 texture = ExtResource("1_fpwsc")
-texture_region_size = Vector2i(96, 96)
+texture_region_size = Vector2i(120, 120)
 0:0/0 = 0
 0:0/0/terrain_set = 0
 0:0/0/terrain = 0

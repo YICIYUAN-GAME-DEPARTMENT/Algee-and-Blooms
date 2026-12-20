@@ -664,9 +664,11 @@ func _ensure_mech_preview_layers() -> void:
 		_mech_range_layer = TileMapLayer.new()
 		_mech_range_layer.name = "MechRangeLayer"
 		_mech_range_layer.tile_set = _mech_cells.tile_set
-		_mech_range_layer.modulate = Color(1.0, 1.0, 1.0, 0.45)
+		_mech_range_layer.modulate = Color(1.0, 1.0, 1.0, 0.60)
 		world.add_child(_mech_range_layer)
 		world.move_child(_mech_range_layer, _ground.get_index() + 1)
+	_mech_range_layer.modulate = Color(1.0, 1.0, 1.0, 0.60)
+	_mech_range_layer.z_index = -1
 	if _mech_next_layer == null:
 		_mech_next_layer = world.get_node_or_null("MechNextLayer") as TileMapLayer
 	if _mech_next_layer == null:
@@ -675,13 +677,38 @@ func _ensure_mech_preview_layers() -> void:
 		_mech_next_layer.tile_set = _mech_cells.tile_set
 		world.add_child(_mech_next_layer)
 		world.move_child(_mech_next_layer, _mech_range_layer.get_index() + 1)
+	_mech_next_layer.modulate = Color(1.0, 1.0, 1.0, 0.80)
+	_mech_next_layer.z_index = -1
 
 
 func _setup_fx_layers_and_shaders() -> void:
 	var red_motion := 1.0 if _is_reduced_motion() else 0.0
-	_tail_sprite.z_index = 1
-	_head_sprite.z_index = 2
+	# 统一 2.5D 接地 Y-Sort：平铺底层 z_index=-1，主体/障碍/外围树统一 z_index=0 按接地点排序；
+	# 机关核心作为核心玩法信标保持 z_index=1，始终清晰浮于障碍与花丛之上
+	var world := $World as Node2D
+	world.y_sort_enabled = true
+	_ground.z_index = -1
+	_obstacles.z_index = -1
+	_mech_cells.z_index = 0
+	_mech_cells.modulate = Color(1.0, 1.0, 1.0, 0.90)
+	_mech_cells.y_sort_enabled = true
+	_mech_cells.y_sort_origin = -18
+	_player_cells.z_index = 0
+	_player_cells.y_sort_enabled = true
+	_player_cells.y_sort_origin = -6
+	var entity_root := world.get_node_or_null("EntityRoot") as Node2D
+	if entity_root != null:
+		entity_root.z_index = 0
+		entity_root.y_sort_enabled = true
+	for m in _mechanisms:
+		if m != null:
+			m.z_index = 1
+	_player_fx.z_index = 0
+	_player_fx.y_sort_enabled = true
+	_tail_sprite.z_index = 0
+	_head_sprite.z_index = 0
 	_tail_sprite.rotation = 0.0
+	_tail_sprite.offset.y = -1.0
 
 	if _mech_next_layer != null and _mech_next_mat == null:
 		_mech_next_mat = ShaderMaterial.new()
@@ -816,11 +843,16 @@ func _sync_all_mech_layers() -> void:
 			_mech_next_layer.clear()
 		else:
 			_paint_auto(_mech_next_layer, next_cells, MECH_FRAME_NEXT)
-		if _mech_next_mat != null:
-			var next_urgent := 1.0 if (state.has_mechanisms() and state.get_growth_countdown() == 1) else 0.0
-			_mech_next_mat.set_shader_parameter("urgency", next_urgent)
-			_mech_next_mat.set_shader_parameter("reduced_motion", 1.0 if _is_reduced_motion() else 0.0)
+		_sync_mech_urgency()
 	_sync_mech_layer()
+
+
+## 仅刷新预告层倒计时脉冲参数，不清空或重绘未发生生长的花丛瓦片动画。
+func _sync_mech_urgency() -> void:
+	if _mech_next_mat != null:
+		var next_urgent := 1.0 if (state.has_mechanisms() and state.get_growth_countdown() == 1) else 0.0
+		_mech_next_mat.set_shader_parameter("urgency", next_urgent)
+		_mech_next_mat.set_shader_parameter("reduced_motion", 1.0 if _is_reduced_motion() else 0.0)
 
 
 ## 把机关实际占格（含核心格）画到 MechanismCells 层（确定性贴边）。
@@ -861,6 +893,7 @@ func _sync_player_layer(animate_head: bool = true) -> void:
 		# 头格：半截瓦指向"身后那格"（进入该格的方向）
 		_player_cells.set_cell(trail[n - 1], TILE_SOURCE, _endpoint_col(trail[n - 1] - trail[n - 2]))
 	_update_end_sprites(n, animate_head)
+	_update_prop_occlusion()
 
 
 ## 中间身体格连接件：由进入方向 a、离开方向 b 决定 直/弯 列号（row0）
@@ -888,9 +921,10 @@ func _update_end_sprites(n: int, animate_head: bool = false) -> void:
 	var face := trail[n - 1] - trail[n - 2] if n > 1 else Vector2i.RIGHT
 	_head_dir_row = _head_row_for(face)
 	_head_sprite.rotation = 0.0
-	_head_sprite.z_index = 2
+	_head_sprite.z_index = 0
 	_apply_head_frame()
-	var target_pos := GridMetrics.cell_center(trail[n - 1])
+	# 脚底排序基准微下偏 +3（由 _head_base_offset_y 反向补偿 -3，视觉零偏移），确保同格稳压管道与查理
+	var target_pos := GridMetrics.cell_center(trail[n - 1]) + Vector2(0.0, 3.0)
 	if _head_move_tween != null and _head_move_tween.is_valid():
 		_head_move_tween.kill()
 	if _head_hop_tween != null and _head_hop_tween.is_valid():
@@ -910,9 +944,10 @@ func _update_end_sprites(n: int, animate_head: bool = false) -> void:
 		_head_sprite.position = target_pos
 	# 尾（查理）：固定在出生点 S，不旋转，CRT/罐体微光与轻震由着色器及回弹动画表现。
 	_tail_sprite.visible = n > 0
-	_tail_sprite.position = GridMetrics.cell_center(trail[0])
+	_tail_sprite.position = GridMetrics.cell_center(trail[0]) + Vector2(0.0, 1.0)
+	_tail_sprite.offset.y = -1.0
 	_tail_sprite.rotation = 0.0
-	_tail_sprite.z_index = 1
+	_tail_sprite.z_index = 0
 
 
 ## 方向 -> 头贴图行（Algee-all.png 4 行：0=E右 1=W左 2=S下 3=N上）
@@ -937,7 +972,7 @@ func _set_head_anchor() -> void:
 	if tex == null:
 		return
 	var frame_h := float(tex.get_height()) / float(maxi(_head_sprite.vframes, 1))
-	_head_base_offset_y = -frame_h * 0.25
+	_head_base_offset_y = -frame_h * 0.25 - 3.0
 	_head_sprite.offset = Vector2(_head_sprite.offset.x, _head_base_offset_y)
 
 
@@ -1049,7 +1084,7 @@ func _step(dir: Vector2i) -> void:
 	if res.grew:
 		_growth_sequence(res)
 	else:
-		_sync_all_mech_layers()
+		_sync_mech_urgency()
 	if res.won:
 		_win()
 	elif not res.grew and not res.deadlock_msg.is_empty():
@@ -1561,6 +1596,21 @@ func _apply_decorator() -> void:
 		"seed_salt": seed_salt,
 		"reduced_motion": _is_reduced_motion(),
 	})
+	_update_prop_occlusion()
+
+
+func _update_prop_occlusion() -> void:
+	if _decorator == null:
+		return
+	var active_cells: Array[Vector2i] = []
+	for c: Vector2i in trail:
+		active_cells.append(c)
+	for f in _foods:
+		if f != null and is_instance_valid(f) and f.visible:
+			active_cells.append(f.cell)
+	if _goal != null:
+		active_cells.append(_goal.cell)
+	_decorator.update_occlusion_reveal(active_cells, _is_reduced_motion())
 
 
 func _update_hud() -> void:
