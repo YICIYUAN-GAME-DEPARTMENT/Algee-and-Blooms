@@ -43,6 +43,7 @@ func _scan_levels() -> void:
 		var name_label := card.get_node("Row/Info/Name") as Label
 		var meta_label := card.get_node("Row/Info/Meta") as Label
 		var flower_icon := card.get_node("Row/FlowerIcon") as TextureRect
+		var cleared_stamp := card.get_node_or_null("ClearedStamp") as TextureRect
 		var badge := card.get_node("Row/Badge") as PanelContainer
 
 		num_label.text = "%02d" % level_id
@@ -50,15 +51,20 @@ func _scan_levels() -> void:
 		if is_cleared:
 			meta_label.text = "最佳 %d 步" % best
 			meta_label.add_theme_color_override("font_color", COLOR_CLEARED)
-			flower_icon.modulate = Color.WHITE
+			flower_icon.visible = false
+			if cleared_stamp != null:
+				cleared_stamp.visible = true
 			badge.theme_type_variation = &"Badge"
 			num_label.add_theme_color_override("font_color", Color(1, 0.984, 0.902, 1))
 		else:
 			meta_label.text = "未通关"
 			meta_label.add_theme_color_override("font_color", COLOR_PENDING)
+			flower_icon.visible = true
 			flower_icon.modulate = FLOWER_PENDING_TINT
+			if cleared_stamp != null:
+				cleared_stamp.visible = false
 			badge.theme_type_variation = &"BadgeMuted"
-			num_label.add_theme_color_override("font_color", Color(0.18, 0.36, 0.25, 1))
+			num_label.add_theme_color_override("font_color", Color(0.961, 0.902, 0.816, 0.92))
 
 		var path: String = entry.path
 		card.pressed.connect(func(): GameManager.start_level(path))

@@ -36,8 +36,15 @@ var _texture_cache: Dictionary = {}
 
 @onready var _portrait: TextureRect = $Root/Portrait
 @onready var _name_label: Label = $Root/DialogueBox/Content/Name
+@onready var _algee_plate: Control = $Root/AlgeeNameplate
+@onready var _algee_name: Label = $Root/AlgeeNameplate/NameLabel
+@onready var _charlie_plate: PanelContainer = $Root/CharlieNameplate
+@onready var _charlie_name: Label = $Root/CharlieNameplate/Row/NameLabel
 @onready var _text_label: Label = $Root/DialogueBox/Content/Text
 @onready var _continue_hint: Label = $Root/DialogueBox/Content/ContinueHint
+var _last_speaker := ""
+var _last_pose := ""
+var _portrait_tween: Tween = null
 
 
 func _ready() -> void:
@@ -140,15 +147,32 @@ func _apply_line(line: Dictionary) -> void:
 		# 空台词直接跳过，不占一次点击
 		_show_next_line()
 		return
-	# 角色名：台词自带 > 注册表 > 隐藏名字栏
+	# 角色名：按说话人切换方案 A 专属名牌贴纸（阿吉杏橙胶带 / 查理迷你 CRT）
 	var display_name := name_override
 	if display_name.is_empty() and not speaker.is_empty():
 		var char_data: Dictionary = _characters.get(speaker, {})
 		display_name = str(char_data.get("name", ""))
-	_name_label.visible = not display_name.is_empty()
-	_name_label.text = display_name
+	if speaker == "algee" and not display_name.is_empty():
+		_algee_plate.visible = true
+		_algee_name.text = display_name
+		_charlie_plate.visible = false
+		_name_label.visible = false
+	elif speaker == "charlie" and not display_name.is_empty():
+		_charlie_plate.visible = true
+		_charlie_name.text = display_name
+		_algee_plate.visible = false
+		_name_label.visible = false
+	else:
+		_algee_plate.visible = false
+		_charlie_plate.visible = false
+		_name_label.visible = not display_name.is_empty()
+		_name_label.text = display_name
 	# 立绘：按 speaker + pose 解析资源路径；未知则降级（先试注册表其它姿态）
 	_set_portrait(speaker, pose)
+	if (speaker != _last_speaker or pose != _last_pose) and _portrait.visible:
+		_pop_portrait()
+	_last_speaker = speaker
+	_last_pose = pose
 	_text_label.text = ""
 	_char_count = text.length()
 	_typed_chars = 0.0
@@ -220,9 +244,24 @@ func _load_story(path: String) -> bool:
 	return not _lines.is_empty()
 
 
+func _pop_portrait() -> void:
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm != null:
+		var v: Variant = sm.get("reduced_motion")
+		if v != null and bool(v):
+			return
+	if is_instance_valid(_portrait_tween):
+		_portrait_tween.kill()
+	_portrait.scale = Vector2(0.97, 1.03)
+	_portrait_tween = create_tween()
+	_portrait_tween.tween_property(_portrait, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _end(completed: bool) -> void:
 	_active = false
 	_typing = false
+	_last_speaker = ""
+	_last_pose = ""
 	_portrait.texture = null
 	hide()
 	finished.emit(completed)

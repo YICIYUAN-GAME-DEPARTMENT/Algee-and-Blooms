@@ -627,6 +627,49 @@ func start_next_level_with(tier: String = "", seed_value: int = 0) -> void:
 			false, "", "", not explicit_seed, "next")
 
 
-# ── 场景流转 ───────────────────────────────────────────────────
+# ── 场景流转（含方案 A 孔版网点波浪转场）────────────────────
+const TRANSITION_SCENE := preload("res://Scenes/UI/SceneTransition.tscn")
+var _transition_layer: CanvasLayer = null
+var _transitioning := false
+
+
+func _ensure_transition_layer() -> ColorRect:
+	if _transition_layer == null or not is_instance_valid(_transition_layer):
+		_transition_layer = TRANSITION_SCENE.instantiate() as CanvasLayer
+		add_child(_transition_layer)
+	return _transition_layer.get_node("Overlay") as ColorRect
+
+
 func change_scene(target_path: String) -> void:
+	if automation_run or DisplayServer.get_name() == "headless":
+		get_tree().change_scene_to_file(target_path)
+		return
+	if _transitioning:
+		return
+	_transitioning = true
+	var overlay := _ensure_transition_layer()
+	var mat := overlay.material as ShaderMaterial
+	var rm := false
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm != null:
+		var v: Variant = sm.get("reduced_motion")
+		rm = v != null and bool(v)
+	if mat == null:
+		get_tree().change_scene_to_file(target_path)
+		_transitioning = false
+		return
+	mat.set_shader_parameter("reduced_motion", 1.0 if rm else 0.0)
+	mat.set_shader_parameter("invert", 0.0)
+	mat.set_shader_parameter("progress", 0.0)
+	var tw_in := create_tween()
+	tw_in.tween_property(mat, "shader_parameter/progress", 1.0, 0.16 if rm else 0.28) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await tw_in.finished
 	get_tree().change_scene_to_file(target_path)
+	await get_tree().process_frame
+	mat.set_shader_parameter("invert", 1.0)
+	var tw_out := create_tween()
+	tw_out.tween_property(mat, "shader_parameter/progress", 0.0, 0.16 if rm else 0.28) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await tw_out.finished
+	_transitioning = false

@@ -1,11 +1,20 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://Scripts/UI/JuicyButton.gd" id="1_button"]
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_CheckFlower.svg" id="3_flower"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Stamp_ClearedBlue.png" id="4_stamp"]
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/UIButtonPopWave.gdshader" id="5_btn_sh"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_card_wave"]
+resource_local_to_scene = true
+shader = ExtResource("5_btn_sh")
+shader_parameter/hover_t = 0.0
+shader_parameter/dot_cell_px = 9.0
 
 [node name="LevelCard" type="Button"]
-custom_minimum_size = Vector2(0, 128)
+material = SubResource("ShaderMat_card_wave")
+custom_minimum_size = Vector2(0, 134)
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("2_theme")
@@ -27,7 +36,7 @@ mouse_filter = 2
 theme_override_constants/separation = 20
 
 [node name="Badge" type="PanelContainer" parent="Row"]
-custom_minimum_size = Vector2(74, 74)
+custom_minimum_size = Vector2(78, 78)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -70,5 +79,27 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 texture = ExtResource("3_flower")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ClearedStamp" type="TextureRect" parent="."]
+visible = false
+modulate = Color(1, 1, 1, 0.78)
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -126.0
+offset_top = -54.0
+offset_right = -18.0
+offset_bottom = 54.0
+grow_horizontal = 0
+grow_vertical = 2
+rotation = -0.18
+pivot_offset = Vector2(54, 54)
+mouse_filter = 2
+texture = ExtResource("4_stamp")
 expand_mode = 1
 stretch_mode = 5

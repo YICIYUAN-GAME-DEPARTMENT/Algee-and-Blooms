@@ -1,13 +1,41 @@
 [gd_scene format=3 uid="uid://dd3mbxs2w5h0c"]
 
 [ext_resource type="Script" uid="uid://cixd5fvjv8kyn" path="res://Scripts/UI/MainMenu.gd" id="1_menu"]
-[ext_resource type="Texture2D" uid="uid://bq7jowfomnnco" path="res://Art/UI/MainMenu_Bg.png" id="3_t6w0q"]
+[ext_resource type="Texture2D" uid="uid://bq7jowfomnnco" path="res://Art/UI/MainMenu_Bg.png" id="2_bg"]
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="3_theme"]
 [ext_resource type="Script" uid="uid://dqob88e71yqmj" path="res://Scripts/UI/JuicyButton.gd" id="4_button"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsOverlay.tscn" id="5_settings"]
 [ext_resource type="PackedScene" path="res://Scenes/UI/PrivacyConsent.tscn" id="6_privacy"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_TitlePaper.png" id="7_title_paper"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_WashiTape.png" id="8_washi"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_DuctTape.png" id="9_duct"]
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/UIPaperHalftone.gdshader" id="10_paper_sh"]
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/UIButtonPopWave.gdshader" id="11_btn_sh"]
 
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_jex3y"]
+[sub_resource type="ShaderMaterial" id="ShaderMat_title_paper"]
+shader = ExtResource("10_paper_sh")
+shader_parameter/dot_opacity = 0.13
+shader_parameter/dot_cell_px = 8.0
+shader_parameter/grain_strength = 0.025
+shader_parameter/corner_spread = 0.52
+shader_parameter/boil_amp_px = 0.65
+shader_parameter/boil_fps = 4.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_btn_start"]
+shader = ExtResource("11_btn_sh")
+shader_parameter/hover_t = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_btn_random"]
+shader = ExtResource("11_btn_sh")
+shader_parameter/hover_t = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_btn_settings"]
+shader = ExtResource("11_btn_sh")
+shader_parameter/hover_t = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_btn_quit"]
+shader = ExtResource("11_btn_sh")
+shader_parameter/hover_t = 0.0
 
 [node name="MainMenu" type="Control" unique_id=1742837594]
 process_mode = 3
@@ -20,23 +48,29 @@ grow_vertical = 2
 theme = ExtResource("3_theme")
 script = ExtResource("1_menu")
 
-[node name="Background" type="TextureRect" parent="." unique_id=1009173156]
+[node name="BackgroundStage" type="Control" parent="." unique_id=1009173150]
+clip_contents = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -36.0
-offset_top = -10.5
-offset_right = 361.3334
-offset_bottom = 213.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-texture = ExtResource("3_t6w0q")
+
+[node name="Background" type="TextureRect" parent="BackgroundStage" unique_id=1009173156]
+layout_mode = 0
+offset_left = -100.8
+offset_top = -56.7
+offset_right = 2619.2
+offset_bottom = 1473.3
+scale = Vector2(0.78, 0.78)
+mouse_filter = 2
+texture = ExtResource("2_bg")
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 0
 
-[node name="Atmosphere" type="ColorRect" parent="." unique_id=1161801403]
+[node name="Atmosphere" type="ColorRect" parent="BackgroundStage" unique_id=1161801403]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -44,33 +78,101 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.03, 0.06, 0.1, 0.1)
+color = Color(0.18, 0.34, 0.28, 0.04)
 
-[node name="TitleStack" type="Control" parent="." unique_id=689379157]
-layout_mode = 1
-offset_left = 112.0
-offset_top = 112.0
-offset_right = 880.0
-offset_bottom = 282.0
+[node name="SporeParticles" type="CPUParticles2D" parent="BackgroundStage" unique_id=1161801499]
+position = Vector2(960, 560)
+amount = 26
+lifetime = 7.5
+preprocess = 4.0
+emission_shape = 3
+emission_rect_extents = Vector2(980, 520)
+direction = Vector2(-0.6, -1)
+spread = 55.0
+gravity = Vector2(0, -6)
+initial_velocity_min = 8.0
+initial_velocity_max = 26.0
+scale_amount_min = 3.0
+scale_amount_max = 7.5
+color = Color(0.72, 0.96, 0.98, 0.55)
+
+[node name="TitleCluster" type="Control" parent="." unique_id=689379150]
+layout_mode = 0
+offset_left = 540.0
+offset_top = 46.0
+offset_right = 1380.0
+offset_bottom = 326.0
+pivot_offset = Vector2(420, 140)
+scale = Vector2(1.08, 1.08)
 mouse_filter = 2
 
-[node name="Back" type="Label" parent="TitleStack" unique_id=700103778]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = 20.0
-offset_right = 18.0
-offset_bottom = 20.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(0.14, 0.28, 0.2, 0.55)
-theme_override_font_sizes/font_size = 152
-text = "阿吉与花海"
-vertical_alignment = 1
+[node name="TitlePaper" type="TextureRect" parent="TitleCluster" unique_id=689379151]
+material = SubResource("ShaderMat_title_paper")
+layout_mode = 0
+offset_left = 10.0
+offset_top = 12.0
+offset_right = 830.0
+offset_bottom = 262.0
+rotation = -0.022
+pivot_offset = Vector2(410, 125)
+mouse_filter = 2
+texture = ExtResource("7_title_paper")
+expand_mode = 1
+stretch_mode = 0
 
-[node name="Depth" type="Label" parent="TitleStack" unique_id=935583032]
+[node name="WashiTL" type="TextureRect" parent="TitleCluster" unique_id=689379152]
+modulate = Color(1, 1, 1, 0.88)
+layout_mode = 0
+offset_left = -36.0
+offset_top = -12.0
+offset_right = 152.0
+offset_bottom = 66.0
+rotation = -0.46
+pivot_offset = Vector2(94, 39)
+mouse_filter = 2
+texture = ExtResource("8_washi")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DuctTR" type="TextureRect" parent="TitleCluster" unique_id=689379153]
+modulate = Color(1, 1, 1, 0.96)
+layout_mode = 0
+offset_left = 682.0
+offset_top = -16.0
+offset_right = 876.0
+offset_bottom = 62.0
+rotation = 0.44
+pivot_offset = Vector2(97, 39)
+mouse_filter = 2
+texture = ExtResource("9_duct")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WashiBR" type="TextureRect" parent="TitleCluster" unique_id=689379154]
+modulate = Color(1, 1, 1, 0.84)
+layout_mode = 0
+offset_left = 686.0
+offset_top = 200.0
+offset_right = 864.0
+offset_bottom = 272.0
+rotation = -0.36
+pivot_offset = Vector2(89, 36)
+mouse_filter = 2
+texture = ExtResource("8_washi")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleStack" type="Control" parent="TitleCluster" unique_id=689379157]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 34.0
+offset_right = 796.0
+offset_bottom = 204.0
+rotation = -0.022
+pivot_offset = Vector2(376, 85)
+mouse_filter = 2
+
+[node name="Back" type="Label" parent="TitleCluster/TitleStack" unique_id=700103778]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -81,87 +183,124 @@ offset_right = 9.0
 offset_bottom = 10.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.72, 0.42, 0.92)
-theme_override_font_sizes/font_size = 152
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.85)
+theme_override_font_sizes/font_size = 128
 text = "阿吉与花海"
+horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Front" type="Label" parent="TitleStack" unique_id=1219899723]
+[node name="Depth" type="Label" parent="TitleCluster/TitleStack" unique_id=935583032]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 5.0
+offset_right = 4.0
+offset_bottom = 5.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.271, 0.847, 0.91, 0.95)
+theme_override_font_sizes/font_size = 128
+text = "阿吉与花海"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Front" type="Label" parent="TitleCluster/TitleStack" unique_id=1219899723]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.97, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0.16, 0.36, 0.25, 1)
-theme_override_constants/outline_size = 9
-theme_override_font_sizes/font_size = 152
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_colors/font_outline_color = Color(0.961, 0.902, 0.816, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 128
 text = "阿吉与花海"
+horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Subtitle" type="Label" parent="." unique_id=536298349]
-layout_mode = 1
-offset_left = 124.0
-offset_top = 286.0
-offset_right = 680.0
-offset_bottom = 342.0
+[node name="Subtitle" type="Label" parent="TitleCluster" unique_id=536298349]
+layout_mode = 0
+offset_left = 176.0
+offset_top = 186.0
+offset_right = 664.0
+offset_bottom = 240.0
+rotation = -0.022
+pivot_offset = Vector2(244, 27)
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.94, 0.78, 0.94)
-theme_override_colors/font_shadow_color = Color(0.08, 0.16, 0.12, 0.65)
-theme_override_colors/font_outline_color = Color(0.14, 0.3, 0.22, 0.92)
-theme_override_constants/shadow_offset_x = 2
-theme_override_constants/shadow_offset_y = 4
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 38
-text = "algee & blooms"
+theme_override_colors/font_color = Color(0.357, 0.478, 0.384, 1)
+theme_override_font_sizes/font_size = 34
+text = "ALGEE  &  BLOOMS"
+horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="MenuFrame" type="PanelContainer" parent="." unique_id=1662679705]
+[node name="PressStartPrompt" type="PanelContainer" parent="." unique_id=1662679790]
 layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -126.0
+offset_right = 260.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"TitlePill"
+
+[node name="PromptLabel" type="Label" parent="PressStartPrompt" unique_id=1662679791]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_font_sizes/font_size = 32
+text = "点击任意处 / 按任意键开始"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MenuFrame" type="VBoxContainer" parent="." unique_id=1662679705]
+layout_mode = 0
 offset_left = 112.0
-offset_top = 386.0
-offset_right = 586.0
-offset_bottom = 834.0
-theme_type_variation = &"GardenPanel"
-theme_override_styles/panel = SubResource("StyleBoxEmpty_jex3y")
-
-[node name="Margin" type="MarginContainer" parent="MenuFrame" unique_id=1741120943]
-layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 6
-
-[node name="Content" type="VBoxContainer" parent="MenuFrame/Margin" unique_id=911998848]
-layout_mode = 2
+offset_top = 368.0
+offset_right = 562.0
+offset_bottom = 830.0
 theme_override_constants/separation = 22
 
-[node name="StartButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1316976107]
-custom_minimum_size = Vector2(450, 92)
+[node name="StartButton" type="Button" parent="MenuFrame" unique_id=1316976107]
+material = SubResource("ShaderMat_btn_start")
+custom_minimum_size = Vector2(440, 96)
 layout_mode = 2
+rotation = -0.014
 theme_type_variation = &"PrimaryButton"
 theme_override_font_sizes/font_size = 38
 text = "开始游戏"
 script = ExtResource("4_button")
 
-[node name="RandomButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1316976108]
-custom_minimum_size = Vector2(450, 86)
+[node name="RandomButton" type="Button" parent="MenuFrame" unique_id=1316976108]
+material = SubResource("ShaderMat_btn_random")
+custom_minimum_size = Vector2(440, 90)
 layout_mode = 2
+rotation = 0.012
 theme_override_font_sizes/font_size = 34
 text = "随机关卡"
 script = ExtResource("4_button")
 
-[node name="SettingsButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=1616432765]
-custom_minimum_size = Vector2(450, 86)
+[node name="SettingsButton" type="Button" parent="MenuFrame" unique_id=1616432765]
+material = SubResource("ShaderMat_btn_settings")
+custom_minimum_size = Vector2(440, 90)
 layout_mode = 2
+rotation = -0.01
 theme_override_font_sizes/font_size = 34
 text = "设置"
 script = ExtResource("4_button")
 
-[node name="QuitButton" type="Button" parent="MenuFrame/Margin/Content" unique_id=684709758]
-custom_minimum_size = Vector2(450, 86)
+[node name="QuitButton" type="Button" parent="MenuFrame" unique_id=684709758]
+material = SubResource("ShaderMat_btn_quit")
+custom_minimum_size = Vector2(440, 90)
 layout_mode = 2
+rotation = 0.012
 theme_override_font_sizes/font_size = 34
 text = "退出"
 script = ExtResource("4_button")

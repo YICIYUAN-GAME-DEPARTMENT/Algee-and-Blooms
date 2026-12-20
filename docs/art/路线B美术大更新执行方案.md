@@ -161,7 +161,7 @@ World（从底到顶）
 | **Step D** | Flow `0 点数` | **2 张** + 融合算法 | ✅ 已完成 | `CONCEPT_05c` / `06b` 下沉概念图 + **47-Blob 2.0 双框骨架** + **第 1 幕凹坑空地地板 47-Blob** + 大俯角查理 + 北/南 AO 适配 | 彻底去掉浮空蛋糕南崖壁，相连土坪与北坡水平接缝零撕裂，`Charlie-Default.png` 大俯角贴合棋盘 |
 | **Wave 2** | Flow `0 点数` | `BG.png` ✅ + 叶毯/散件 2 张 ✅ | ✅ 已完成 | 锚定 `CONCEPT_05c` 的密林背景 `BG.png`（`1920×1080`）+ **四方连续深绿叶毯与白底散件 → 2.0 双框 SDF 合成粉花 3 阶段（`5184×288`，54×3）** + `TerrainMech.tres` | **阶段大里程碑达成**：`L1–L7` 与随机关完成第 1 幕 `96×96` 路线 B 成品级全套换皮（`8/8 PASS`） |
 | **Wave 3** | Flow `0 点数`（含 `修改`） | **2 主图 + 6 `修改` 差分** | ✅ 已完成 | 新版做旧阿吉正式立绘 + `修改` 锁躯干 4 表情（`worried/panic/happy/wonder`）+ 新版查理正式立绘 + 2 CRT 表情（`alert/deadlock`） | 8 张 `1086×1448` 透明 PNG（`alphaDiff=0`）全数接入 [Characters.json](../../Resources/Dialogue/Characters.json) 与 12 份 `Story_*.json`（`VERIFY_WAVE3_PORTRAITS PASS=156 FAIL=0`） |
-| **Wave 4** | Flow `0 点数` | **1–2 张** | ⏳ 待开始 | 新版主菜单/选关背景 `MainMenu_Bg.png` +（可选）手账纸纹底图 | 门面视觉与局内设定完全统一 |
+| **Wave 4** | Flow `0 点数` | **主视觉终稿 + 2 张 UI 图集** + 4 Shader | ✅ 已完成 | 按用户草图生成 `2720×1530` 四幕青绿白昼 `MainMenu_Bg.png` + 两段式开幕运镜 + 方案 A 模块化 `2×2` 九宫格底座与 `3×3` 贴纸包（13 件）+ 4 动态 TA Shader | 主菜单、选关、HUD、对话、设置与场景转场全面升级为方案 A 拼贴手账（`VERIFY_WAVE4_UI PASS=57 FAIL=0`） |
 | **Wave 5** | Flow `0 点数` | 按需每幕 **4–5 张** | ⏳ 待开始 | 第 2 幕高架（`elevated`）/ 第 3 幕地铁温室（`recessed`）/ 第 4 幕档案库（`recessed`），全部按 2.0 双框骨架重绘 | 扩展多章节生态，主角/实体/管道/粉花全复用 |
 
 ### Wave 0 · 工具链与 0 额度升级先行（0 张额度，✅ 已完成）
@@ -271,12 +271,14 @@ World（从底到顶）
 4. **查理 2 态 CRT 表情 `alert` (`:o`) 与 `deadlock` (`x_x`)（Flow `修改` + 屏区锁定 · ✅ 已完成）**：
    - 从查理 `normal` 独立分支生成保留自然透视与像素辉光的 `:o` 与 `x_x`，由脚本仅合成 CRT 玻璃屏内区域（`alphaDiff=0`，98.0% 车身像素锁定），输出 `Charlie_alert.png` / `Charlie_deadlock.png`（均 `1086×1448`），8 张全数开启 `mipmaps/generate=true` 并接入 [Characters.json](../../Resources/Dialogue/Characters.json) 与全部 12 份 `Story_*.json`（只改 `pose` 字段）。
 
-### Wave 4 · 新设定门面主视觉与收尾（第 4 个 5h 窗口：主力 1–2 张 + 缓冲 2 张）
+### Wave 4 · 草图版四幕主视觉 & 方案 A 模块化拼贴 UI（Google Flow `0 点数`，✅ 已完成）
 
-1. **新版主菜单 / 选关背景 `MainMenu_Bg.png`（1 张 + 缓冲）**：
-   - 严格参考 Wave 3 定稿的新版阿吉与新版查理立绘，重绘 16:9 主视觉（第 1 幕密林花海 + 零动物生态 + 柔光孢子氛围），确保游戏入口与局内新设定完全一致。
-2. **可选手账水彩纸纹底图（0–1 张）**：
-   - 若 Wave 0 调整 `GardenTheme.tres` 后认为界面仍需手绘纸面肌理，补 1 张无缝水彩纸纹平铺纹理用于面板与对话框背景。
+1. **草图版四幕纵深主视觉 `MainMenu_Bg.png`（`2720×1530`，✅ 已完成）**：
+   - 严格基于用户手绘构图草图 + Wave 3 定稿阿吉/查理生成，经 Flow `修改` 抹除阿吉右侧多余小段软管尾尖，通透青瓷薄雾白昼、零飞鸟/零动物、无黄橙夕阳；归档 [CONCEPT_07_MainMenu_CliffVista.jpg](concepts/CONCEPT_07_MainMenu_CliffVista.jpg) 与 [SHEET_04b_UIStyleGuide_OptionA.jpg](concepts/SHEET_04b_UIStyleGuide_OptionA.jpg)，覆写 `Art/UI/MainMenu_Bg.png`（保留 `uid://bq7jowfomnnco`）。
+   - `MainMenu.tscn` / `MainMenu.gd` 落地两段式开幕演出（居中大 Logo + 「点击/按任意键开始」 → 背景 `0.78× → 0.90×` 右移推近零模糊 + Logo 滑至左上 + 4 按钮顺次弹入 + 温和鼠标视差与孢子粒子）。
+2. **方案 A 模块化 UI 四层工作流（13 件 `Art/UI/Parts/*.png` + 4 动态 TA Shader · ✅ 已完成）**：
+   - Flow 生成 `2×2` 纯净九宫格底座包（`UI_Panel_Paper9Slice` / `UI_Button_Cream9Slice` / `UI_Button_Apricot9Slice` / `UI_Badge_Slate9Slice`）与 `3×3` 科考拼贴贴纸包（和纸胶带、银灰胶带、杏橙名牌、查理迷你 CRT `:)`、无字青蓝蓝花印章、胜利蓝花徽章、藤蔓角饰、毛边标题纸条、波浪分割线），由 [slice_wave4_ui.mjs](../../tools/art/slice_wave4_ui.mjs) 自动切片去白底与去色污染并开启 mipmaps。
+   - 新增 `Resources/Shaders/UI/` 下 4 个轻量 Shader：`UIPaperHalftone`（纸纹+斜向网点+微沸腾线）、`UIButtonPopWave`（悬停青蓝×杏橙波浪扫过+动态网点）、`UICrtAccent`（CRT 扫描线+微流光）、`UITransitionHalftone`（`0.28s` 圆形网点波浪切场景转场，headless/automation 同步直切）；全面接入 `GardenTheme.tres`（9-Slice）、`MainMenu`、`LevelSelect`/`LevelCard`（蓝花通关印章）、`LevelHUD`（CRT 身长条+胜利徽章盖章动画）、`DialogueOverlay`（阿吉杏橙胶带/查理 CRT 双名牌）与 `SettingsOverlay`。
 
 ### Wave 5 · 后续多章节扩展（仅 4–5 张 / 幕）
 
@@ -313,7 +315,8 @@ World（从底到顶）
 
 - **Wave 3（主角正式立绘 & AVG 全表情，`A-09` · ✅ 已完成）**：全部经 Google Flow `Nano Banana 3`（`2K`, `0` 点数）产出，共 8 张 `1086×1448` 透明 PNG（阿吉 `normal/worried/panic/happy/wonder` + 查理 `normal/alert/deadlock`），经 [process_wave3_portraits.mjs](../../tools/art/process_wave3_portraits.mjs) 锁定 `alphaDiff=0`（零白毛边、零切换跳动），全数开启 mipmaps、注册 [Characters.json](../../Resources/Dialogue/Characters.json) 并接入 12 份 `Story_*.json`（`VERIFY_WAVE3_PORTRAITS PASS=156 FAIL=0`）。
 
+- **Wave 4（草图版四幕主视觉 + 方案 A 模块化拼贴 UI，`A-08 / A-23` · ✅ 已完成）**：按用户手绘草图生成 `2720×1530` 青瓷白昼主视觉 `MainMenu_Bg.png`（抹除右侧多余软管尾尖、零飞鸟/零动物），落地两段式开幕运镜与孢子/鼠标视差；拆分为 `2×2` 九宫格底座 + `3×3` 贴纸印章共 13 件透明部件（[slice_wave4_ui.mjs](../../tools/art/slice_wave4_ui.mjs)）并配套 4 个动态 UI TA Shader，全量接入 `GardenTheme.tres`、`MainMenu`、`LevelSelect`/`LevelCard`、`LevelHUD`、`DialogueOverlay`、`SettingsOverlay`、`SceneTransition`（`VERIFY_WAVE4_UI PASS=57 FAIL=0`）。
+
 ### 6.2 待办路线（按优先级推进）
-1. **Wave 4（下一优先级 · 门面主视觉）**：严格对齐 Wave 3 新版阿吉/查理立绘与零动物红线，经 Google Flow 重绘 `16:9` 主菜单/选关背景 `Art/UI/MainMenu_Bg.png`（及可选手账水彩纸纹底图）。
-2. **Wave 5（第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
-3. **实机体验验收项**：用户确认第 1 幕手工关与随机关中大树桩/高树虚化、晨雾/丁达尔浓度、多 seed 障碍稀有度节奏，以及 Wave 3 AVG 剧情切换表情的观感，如需微调直接改 `ACT_PRESETS[1]` / `RARITY_TIERS` 或 Shader uniforms 即可。
+1. **Wave 5（下一优先级 · 第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花 + Wave 4 方案 A UI，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
+2. **实机体验验收项**：用户打开游戏验收 Wave 4 主菜单两段式开幕运镜、方案 A 贴纸/网点/波浪按钮、选关蓝花邮戳、AVG 双名牌与网点波浪切场景转场，以及第 1 幕大树桩/高树虚化、晨雾/丁达尔浓度与障碍稀有度节奏。

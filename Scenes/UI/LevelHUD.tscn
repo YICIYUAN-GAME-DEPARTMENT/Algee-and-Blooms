@@ -12,9 +12,25 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Levels.svg" id="11_ico_levels"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Hint.svg" id="12_ico_hint"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Pause.svg" id="13_ico_pause"]
-[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_CheckFlower.svg" id="14_ico_flower"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_VictoryBloom.png" id="14_ico_flower"]
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/UIPaperHalftone.gdshader" id="15_paper_sh"]
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/UICrtAccent.gdshader" id="16_crt_sh"]
+[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="17_wave"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_hud_paper"]
+shader = ExtResource("15_paper_sh")
+shader_parameter/dot_opacity = 0.08
+shader_parameter/dot_cell_px = 8.0
+shader_parameter/grain_strength = 0.018
+shader_parameter/corner_spread = 0.42
+shader_parameter/boil_amp_px = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_len_crt"]
+shader = ExtResource("16_crt_sh")
+shader_parameter/scanline_strength = 0.16
+shader_parameter/shimmer_strength = 0.22
 
 [node name="LevelHUD" type="CanvasLayer" unique_id=1149394797]
 process_mode = 3
@@ -40,6 +56,7 @@ grow_horizontal = 2
 mouse_filter = 2
 
 [node name="StatsPanel" type="PanelContainer" parent="Root/TopArea" unique_id=1005584400]
+material = SubResource("ShaderMat_hud_paper")
 layout_mode = 1
 offset_left = 28.0
 offset_top = 22.0
@@ -89,7 +106,8 @@ theme_override_font_sizes/font_size = 34
 text = "0/0"
 
 [node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584423]
-custom_minimum_size = Vector2(126, 10)
+material = SubResource("ShaderMat_len_crt")
+custom_minimum_size = Vector2(126, 12)
 layout_mode = 2
 theme_type_variation = &"LengthBar"
 max_value = 100.0
@@ -248,6 +266,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="TitlePill" type="PanelContainer" parent="Root/TopArea" unique_id=1229292180]
+material = SubResource("ShaderMat_hud_paper")
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -499,6 +518,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Overlay/Center" unique_id=1407226050]
+material = SubResource("ShaderMat_hud_paper")
 custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
@@ -508,9 +528,10 @@ layout_mode = 2
 theme_override_constants/separation = 18
 
 [node name="VictoryBadge" type="TextureRect" parent="Root/Overlay/Center/Panel/Content" unique_id=1058861310]
-custom_minimum_size = Vector2(64, 64)
+custom_minimum_size = Vector2(148, 92)
 layout_mode = 2
 size_flags_horizontal = 4
+pivot_offset = Vector2(74, 46)
 mouse_filter = 2
 texture = ExtResource("14_ico_flower")
 expand_mode = 1
@@ -553,8 +574,14 @@ theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_font_sizes/font_size = 28
 text = "最佳 0"
 
-[node name="Divider" type="HSeparator" parent="Root/Overlay/Center/Panel/Content" unique_id=374173490]
+[node name="Divider" type="TextureRect" parent="Root/Overlay/Center/Panel/Content" unique_id=374173490]
+modulate = Color(1, 1, 1, 0.78)
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("17_wave")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="RatingCard" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=300000009]
 visible = false
@@ -703,6 +730,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/PauseOverlay/Center" unique_id=869937838]
+material = SubResource("ShaderMat_hud_paper")
 custom_minimum_size = Vector2(490, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
@@ -719,8 +747,14 @@ theme_override_font_sizes/font_size = 46
 text = "暂停"
 horizontal_alignment = 1
 
-[node name="Divider" type="HSeparator" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1254748910]
+[node name="Divider" type="TextureRect" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1254748910]
+modulate = Color(1, 1, 1, 0.78)
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("17_wave")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="PauseConfigCard" type="PanelContainer" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=300000026]
 visible = false

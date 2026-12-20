@@ -323,6 +323,17 @@ func show_result(text: String, victory := false, steps: int = -1, best_steps: in
 	_overlay.visible = true
 	_animate_modal(_overlay_dim, _overlay_panel)
 	if victory:
+		var sm := get_node_or_null("/root/SettingsManager")
+		var rm := false
+		if sm != null:
+			var v: Variant = sm.get("reduced_motion")
+			rm = v != null and bool(v)
+		if not rm:
+			_victory_badge.scale = Vector2(1.45, 1.45)
+			_victory_badge.rotation = -0.14
+			var btw := create_tween().set_parallel(true)
+			btw.tween_property(_victory_badge, "scale", Vector2.ONE, 0.34).set_delay(0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			btw.tween_property(_victory_badge, "rotation", 0.0, 0.32).set_delay(0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_next.grab_focus()
 	else:
 		_overlay_restart.grab_focus()
