@@ -101,11 +101,11 @@ theme_override_constants/separation = 20
 
 [node name="LengthBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584405]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="LengthIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584420]
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -113,44 +113,48 @@ texture = ExtResource("6_ico_len")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="LengthInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584421]
+[node name="LengthGauge" type="Control" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584421]
+custom_minimum_size = Vector2(136, 34)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 2
+mouse_filter = 2
 
-[node name="HeaderRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584422]
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584406]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 16
-text = "身长"
-vertical_alignment = 1
-
-[node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584407]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 24
-text = "0/0"
-vertical_alignment = 1
-
-[node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584423]
+[node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge" unique_id=1005584423]
 material = SubResource("ShaderMat_len_crt")
-custom_minimum_size = Vector2(120, 14)
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme_type_variation = &"LengthBar"
 max_value = 100.0
 value = 25.0
 show_percentage = false
 
+[node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge" unique_id=1005584407]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.984, 0.949, 1)
+theme_override_colors/font_shadow_color = Color(0.06, 0.09, 0.08, 0.65)
+theme_override_colors/font_outline_color = Color(0.11, 0.15, 0.14, 0.98)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 24
+text = "0/0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="PetalSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584424]
-custom_minimum_size = Vector2(2, 44)
+custom_minimum_size = Vector2(2, 32)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -158,7 +162,7 @@ color = Color(0.353, 0.565, 0.4, 0.3)
 
 [node name="PetalBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584408]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 alignment = 1
 
 [node name="PetalIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584425]
@@ -170,43 +174,17 @@ texture = ExtResource("7_ico_petal")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PetalInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584426]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_constants/separation = 2
-
-[node name="PetalHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584460]
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader" unique_id=1005584409]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 16
-text = "花瓣效益"
-vertical_alignment = 1
-
-[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader" unique_id=1005584410]
+[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584410]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "+0"
 vertical_alignment = 1
 
-[node name="PetalSub" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584461]
-custom_minimum_size = Vector2(0, 14)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.39, 0.37, 0.85)
-theme_override_font_sizes/font_size = 12
-text = "每片增幅"
-vertical_alignment = 1
-
 [node name="GrowSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584427]
-custom_minimum_size = Vector2(2, 44)
+custom_minimum_size = Vector2(2, 32)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -214,11 +192,11 @@ color = Color(0.353, 0.565, 0.4, 0.3)
 
 [node name="GrowBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584411]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="GrowIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584428]
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -226,98 +204,71 @@ texture = ExtResource("8_ico_core")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="GrowInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584429]
+[node name="GrowDots" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584431]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 2
+theme_override_constants/separation = 5
 
-[node name="GrowHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584430]
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584412]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 16
-text = "距生长"
-vertical_alignment = 1
-
-[node name="GrowValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584413]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 24
-text = "6"
-vertical_alignment = 1
-
-[node name="GrowDots" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584431]
-custom_minimum_size = Vector2(0, 14)
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="Dot0" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584440]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot0" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584440]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot1" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584441]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot1" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584441]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot2" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584442]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot2" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584442]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot3" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584443]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot3" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584443]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot4" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584444]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot4" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584444]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot5" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584445]
-custom_minimum_size = Vector2(16, 16)
+[node name="Dot5" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584445]
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot6" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584446]
+[node name="Dot6" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584446]
 visible = false
-custom_minimum_size = Vector2(16, 16)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Dot7" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584447]
+[node name="Dot7" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots" unique_id=1005584447]
 visible = false
-custom_minimum_size = Vector2(16, 16)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")

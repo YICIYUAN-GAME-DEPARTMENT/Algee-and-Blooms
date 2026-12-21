@@ -211,18 +211,27 @@ texture_margin_right = 20.0
 texture_margin_bottom = 20.0
 
 [sub_resource type="StyleBoxFlat" id="StyleLengthBg"]
-bg_color = Color(0.22, 0.26, 0.25, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+bg_color = Color(0.165, 0.204, 0.196, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.157, 0.188, 0.18, 0.92)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxFlat" id="StyleLengthFill"]
-bg_color = Color(0.271, 0.847, 0.91, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+bg_color = Color(0.227, 0.769, 0.831, 0.96)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+expand_margin_left = -2.0
+expand_margin_top = -2.0
+expand_margin_right = -2.0
+expand_margin_bottom = -2.0
 
 [sub_resource type="StyleBoxFlat" id="StyleKeyHint"]
 content_margin_left = 7.0
@@ -380,10 +389,10 @@ texture_margin_right = 20.0
 texture_margin_bottom = 20.0
 
 [sub_resource type="StyleBoxTexture" id="StyleSoftPanel"]
-content_margin_left = 20.0
-content_margin_top = 6.0
+content_margin_left = 22.0
+content_margin_top = 16.0
 content_margin_right = 24.0
-content_margin_bottom = 8.0
+content_margin_bottom = 18.0
 texture = ExtResource("7_cream_9s")
 texture_margin_left = 18.0
 texture_margin_top = 18.0

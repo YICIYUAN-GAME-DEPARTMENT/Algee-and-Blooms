@@ -55,7 +55,7 @@
 | 任何功能 / UI / 脚本 / 场景开发之前 | [功能需求文档](docs/design/功能需求文档.md) §3–§6（规则 / 界面 / 关卡）+ [开发文档](docs/开发文档.md) §2 / §4（架构 / 场景） |
 | 任何编码任务之前 | [coding-rules.md](docs/agents/rules/coding-rules.md)（alwaysApply） |
 | 写 / 改 `.gd` | coding-rules + 技能 [script-dev](docs/agents/skills/script-dev.md) |
-| 建 / 改场景、摆放实体、UI 布局 | [开发文档](docs/开发文档.md) §4 + 技能 [scene-dev](docs/agents/skills/scene-dev.md) |
+| 建 / 改场景、摆放实体、UI 布局 | [开发文档](docs/开发文档.md) §4 + [UI 设计规范](docs/art/UI设计规范.md) + 技能 [scene-dev](docs/agents/skills/scene-dev.md) |
 | 设计新关卡 / 涂地板与障碍 | [关卡制作指南](docs/development/关卡制作指南.md) + 功能需求 §6 + 技能 scene-dev |
 | 涉及玩法机制（走格 / 身长 / 截断 / 机关生长 / 食物 / 胜负 / BFS） | [功能需求文档](docs/design/功能需求文档.md) §4 + [开发文档](docs/开发文档.md) §5.3 + 技能 [game-design-context](docs/agents/skills/game-design-context.md) |
 | 调数值 / 调平衡 | 功能需求 §7（唯一权威清单）+ [开发文档](docs/开发文档.md) §5.5 + `Resources/Config/Balance.tres` |
@@ -157,6 +157,7 @@
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
 | [docs/agents/skills/](docs/agents/skills/) | 9 个技能（见 §3） |
 | [docs/art/风格圣经与锚点索引.md](docs/art/风格圣经与锚点索引.md) | 路线 B 正式美术风格圣经、权威色板、章节生态与人物/元素锚点卡索引 |
+| [docs/art/UI设计规范.md](docs/art/UI设计规范.md) | 路线 B 极简 UI 规范：单行优先、图标优先、9-Slice 安全内容区、进度条叠字防冲突、`8px` 栅格与字号阶梯 |
 
 ### 4.4 代码与内容模块
 

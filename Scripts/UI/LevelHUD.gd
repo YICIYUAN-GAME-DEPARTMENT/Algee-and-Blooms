@@ -14,19 +14,20 @@ const BUD_URGENT: Texture2D = preload("res://Art/UI/Icons/ICON_BudUrgent.svg")
 const COLOR_NORMAL := Color(0.14, 0.33, 0.22, 1.0)
 const COLOR_URGENT := Color(0.84, 0.27, 0.22, 1.0)
 const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
+const COLOR_BAR_TEXT_NORMAL := Color(1.0, 0.984, 0.949, 1.0)
+const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 
 @onready var _top_area: Control = $Root/TopArea
 @onready var _stats_panel: PanelContainer = $Root/TopArea/StatsPanel
-@onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow/LengthValue
-@onready var _length_bar: ProgressBar = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/LengthBar
+@onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge/LengthValue
+@onready var _length_bar: ProgressBar = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge/LengthBar
 @onready var _petal_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/PetalSep
 @onready var _petal_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/PetalBlock
-@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader/PetalValue
+@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalValue
 @onready var _grow_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/GrowSep
 @onready var _grow_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock
 @onready var _grow_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowIcon
-@onready var _grow_value: Label = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader/GrowValue
-@onready var _grow_dots_box: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots
+@onready var _grow_dots_box: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowDots
 @onready var _title_pill: PanelContainer = $Root/TopArea/TitlePill
 @onready var _level_title: Label = $Root/TopArea/TitlePill/LevelTitle
 @onready var _restart: Button = $Root/TopArea/ActionsPanel/Actions/RestartBtn
@@ -190,22 +191,21 @@ func set_petal_visible(visible_now: bool) -> void:
 	_stats_panel.reset_size()
 
 
-## 当前身长 / 身长上限 + 进度条
+## 当前身长 / 身长上限 + 叠字进度条
 func set_length(current: int, maximum: int) -> void:
 	_length_value.text = "%d/%d" % [current, maximum]
 	var ratio := clampf(float(current) / float(maxi(maximum, 1)), 0.0, 1.0)
 	_length_bar.value = ratio * 100.0
 	var near_cap := maximum > 0 and current >= maximum
-	_length_value.add_theme_color_override("font_color", COLOR_URGENT if near_cap else COLOR_NORMAL)
+	_length_value.add_theme_color_override("font_color", COLOR_BAR_TEXT_URGENT if near_cap else COLOR_BAR_TEXT_NORMAL)
 
 
-## 花丛（机关）距下次生长的剩余有效步数 + 花苞圆点
+## 花丛（机关）距下次生长的剩余有效步数（纯花苞图元表达）
 func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 	if interval > 0:
 		_growth_interval = interval
 	elif steps_left > _growth_interval:
 		_growth_interval = steps_left
-	_grow_value.text = str(steps_left)
 	var total := clampi(_growth_interval, 1, _grow_dots.size())
 	var elapsed := clampi(_growth_interval - steps_left, 0, total)
 	var urgent := steps_left <= 1 and _growth_interval > 1
@@ -220,7 +220,6 @@ func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 			dot.texture = BUD_LIT
 		else:
 			dot.texture = BUD_EMPTY
-	_grow_value.add_theme_color_override("font_color", COLOR_URGENT if urgent else COLOR_NORMAL)
 	_set_growth_urgent_pulse(urgent)
 
 
