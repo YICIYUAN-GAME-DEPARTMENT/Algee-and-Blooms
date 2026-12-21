@@ -66,7 +66,7 @@ Grid layout: 4 rows x 3 columns (12 equally spaced square cells, zero overlappin
 - Row 2: Walking Left (frame 0 step A, frame 1 step B, frame 2 neutral idle)
 - Row 3: Walking Down / Front (frame 0 step A, frame 1 step B, frame 2 neutral idle)
 - Row 4: Walking Up / Back (frame 0 step A, frame 1 step B, frame 2 neutral idle, showing lower-back umbilical port)
-Keep ALL canonical anchors: clear round bubble helmet, round cream mouse ears, vermilion collar/cuffs/ankle rings, 5 silver suit canisters, brown boots. No text, no grid border lines drawn inside sprite cells.
+Keep ALL canonical anchors: clear round bubble helmet, round cream mouse ears, vermilion collar/cuffs/ankle rings, 5 silver suit canisters, brown boots, plus simplified asymmetric worn patch color block & tiny cyan vial accent on waist belt. NO trailing umbilical hose drawn on ANY sprite frame (Row 3 back view shows only a small circular lower-back metal port; the hose is rendered separately by PlayerCells). No text, no grid border lines drawn inside sprite cells.
 ```
 
 ### 3.3 玩法元素与疯长花 3 阶段（`Art/Sprites/` / `Art/Tiles/`）
@@ -81,18 +81,20 @@ Perspective: strict top-down orthographic aligned to square tile footprints, cri
 ### 3.4 47-Blob 废墟地板 / 无机障碍瓦片（`Art/Tiles/`）
 
 ```text
-Generate modular top-down orthographic square tileset pieces for a 2D grid puzzle game in Route B hand-drawn black ink lineart + soft watercolor/gouache wash style, strictly matching the color & texture of <STYLE_REF>.
-Biome: [Daylight Ruined Overpass Concrete & Asphalt / Dusk Sunken Subway Ceramic Tiles].
-Category: [Playable Floor (low-saturation weathered concrete/asphalt with subtle inked tile seams, outer cliff edge thickness on outer border tiles) / Static Inorganic Obstacles (hard-edged geometric ruined concrete barriers, rebar walls, rusted turnstiles, iron pillars — muted cool-grey and rust so coral-pink flowers pop)].
-Strict constraints: uniform square grid scale, seamless internal edges, crisp figure-ground contrast, no text.
+Generate a modular top-down orthographic 47-Blob 2.0 island master sheet (using our Double-Frame Organic Skeleton with NO loose standalone tiles) for a 2D grid puzzle game in Route B hand-drawn black ink lineart + soft watercolor/gouache wash style, strictly matching the color & texture of <STYLE_REF>.
+Biome: [Act 1 Silent Forest recessed clearing / Act 2 Ruined Overpass elevated deck / Act 3 Sunken Subway & Conservatory recessed platform / Act 4 Archive Core recessed cleanroom].
+Category: [Playable Floor (low-saturation, low-contrast <12%, uniform grid seams aligned to 48px/96px; recessed north inner slope with soft south closing for Acts 1/3/4 OR elevated concrete deck edge with rebar for Act 2 only) / Static High-Contrast Obstacles (dark muted grey/rust/brown hard-edged props or natural barriers so coral-pink flowers pop; ZERO pink flowers)].
+Strict constraints: uniform square grid scale, seamless internal edges, crisp figure-ground contrast, NO animals/birds/insects, no text.
 ```
 
-### 3.5 章节背景插画与手绘 UI 皮肤（`Art/Backdrops/` / `Art/UI/`）
+### 3.5 主视觉插画 / 概念背景与手绘 UI 皮肤（`Art/Backdrops/` / `Art/UI/`）
+
+> 现行局内棋盘外围优先采用「纯暗底幕 + 做法 A 外围封边套件」以兼容任意尺寸手工关与随机关；下列模板主要用于主视觉、概念锚点、剧情过场或 UI 皮肤。
 
 ```text
-Generate a 16:9 widescreen [background illustration / UI nine-patch frame asset] for "Algee & Blooms" in Route B cozy post-apocalyptic botanical hand-inked watercolor style, matching <Art/UI/MainMenu_Bg.png>.
-Mood & Lighting: [Golden afternoon sunbeams & floating pollen over sunken overgrown highway / Blue-hour twilight reflections over flooded subway conservatory].
-If background for gameplay: keep contrast muted and softly defocused so the central puzzle board pops cleanly. No text, no UI mock elements, no watermarks.
+Generate a 16:9 widescreen [key visual / concept illustration / UI nine-patch frame asset] for "Algee & Blooms" in Route B cozy post-apocalyptic botanical hand-inked watercolor style, matching <Art/UI/MainMenu_Bg.png>.
+Mood & Lighting: [Silent morning forest mist / Golden afternoon sunbeams & floating pollen over elevated ruined highway / Blue-hour twilight reflections over flooded subway conservatory / Cool faint ceiling pools in underground archive core].
+ZERO animals rule: strictly NO birds, butterflies, insects, or fish — only silent floating plant spores. No text, no UI mock elements, no watermarks.
 ```
 
 ---
@@ -127,8 +129,8 @@ If background for gameplay: keep contrast muted and softly defocused so the cent
 
 1. **抠图与去白边**：将白底/纯色底转为透明 Alpha 通道并清理半透明毛边（消除贴图黑/白光晕）。
 2. **格子对齐与尺寸规格**：
-   - 路线 B 建议单格标准：`64×64` 或 `96×96 px`（立绘/背景保持高清原图比例）。
-   - **地形瓦片集（47-blob 铁律，见 [godot-tooling](godot-tooling.md) §3）**：地板 / 墙 / 机关三套图集必须严格保持 **ascending canonical blob 47 列序**（机关为 `47 列 × 3 帧行`：行 0=破土冒出 / 行 1=抽藤吐苞 / 行 2=怒放覆盖）。重铺与导入禁止使用 `set_cells_terrain_connect`。
+   - 路线 B 单格标准：已定稿 **`96×96 px`**（立绘/背景保持高清原图比例）。
+   - **地形瓦片集（47-blob 铁律，见 [godot-tooling](godot-tooling.md) §3）**：地板 / 墙 / 机关三套图集必须严格保持 **ascending canonical blob 47 列序**（高频内部/直边变体横向追加在 `col 47+`）。机关花现行为 **54 列 × 3 行持续语义**（`2.1` 透底，逻辑 `96×96` / 视觉 `120×120` 四周各 `12px` 自然溢出）：`row 0`=最终最大范围常显 / `row 1`=下次生长预警 / `row 2`=已生长封锁。重铺与导入禁止使用 `set_cells_terrain_connect`。
    - **玩家身体管道图集**：`Art/Tiles/path.png` 保持 **10 列单行**（`col 0..5` 连接直/弯段 + `col 6..9` E/W/S/N 端点半截瓦）。
    - **玩家头部精灵表**：`Art/Sprites/Algee-all.png` 保持 `hframes=3 × vframes=4`（4 行方向 E/W/S/N × 3 列帧：0/1 移动两帧 + 2 停留帧），同步核查 `Level._set_head_anchor` 接口点偏移。
    - 若替换既有 `.tres` 图集尺寸（如 32px → 64/96px），须同步更新对应 `TileSet.tile_size` 与 `GridMetrics.CELL_PX`，且**保留 `.tres` 首行原 `uid="uid://..."` 头**，否则场景引用会全部失联。
