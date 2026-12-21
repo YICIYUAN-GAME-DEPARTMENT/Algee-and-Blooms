@@ -21,7 +21,7 @@ const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
 @onready var _length_bar: ProgressBar = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/LengthBar
 @onready var _petal_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/PetalSep
 @onready var _petal_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/PetalBlock
-@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalValue
+@onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader/PetalValue
 @onready var _grow_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/GrowSep
 @onready var _grow_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock
 @onready var _grow_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowIcon
@@ -34,8 +34,9 @@ const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
 @onready var _hint_btn: Button = $Root/TopArea/ActionsPanel/Actions/HintBtn
 @onready var _pause_btn: Button = $Root/TopArea/ActionsPanel/Actions/PauseBtn
 
-@onready var _seed_btn: Button = $Root/SeedBtn
-@onready var _difficulty_label: Label = $Root/DifficultyLabel
+@onready var _random_meta_row: HBoxContainer = $Root/RandomMetaRow
+@onready var _seed_btn: Button = $Root/RandomMetaRow/SeedBtn
+@onready var _difficulty_label: Label = $Root/RandomMetaRow/DifficultyLabel
 @onready var _tag_list: Label = $Root/TagList
 @onready var _qa_watermark: Label = $Root/QAWatermark
 @onready var _fail_banner: PanelContainer = $Root/FailBanner
@@ -297,6 +298,7 @@ func set_tags(tags: Array) -> void:
 		lines.append(TAG_LABELS.get(key, key))
 	_tag_list.text = "\n".join(lines)
 	_tag_list.visible = not lines.is_empty()
+	_tag_list.reset_size()
 
 
 func _copy_generated_seed() -> void:

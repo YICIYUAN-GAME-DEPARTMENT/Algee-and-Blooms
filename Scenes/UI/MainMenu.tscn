@@ -271,14 +271,14 @@ vertical_alignment = 1
 [node name="MenuFrame" type="VBoxContainer" parent="." unique_id=1662679705]
 layout_mode = 0
 offset_left = 112.0
-offset_top = 368.0
-offset_right = 562.0
-offset_bottom = 830.0
-theme_override_constants/separation = 22
+offset_top = 352.0
+offset_right = 552.0
+offset_bottom = 740.0
+theme_override_constants/separation = 20
 
 [node name="StartButton" type="Button" parent="MenuFrame" unique_id=1316976107]
 material = SubResource("ShaderMat_btn_start")
-custom_minimum_size = Vector2(440, 96)
+custom_minimum_size = Vector2(440, 88)
 layout_mode = 2
 rotation = -0.014
 theme_type_variation = &"PrimaryButton"
@@ -288,7 +288,7 @@ script = ExtResource("4_button")
 
 [node name="RandomButton" type="Button" parent="MenuFrame" unique_id=1316976108]
 material = SubResource("ShaderMat_btn_random")
-custom_minimum_size = Vector2(440, 90)
+custom_minimum_size = Vector2(440, 80)
 layout_mode = 2
 rotation = 0.012
 theme_override_font_sizes/font_size = 34
@@ -297,7 +297,7 @@ script = ExtResource("4_button")
 
 [node name="SettingsButton" type="Button" parent="MenuFrame" unique_id=1616432765]
 material = SubResource("ShaderMat_btn_settings")
-custom_minimum_size = Vector2(440, 90)
+custom_minimum_size = Vector2(440, 80)
 layout_mode = 2
 rotation = -0.01
 theme_override_font_sizes/font_size = 34
@@ -306,7 +306,7 @@ script = ExtResource("4_button")
 
 [node name="QuitButton" type="Button" parent="MenuFrame" unique_id=684709758]
 material = SubResource("ShaderMat_btn_quit")
-custom_minimum_size = Vector2(440, 90)
+custom_minimum_size = Vector2(440, 80)
 layout_mode = 2
 rotation = 0.012
 theme_override_font_sizes/font_size = 34

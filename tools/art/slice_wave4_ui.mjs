@@ -231,31 +231,145 @@ function draw9SliceTest(dst, src, dx, dy, dw, dh, margin) {
   }
 }
 
+function sanitize9SliceCenter(img, { mL, mT, mR, mB, fillRgb, blendPx = 3 }) {
+  const w = img.width, h = img.height;
+  const x0 = mL, y0 = mT, x1 = w - mR - 1, y1 = h - mB - 1;
+  // Blend inward from the cut boundary over blendPx inside the outer band
+  // so the exact stretchable box [mL .. w-mR-1] x [mT .. h-mB-1] is 100% uniform.
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+        img.data[p] = fillRgb[0];
+        img.data[p + 1] = fillRgb[1];
+        img.data[p + 2] = fillRgb[2];
+        img.data[p + 3] = 255;
+      } else if (blendPx > 0 && img.data[p + 3] >= 240) {
+        const dx = x < x0 ? x0 - x : (x > x1 ? x - x1 : 0);
+        const dy = y < y0 ? y0 - y : (y > y1 ? y - y1 : 0);
+        const dist = Math.hypot(dx, dy);
+        if (dist <= blendPx) {
+          // Only soften subtle paper/watercolor blotches near the cut line,
+          // never erase dark ink lines or rivets.
+          const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+          const colorDist = Math.hypot(r - fillRgb[0], g - fillRgb[1], b - fillRgb[2]);
+          if (colorDist < 42) {
+            const t = Math.max(0, Math.min(1, (blendPx - dist + 1) / (blendPx + 1)));
+            img.data[p] = Math.round(r * (1 - t) + fillRgb[0] * t);
+            img.data[p + 1] = Math.round(g * (1 - t) + fillRgb[1] * t);
+            img.data[p + 2] = Math.round(b * (1 - t) + fillRgb[2] * t);
+          }
+        }
+      }
+    }
+  }
+  // Verify exact interior RGB variance == 0
+  let maxDelta = 0;
+  let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const p = (y * w + x) * 4;
+      const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+      if (r < minR) minR = r; if (r > maxR) maxR = r;
+      if (g < minG) minG = g; if (g > maxG) maxG = g;
+      if (b < minB) minB = b; if (b > maxB) maxB = b;
+      const d = Math.max(Math.abs(r - fillRgb[0]), Math.abs(g - fillRgb[1]), Math.abs(b - fillRgb[2]));
+      if (d > maxDelta) maxDelta = d;
+    }
+  }
+  return { maxDelta, minRgb: [minR, minG, minB], maxRgb: [maxR, maxG, maxB], box: [x0, y0, x1 - x0 + 1, y1 - y0 + 1] };
+}
+
+function buildClean9Slice(rawCell, { outSize, padPx = 2, mL, mT, mR, mB, fillRgb }) {
+  const clean = keyStandardPart(rawCell, { whiteThresh: 234, padChroma: 18, pullInk: 0.88 });
+  const b = getAlphaBounds(clean, 18);
+  const trimmed = crop(clean, b.minX, b.minY, b.w, b.h);
+  // Scale proportionally by height so outer stroke thickness matches on all 4 sides
+  const targetH = outSize - padPx * 2;
+  const scale = targetH / trimmed.height;
+  const scaledW = Math.max(outSize - padPx * 2, Math.round(trimmed.width * scale));
+  const scaled = resizeBoxArea(trimmed, scaledW, targetH);
+
+  // Place proportionally scaled edges into exact outSize x outSize canvas without horizontal squashing
+  const out = createImage(outSize, outSize, [0, 0, 0, 0]);
+  const cL = mL - padPx;
+  const cR = mR - padPx;
+  const cT = mT - padPx;
+  const cB = mB - padPx;
+  const midDstW = outSize - mL - mR;
+  const midDstH = outSize - mT - mB;
+  const midSrcW = scaledW - cL - cR;
+  const midSrcH = targetH - cT - cB;
+
+  const blitRegion = (sx, sy, sw, sh, dx, dy, dw, dh) => {
+    const patch = crop(scaled, sx, sy, sw, sh);
+    const rs = (patch.width === dw && patch.height === dh) ? patch : resizeBoxArea(patch, dw, dh);
+    blitAlpha(out, rs, dx, dy);
+  };
+
+  // 4 corners (1:1 aspect ratio, zero squashing)
+  blitRegion(0, 0, cL, cT, padPx, padPx, cL, cT);
+  blitRegion(scaledW - cR, 0, cR, cT, outSize - mR, padPx, cR, cT);
+  blitRegion(0, targetH - cB, cL, cB, padPx, outSize - mB, cL, cB);
+  blitRegion(scaledW - cR, targetH - cB, cR, cB, outSize - mR, outSize - mB, cR, cB);
+  // 4 edge strips
+  blitRegion(cL, 0, midSrcW, cT, mL, padPx, midDstW, cT);
+  blitRegion(cL, targetH - cB, midSrcW, cB, mL, outSize - mB, midDstW, cB);
+  blitRegion(0, cT, cL, midSrcH, padPx, mT, cL, midDstH);
+  blitRegion(scaledW - cR, cT, cR, midSrcH, outSize - mR, mT, cR, midDstH);
+
+  // Fill & sanitize stretchable center strictly to 100% uniform flat color
+  const stats = sanitize9SliceCenter(out, { mL, mT, mR, mB, fillRgb, blendPx: 3 });
+  return { img: out, stats };
+}
+
+function draw9SliceTestAsym(dst, src, dx, dy, dw, dh, { mL, mT, mR, mB }) {
+  const sw = src.width, sh = src.height;
+  const cx = [0, mL, sw - mR, sw];
+  const cy = [0, mT, sh - mB, sh];
+  const tx = [dx, dx + mL, dx + dw - mR, dx + dw];
+  const ty = [dy, dy + mT, dy + dh - mB, dy + dh];
+  for (let ry = 0; ry < 3; ry++) {
+    for (let rx = 0; rx < 3; rx++) {
+      const patch = crop(src, cx[rx], cy[ry], cx[rx + 1] - cx[rx], cy[ry + 1] - cy[ry]);
+      const tw = Math.max(1, tx[rx + 1] - tx[rx]);
+      const th = Math.max(1, ty[ry + 1] - ty[ry]);
+      const scaled = (patch.width === tw && patch.height === th) ? patch : resizeBoxArea(patch, tw, th);
+      blitAlpha(dst, scaled, tx[rx], ty[ry]);
+    }
+  }
+}
+
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const results = [];
 
-  // === 1. Slice 2x2 Structural 9-Slice Base Frames ===
+  // === 1. Slice 2x2 Structural 9-Slice Base Frames (Sanitized Flat Centers) ===
   const basesSheet = readPng(path.join(IN_DIR, 'raw_ui_bases_2x2.png'));
   const bx = findGridSplits(basesSheet, 2, 'x');
   const by = findGridSplits(basesSheet, 2, 'y');
   console.log('Bases 2x2 splits X:', bx, 'Y:', by);
 
   const baseSpecs = [
-    { r: 0, c: 0, name: 'UI_Panel_Paper9Slice.png', w: 256, h: 256, margin: 44 },
-    { r: 0, c: 1, name: 'UI_Button_Cream9Slice.png', w: 256, h: 160, margin: 38 },
-    { r: 1, c: 0, name: 'UI_Button_Apricot9Slice.png', w: 256, h: 160, margin: 38 },
-    { r: 1, c: 1, name: 'UI_Badge_Slate9Slice.png', w: 256, h: 160, margin: 38 },
+    { r: 0, c: 0, name: 'UI_Panel_Paper9Slice.png', outSize: 256, mL: 20, mT: 20, mR: 22, mB: 22, fillRgb: [245, 230, 208] },
+    { r: 0, c: 1, name: 'UI_Button_Cream9Slice.png', outSize: 128, mL: 18, mT: 18, mR: 20, mB: 20, fillRgb: [245, 230, 208] },
+    { r: 1, c: 0, name: 'UI_Button_Apricot9Slice.png', outSize: 128, mL: 18, mT: 18, mR: 20, mB: 20, fillRgb: [242, 158, 95] },
+    { r: 1, c: 1, name: 'UI_Badge_Slate9Slice.png', outSize: 128, mL: 22, mT: 22, mR: 24, mB: 24, fillRgb: [110, 118, 116] },
   ];
 
   const nineSliceItems = [];
   for (const spec of baseSpecs) {
     const raw = crop(basesSheet, bx[spec.c], by[spec.r], bx[spec.c + 1] - bx[spec.c], by[spec.r + 1] - by[spec.r]);
-    const clean = keyStandardPart(raw, { whiteThresh: 234, padChroma: 18, pullInk: 0.88 });
-    const out = trimAndFit(clean, spec.w, spec.h, 2);
+    const { img: out, stats } = buildClean9Slice(raw, spec);
     const outPath = path.join(OUT_DIR, spec.name);
     writePng(outPath, out.width, out.height, out.data);
-    console.log(`Wrote ${spec.name} (${out.width}x${out.height})`);
+    console.log(
+      `Wrote ${spec.name} (${out.width}x${out.height}) margins=${spec.mL}/${spec.mT}/${spec.mR}/${spec.mB} ` +
+      `centerBox=${stats.box.join(',')} minRgb=${stats.minRgb.join(',')} maxRgb=${stats.maxRgb.join(',')} maxDelta=${stats.maxDelta}`
+    );
+    if (stats.maxDelta !== 0) {
+      throw new Error(`${spec.name}: interior center is not uniform (maxDelta=${stats.maxDelta})`);
+    }
     results.push({ name: spec.name, img: out });
     nineSliceItems.push({ ...spec, img: out });
   }
@@ -318,17 +432,29 @@ function main() {
     blitAlpha(qa, thumb, ox + Math.floor((cellW - thumb.width) * 0.5), oy + Math.floor((cellH - thumb.height) * 0.5));
   }
 
-  // Stretch preview bar at bottom testing all 4 9-slice frames at wide/tall sizes
+  // Stretch preview bar at bottom testing all 7 real-size UI controls on dark BG
   const testY = 720;
   drawSolidRect(qa, pad, testY - 10, qaW - pad * 2, 240, [42, 54, 48, 255]);
-  draw9SliceTest(qa, nineSliceItems[0].img, 40, testY + 10, 420, 200, 44);
-  draw9SliceTest(qa, nineSliceItems[1].img, 490, testY + 10, 440, 90, 38);
-  draw9SliceTest(qa, nineSliceItems[2].img, 490, testY + 118, 440, 90, 38);
-  draw9SliceTest(qa, nineSliceItems[3].img, 960, testY + 10, 460, 120, 38);
+  const paper = nineSliceItems[0];
+  const cream = nineSliceItems[1];
+  const apricot = nineSliceItems[2];
+  const slate = nineSliceItems[3];
+  // Row 1: 64x64 Cream (IconButton), 64x64 Apricot (Badge), 64x64 Slate (BadgeMuted),
+  //        140x48 Cream (SeedBtn), 180x64 Cream (TitlePill), 440x80 Apricot (PrimaryButton)
+  draw9SliceTestAsym(qa, cream.img, 40, testY + 12, 64, 64, cream);
+  draw9SliceTestAsym(qa, apricot.img, 128, testY + 12, 64, 64, apricot);
+  draw9SliceTestAsym(qa, slate.img, 216, testY + 12, 64, 64, slate);
+  draw9SliceTestAsym(qa, cream.img, 304, testY + 20, 140, 48, cream);
+  draw9SliceTestAsym(qa, cream.img, 468, testY + 12, 180, 64, cream);
+  draw9SliceTestAsym(qa, apricot.img, 672, testY + 4, 440, 80, apricot);
+  // Paper swatch + cleared stamp check on right side
+  draw9SliceTestAsym(qa, paper.img, 1144, testY + 4, 296, 210, paper);
+  // Row 2: 660x128 Cream (LevelCard)
+  draw9SliceTestAsym(qa, cream.img, 40, testY + 92, 660, 128, cream);
   // Test stamp alpha overlay directly on top of stretched cream paper!
   const stampImg = results.find((r) => r.name === 'UI_Stamp_ClearedBlue.png').img;
-  const stampSmall = resizeBoxArea(stampImg, 130, 130);
-  blitAlpha(qa, stampSmall, 310, testY + 60);
+  const stampSmall = resizeBoxArea(stampImg, 92, 92);
+  blitAlpha(qa, stampSmall, 590, testY + 110);
 
   const qaPath = path.join(IN_DIR, 'wave4_ui_parts_qa.png');
   writePng(qaPath, qa.width, qa.height, qa.data);

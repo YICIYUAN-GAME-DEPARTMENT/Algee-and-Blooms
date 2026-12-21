@@ -320,4 +320,10 @@ World（从底到顶）
 ### 6.2 待办路线（按优先级推进）
 1. **待办 · 游戏双语艺术大 Logo 重制（Google Flow 生图定制）**：将主菜单「阿吉与花海」中文主标 + `Algee & Blooms` 英文副标改为专门生图定制的透明底艺术 Logo（替代现成字体叠层），与路线 B 拼贴手账质感进一步统一。
 2. **Wave 5（第 2–4 幕生态扩展）**：复用纯黑底幕 + 做法 A 围边 + 4 级令牌桶冷却调度器 + 透底 `120×120` 粉花 + Wave 4 方案 A UI，只需为每幕补做「凹坑/高架地板 47-Blob + 外围封边套件 + 扩展障碍包 + 幕次光雾预设参数」（第 2 幕高架 `elevated`，第 3 幕地铁温室 `recessed`，第 4 幕地下档案库 `recessed`）。
-3. **Wave 4 实机复验项（已完成首轮精修）**：已修复标题中心对齐（`x=337`）、开始游戏悬停对比、全部 9-Slice `18/18/22/22` 边距消除 `+` 十字线、程序化 `36px` 锐利方格纸、选关 `Badge`/`BadgeMuted` 统一几何、L1–L3 旧 HUD 覆盖清理、演化标签中文化 + 胶囊底条、以及思源黑体（`A-24`）/ 站酷快乐体（`A-10`）字体分层，请打开 Godot 复验观感。
+3. **Wave 4 实机复验项（已完成两轮精修）**：
+   - 首轮：修复标题中心对齐、开始游戏悬停对比、程序化 `36px` 锐利方格纸、选关 `Badge`/`BadgeMuted` 统一几何、L1–L3 旧 HUD 覆盖清理、演化标签中文化 + 胶囊底条、思源黑体（`A-24`）/ 站酷快乐体（`A-10`）字体分层。
+   - 二轮（交互焦点 + 9-Slice 去糊 + 8px 栅格规范）：
+     - **鼠标跟随焦点**：`JuicyButton.gd` 在 `mouse_entered` 时（仅 `focus_mode != FOCUS_NONE` 且未禁用）自动 `grab_focus()`，使青色 `StyleFocus` 框跟随鼠标并与键盘无缝同步，同时不干扰局内 `focus_mode = 0` 的 HUD 图标按钮；修复 `MainMenu` `MenuFrame`（`450 → 440px`）误触发全宽保护禁用了悬停缩放微倾的隐藏 Bug。
+     - **9-Slice 中间模糊块根治**：`slice_wave4_ui.mjs` 新增 `buildClean9Slice` / `sanitize9SliceCenter`，按高度等比缩放并将 `Cream`/`Apricot`（`128×128`，边距 `18/18/20/20`）、`Slate`（`128×128`，边距 `22/22/24/24`，铆钉与内倒角全收进切线内）与 `Paper`（`256×256`，边距 `20/20/22/22`）拉伸中心区平滑纯化为 100% 均匀底色（`maxDelta=0`）；仅对 4 张 `*9Slice.png.import` 关闭 `mipmaps/generate=false` 杜绝 GPU 缩比跨切线渗色；同步 `GardenTheme.tres` 切线与 `StyleBadge`/`StyleBadgeMuted` `content_margin=0`、`StyleFocus` `expand_margin=0`。
+     - **8px 栅格对齐规范**：`LevelHUD` 顶栏统一 `y=24..96`（中线 `y=60`，`StatsPanel`/`TitlePill`/`ActionsPanel` 共轴，三项核心数值同基线 `PetalHeader`+`PetalSub`），随机关第二排左右统一 `y=112`（左 `TagList` `x=32`、右 `RandomMetaRow` 锁死右缘 `-32` 且 `SeedBtn` 宽 `140px` 对齐两枚图标）；`LevelSelect`（`1440×840`）消除 `CardMargin` 左右缩进实现标题/返回键与双列卡片 `0px` 通栏齐平，补全宽细线波浪分割线与固定 `96×96` 居中 `StatusSlot`；`MainMenu` 左列锁 `x=112..552` 与 `TitleCluster` 共轴 `x=332`。
+     - **验证**：`VERIFY_WAVE4_GRID PASS=50 FAIL=0`、`inspect_art_assets.mjs --scan-art` `8 passed, 0 warned`、`LevelSolver.tscn` `SOLVABLE=6 UNSOLVABLE=0 UNKNOWN=1 MODEL_ERROR=0`。请打开 Godot 复验实机观感。

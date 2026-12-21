@@ -80,23 +80,24 @@ theme = ExtResource("3_theme")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 132.0
+offset_bottom = 112.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="StatsPanel" type="PanelContainer" parent="Root/TopArea" unique_id=1005584400]
 material = SubResource("ShaderMat_hud_paper")
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 1
-offset_left = 28.0
-offset_top = 22.0
-offset_right = 28.0
-offset_bottom = 22.0
+offset_left = 32.0
+offset_top = 24.0
+offset_right = 32.0
+offset_bottom = 96.0
 mouse_filter = 2
 theme_type_variation = &"SoftPanel"
 
 [node name="StatsRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel" unique_id=1005584401]
 layout_mode = 2
-theme_override_constants/separation = 22
+theme_override_constants/separation = 20
 
 [node name="LengthBlock" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584405]
 layout_mode = 2
@@ -104,7 +105,7 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="LengthIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584420]
-custom_minimum_size = Vector2(36, 36)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -115,17 +116,18 @@ stretch_mode = 5
 [node name="LengthInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584421]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 5
+theme_override_constants/separation = 2
 
 [node name="HeaderRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584422]
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584406]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "身长"
 vertical_alignment = 1
 
@@ -134,13 +136,13 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "0/0"
 vertical_alignment = 1
 
 [node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584423]
 material = SubResource("ShaderMat_len_crt")
-custom_minimum_size = Vector2(126, 12)
+custom_minimum_size = Vector2(120, 14)
 layout_mode = 2
 theme_type_variation = &"LengthBar"
 max_value = 100.0
@@ -148,7 +150,7 @@ value = 25.0
 show_percentage = false
 
 [node name="PetalSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584424]
-custom_minimum_size = Vector2(2, 46)
+custom_minimum_size = Vector2(2, 44)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -160,7 +162,7 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="PetalIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584425]
-custom_minimum_size = Vector2(36, 36)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -171,25 +173,40 @@ stretch_mode = 5
 [node name="PetalInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584426]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 0
+theme_override_constants/separation = 2
 
-[node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584409]
+[node name="PetalHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584460]
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader" unique_id=1005584409]
+layout_mode = 2
+size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "花瓣效益"
 vertical_alignment = 1
 
-[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584410]
+[node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo/PetalHeader" unique_id=1005584410]
 layout_mode = 2
+size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "+0"
 vertical_alignment = 1
 
+[node name="PetalSub" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584461]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.39, 0.37, 0.85)
+theme_override_font_sizes/font_size = 12
+text = "每片增幅"
+vertical_alignment = 1
+
 [node name="GrowSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584427]
-custom_minimum_size = Vector2(2, 46)
+custom_minimum_size = Vector2(2, 44)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -201,7 +218,7 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="GrowIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584428]
-custom_minimum_size = Vector2(36, 36)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -212,17 +229,18 @@ stretch_mode = 5
 [node name="GrowInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584429]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 5
+theme_override_constants/separation = 2
 
 [node name="GrowHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584430]
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584412]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "距生长"
 vertical_alignment = 1
 
@@ -231,16 +249,17 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("19_noto_bold")
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "6"
 vertical_alignment = 1
 
 [node name="GrowDots" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584431]
+custom_minimum_size = Vector2(0, 14)
 layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="Dot0" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584440]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -248,7 +267,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Dot1" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584441]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -256,7 +275,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Dot2" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584442]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -264,7 +283,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Dot3" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584443]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -272,7 +291,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Dot4" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584444]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -280,7 +299,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Dot5" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584445]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -289,7 +308,7 @@ stretch_mode = 5
 
 [node name="Dot6" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584446]
 visible = false
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -298,7 +317,7 @@ stretch_mode = 5
 
 [node name="Dot7" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowDots" unique_id=1005584447]
 visible = false
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 mouse_filter = 2
 texture = ExtResource("9_bud_empty")
@@ -307,12 +326,15 @@ stretch_mode = 5
 
 [node name="TitlePill" type="PanelContainer" parent="Root/TopArea" unique_id=1229292180]
 material = SubResource("ShaderMat_hud_paper")
-custom_minimum_size = Vector2(180, 56)
+custom_minimum_size = Vector2(180, 64)
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_top = 24.0
+offset_left = -90.0
+offset_top = 28.0
+offset_right = 90.0
+offset_bottom = 92.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_type_variation = &"TitlePill"
@@ -321,7 +343,7 @@ theme_type_variation = &"TitlePill"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("18_cartoon")
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -330,10 +352,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -344.0
-offset_top = 22.0
-offset_right = -28.0
-offset_bottom = 90.0
+offset_left = -324.0
+offset_top = 28.0
+offset_right = -32.0
+offset_bottom = 92.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleEmptyActions")
@@ -344,7 +366,7 @@ theme_override_constants/separation = 12
 alignment = 2
 
 [node name="RestartBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=216658123]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 tooltip_text = "重新开始 (R)"
 focus_mode = 0
@@ -363,8 +385,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -22.0
 offset_top = -18.0
-offset_right = 4.0
-offset_bottom = 4.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
@@ -373,13 +395,14 @@ theme_type_variation = &"KeyHintBadge"
 [node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/RestartBtn/KeyBadge" unique_id=216658191]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 12
 text = "R"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="BackBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=1375779957]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 tooltip_text = "选关"
 focus_mode = 0
@@ -390,7 +413,7 @@ expand_icon = true
 script = ExtResource("4_button")
 
 [node name="HintBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000001]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 tooltip_text = "提示"
 focus_mode = 0
@@ -401,7 +424,7 @@ expand_icon = true
 script = ExtResource("4_button")
 
 [node name="PauseBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000035]
-custom_minimum_size = Vector2(68, 68)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 tooltip_text = "暂停 (Esc)"
 focus_mode = 0
@@ -420,8 +443,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -30.0
 offset_top = -18.0
-offset_right = 4.0
-offset_bottom = 4.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
@@ -430,7 +453,8 @@ theme_type_variation = &"KeyHintBadge"
 [node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/PauseBtn/KeyBadge" unique_id=300000091]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 12
 text = "Esc"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -441,10 +465,10 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -230.0
-offset_top = 18.0
-offset_right = -28.0
-offset_bottom = 54.0
+offset_left = -232.0
+offset_top = 168.0
+offset_right = -32.0
+offset_bottom = 204.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.62, 0.2, 1)
@@ -458,48 +482,49 @@ vertical_alignment = 1
 [node name="TagList" type="Label" parent="Root" unique_id=216658126]
 visible = false
 layout_mode = 1
-offset_left = 28.0
-offset_top = 122.0
-offset_right = 190.0
-offset_bottom = 160.0
+offset_left = 32.0
+offset_top = 112.0
+offset_right = 32.0
+offset_bottom = 112.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 0.96)
 theme_override_constants/line_spacing = 4
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleInfoPillBg")
 
-[node name="DifficultyLabel" type="Label" parent="Root" unique_id=216658125]
-visible = false
+[node name="RandomMetaRow" type="HBoxContainer" parent="Root" unique_id=216658200]
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
+anchors_preset = 10
 anchor_right = 1.0
-offset_left = -760.0
-offset_top = 104.0
-offset_right = -206.0
-offset_bottom = 152.0
-grow_horizontal = 0
+offset_left = 32.0
+offset_top = 112.0
+offset_right = -32.0
+offset_bottom = 160.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="DifficultyLabel" type="Label" parent="Root/RandomMetaRow" unique_id=216658125]
+visible = false
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.96, 0.94, 0.89, 0.96)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = SubResource("StyleInfoPillBg")
 text = "难度 0 · 0 步"
-horizontal_alignment = 2
+horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="SeedBtn" type="Button" parent="Root" unique_id=216658124]
+[node name="SeedBtn" type="Button" parent="Root/RandomMetaRow" unique_id=216658124]
 visible = false
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -192.0
-offset_top = 104.0
-offset_right = -28.0
-offset_bottom = 158.0
-grow_horizontal = 0
+custom_minimum_size = Vector2(140, 48)
+layout_mode = 2
+size_flags_vertical = 4
 focus_mode = 0
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 text = "复制种子"
 script = ExtResource("4_button")
 

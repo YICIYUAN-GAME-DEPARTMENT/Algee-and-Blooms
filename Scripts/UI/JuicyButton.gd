@@ -13,12 +13,18 @@ var _tilt_dir: float = 1.0
 func _ready() -> void:
 	_base_rot = rotation
 	_tilt_dir = -1.0 if (get_index() % 2 == 1) else 1.0
-	mouse_entered.connect(_refresh_hover)
+	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_refresh_hover)
 	focus_entered.connect(_refresh_hover)
 	focus_exited.connect(_refresh_hover)
 	resized.connect(_update_pivot)
 	_update_pivot()
+
+
+func _on_mouse_entered() -> void:
+	if focus_mode != FOCUS_NONE and not disabled and is_visible_in_tree():
+		grab_focus()
+	_refresh_hover()
 
 
 func _is_reduced_motion() -> bool:

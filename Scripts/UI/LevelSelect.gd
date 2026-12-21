@@ -42,8 +42,8 @@ func _scan_levels() -> void:
 		var num_label := card.get_node("Row/Badge/Number") as Label
 		var name_label := card.get_node("Row/Info/Name") as Label
 		var meta_label := card.get_node("Row/Info/Meta") as Label
-		var flower_icon := card.get_node("Row/FlowerIcon") as TextureRect
-		var cleared_stamp := card.get_node_or_null("ClearedStamp") as TextureRect
+		var flower_icon := card.get_node("Row/StatusSlot/FlowerIcon") as TextureRect
+		var cleared_stamp := card.get_node_or_null("Row/StatusSlot/ClearedStamp") as TextureRect
 		var badge := card.get_node("Row/Badge") as PanelContainer
 
 		num_label.text = "%02d" % level_id
