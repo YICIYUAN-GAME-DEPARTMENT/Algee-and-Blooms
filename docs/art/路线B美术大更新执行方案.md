@@ -334,7 +334,11 @@ World（从底到顶）
      - `LevelHUD.pulse_length_gain()`：摘到花瓣时触发管道进度条、图标与叠字弹跳 + 青蓝高光闪烁（响应 `reduced_motion`）。
      - 修复 `SaveManager.gd` `0` 步死锁 Bug；编辑器 `dev` 态升级为临时会话文件 `user://dev_session_save.cfg`（启动清残留、运行真实 `.tmp → rename` 原子写入、关闭/退出自删），QA/Release 同步启用原子写入。
    - **五轮（统一 Y-Sort + 源头避让 + 像素包围盒虚化 + 花丛三段式反馈 + 装饰种子路由器）**：
-     - `Mechanism` 回归 `z_index=0` + `y_sort_origin=-10`（粉花丛 `-18` < 花核 `-10` < 管道 `-6` < 障碍底座 `0` < 查理 `+1` < 阿吉 `+3`），彻底消灭花核贴阿吉脸。
+     - `Mechanism` 回归 `z_index=0` + `y_sort_origin=-10`，后续于六轮升级为严格单轴全序。
      - `LevelDecorator` 新增源头避让（高树/大树桩北侧溢出避开出生点/蓝花/花核，零常驻虚树）+ 真实像素 `Rect2` 包围盒虚化兜底（含外围灌木）。
      - `LevelHUD` 落地花丛生长三段式反馈（步进单苞微弹、剩 1 步强化呼吸、生长瞬间 `pulse_growth_trigger()` 强弹旋闪 + 波浪盛放）。
      - 新增跨平台 `FNV-1a` 装饰种子路由器 `LevelDecorator.resolve_decor_seed()`（支持纯数字 / 英文辨认码 / `SPECIAL_SEED_PRESETS` 特殊预设），7 个手工关统一配置 `decor_seed_code = "LEVEL_01"`..`"LEVEL_07"`。
+   - **六轮（单轴 Y-Sort 全序根治同格花核压底 + 不可走地板圆润水彩压暗）**：
+     - 全部主体统一 `z_index=0` 并经子 Sprite/偏移反向补偿保持视觉零位移，建立严格单轴全序：`MechanismCells(-18)` < `PlayerCells(-6)` < `ObstacleProps(+34.56)` < `Mechanism(+36)` < `Tail(+37)` < `Head(+38)`（跨行间隙 `40px`，零跨行倒挂）；同步补偿 `_play_rejected_move_fx`、`_play_tail_recoil` 与三者 `ContactShadow` 局部偏移（`Head -19 / Tail -14 / Mechanism -30`）。
+     - `LevelDecorator.match_obstacle_props()` 接入 `mech_center_set`：多格障碍（`2×2 / L / 3×1 / 2×1 / 1×2`）跳过花核格，花核同格 `1×1` 仅允许低矮岩/树墩（禁高树与路牌）且锁定 `jitter.y=0.0`，确保同格花核稳压 `ObstacleProps`。
+     - `BoardWatercolor.gdshader` + `_build_grass_splat_texture()` 升级为 `FORMAT_RG8`（`SUB=8` 子像素/格）：`.r` 维持双线性平滑草土混合，`.g` 对二值 `obstacle_set` 执行 2 轮可分离 5-tap 高斯 `[1,4,6,4,1]/16` 模糊并叠加旋转 `fbm2` 水彩边扰动（`obs_shade_strength=0.36`），连块障碍自动融合成圆润过渡的暗色底斑，零额外节点与 DrawCall。

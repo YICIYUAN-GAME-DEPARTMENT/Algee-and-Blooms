@@ -17,6 +17,11 @@ uniform vec2 splat_size_world = vec2(960.0, 960.0);
 uniform float grass_tex_scale : hint_range(0.0005, 0.02) = 0.0036;
 uniform float grass_edge_softness : hint_range(0.02, 0.4) = 0.075;
 
+// 不可走障碍格底板圆润水彩压暗（复用 splat_tex.g 模糊距离场，零额外节点与 DrawCall）
+uniform float obs_shade_enabled : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 obs_shade_color : source_color = vec4(0.14, 0.19, 0.14, 1.0);
+uniform float obs_shade_strength : hint_range(0.0, 0.8) = 0.34;
+
 varying vec2 v_world_pos;
 
 float hash21(vec2 p) {
@@ -51,25 +56,36 @@ void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	vec3 base_rgb = COLOR.rgb;
 
-	if (grass_blend_enabled > 0.5) {
-		float base_lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
-		// 保护外缘深褐土石悬崖断面与炭墨描边，仅在浅亮土坪顶面混入草坪
-		float soil_mask = smoothstep(0.54, 0.65, base_lum);
+	if (grass_blend_enabled > 0.5 || obs_shade_enabled > 0.5) {
 		vec2 splat_uv = clamp((v_world_pos - splat_origin_world) / max(splat_size_world, vec2(1.0)), vec2(0.001), vec2(0.999));
-		float raw_w = texture(splat_tex, splat_uv).r;
-
 		vec2 rot_p = vec2(v_world_pos.x * 0.7071 - v_world_pos.y * 0.7071,
 		                  v_world_pos.x * 0.7071 + v_world_pos.y * 0.7071);
-		float macro_wobble = (fbm2(v_world_pos * 0.011) - 0.5) * 0.24
-		                   + (fbm2(rot_p * 0.019 + vec2(7.3, 13.1)) - 0.5) * 0.14;
-		float blade_fuzz = (value_noise(rot_p * 0.045 + vec2(3.7, 9.2)) - 0.5) * 0.08;
-		float w = raw_w + macro_wobble + blade_fuzz;
 
-		float blend = smoothstep(0.50 - grass_edge_softness, 0.50 + grass_edge_softness, w) * soil_mask * grass_blend_enabled;
-		vec3 grass_rgb = texture(grass_tex, v_world_pos * grass_tex_scale).rgb;
-		// 水彩湿边轻微沉淀（柔和暗化交界 ~7%）
-		float edge_pool = sin(blend * 3.14159) * 0.070;
-		base_rgb = mix(base_rgb, grass_rgb, blend) * (1.0 - edge_pool);
+		if (grass_blend_enabled > 0.5) {
+			float base_lum = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+			// 保护外缘深褐土石悬崖断面与炭墨描边，仅在浅亮土坪顶面混入草坪
+			float soil_mask = smoothstep(0.54, 0.65, base_lum);
+			float raw_w = texture(splat_tex, splat_uv).r;
+
+			float macro_wobble = (fbm2(v_world_pos * 0.011) - 0.5) * 0.24
+			                   + (fbm2(rot_p * 0.019 + vec2(7.3, 13.1)) - 0.5) * 0.14;
+			float blade_fuzz = (value_noise(rot_p * 0.045 + vec2(3.7, 9.2)) - 0.5) * 0.08;
+			float w = raw_w + macro_wobble + blade_fuzz;
+
+			float blend = smoothstep(0.50 - grass_edge_softness, 0.50 + grass_edge_softness, w) * soil_mask * grass_blend_enabled;
+			vec3 grass_rgb = texture(grass_tex, v_world_pos * grass_tex_scale).rgb;
+			// 水彩湿边轻微沉淀（柔和暗化交界 ~7%）
+			float edge_pool = sin(blend * 3.14159) * 0.070;
+			base_rgb = mix(base_rgb, grass_rgb, blend) * (1.0 - edge_pool);
+		}
+
+		if (obs_shade_enabled > 0.5) {
+			float obs_raw = texture(splat_tex, splat_uv).g;
+			float obs_noise = (fbm2(rot_p * 0.024 + vec2(11.3, 5.7)) - 0.5) * 0.14;
+			float obs_mask = smoothstep(0.38, 0.74, obs_raw + obs_noise) * obs_shade_enabled;
+			vec3 shaded_rgb = mix(base_rgb * 0.52, obs_shade_color.rgb, 0.32);
+			base_rgb = mix(base_rgb, shaded_rgb, obs_mask * obs_shade_strength);
+		}
 	}
 
 	float wash_n = fbm2(v_world_pos * wash_scale);

@@ -159,6 +159,12 @@ const BLOB_CORNER_GATES := [
 ##     固定停留帧 2；尾固定在出生点 S 格（起步即显示），朝身体延伸方向旋转。
 ##     Head 在场景里 z_index=1，起步/回到起点（n=1）时"头叠放在尾之上"。
 ##     二者挂在 World/PlayerFx 下，贴图与 hframes/vframes 由场景直接绑定。
+## 统一单轴 Y-Sort 排序偏移（全部 z_index=0，子Sprite反向补偿保证视觉零位移）：
+## MechanismCells(-18) < PlayerCells(-6) < ObstacleProps(+34.56) < Mechanism(+36) < Tail(+37) < Head(+38)
+## 跨行间隙：行 y 最大 +38 vs 行 y+1 最小 96-18=+78（40px 安全裕度，零跨行倒挂）
+const MECH_SORT_Y := 36.0
+const TAIL_SORT_Y := 37.0
+const HEAD_SORT_Y := 38.0
 const TILE_SOURCE := 0
 ## 机关生长体持续生态状态帧行（TerrainMech 3 帧行：0=最终范围 1=下次生长预警 2=已占格盛放）
 const MECH_FRAME_RANGE := 0
@@ -704,18 +710,18 @@ func _setup_fx_layers_and_shaders() -> void:
 		entity_root.y_sort_enabled = true
 	for m in _mechanisms:
 		if m != null:
-			# 统一 Y-Sort：排序锚点置于格中心 -10（粉花丛 -18 < 花核 -10 < 管道 -6 < 障碍底座 0 < 查理 +1 < 阿吉 +3）
+			# 统一单轴 Y-Sort：排序锚点置于格中心 +MECH_SORT_Y(+36)，稳压同格 1x1 低障碍(+34.56) 且低于查理(+37)/阿吉(+38)
 			m.z_index = 0
-			m.position = GridMetrics.cell_center(m.cell) + Vector2(0.0, -10.0)
+			m.position = GridMetrics.cell_center(m.cell) + Vector2(0.0, MECH_SORT_Y)
 			var core_sp := m.get_node_or_null("Core") as Sprite2D
 			if core_sp != null:
-				core_sp.position = Vector2(0.0, 10.0)
+				core_sp.position = Vector2(0.0, -MECH_SORT_Y)
 	_player_fx.z_index = 0
 	_player_fx.y_sort_enabled = true
 	_tail_sprite.z_index = 0
 	_head_sprite.z_index = 0
 	_tail_sprite.rotation = 0.0
-	_tail_sprite.offset.y = -1.0
+	_tail_sprite.offset.y = -TAIL_SORT_Y
 
 	if _mech_next_layer != null and _mech_next_mat == null:
 		_mech_next_mat = ShaderMaterial.new()
@@ -930,8 +936,8 @@ func _update_end_sprites(n: int, animate_head: bool = false) -> void:
 	_head_sprite.rotation = 0.0
 	_head_sprite.z_index = 0
 	_apply_head_frame()
-	# 脚底排序基准微下偏 +3（由 _head_base_offset_y 反向补偿 -3，视觉零偏移），确保同格稳压管道与查理
-	var target_pos := GridMetrics.cell_center(trail[n - 1]) + Vector2(0.0, 3.0)
+	# 脚底排序基准下偏 +HEAD_SORT_Y(+38)（由 _head_base_offset_y 反向补偿，视觉零偏移），稳压管道/障碍/花核/查理
+	var target_pos := GridMetrics.cell_center(trail[n - 1]) + Vector2(0.0, HEAD_SORT_Y)
 	if _head_move_tween != null and _head_move_tween.is_valid():
 		_head_move_tween.kill()
 	if _head_hop_tween != null and _head_hop_tween.is_valid():
@@ -951,8 +957,8 @@ func _update_end_sprites(n: int, animate_head: bool = false) -> void:
 		_head_sprite.position = target_pos
 	# 尾（查理）：固定在出生点 S，不旋转，CRT/罐体微光与轻震由着色器及回弹动画表现。
 	_tail_sprite.visible = n > 0
-	_tail_sprite.position = GridMetrics.cell_center(trail[0]) + Vector2(0.0, 1.0)
-	_tail_sprite.offset.y = -1.0
+	_tail_sprite.position = GridMetrics.cell_center(trail[0]) + Vector2(0.0, TAIL_SORT_Y)
+	_tail_sprite.offset.y = -TAIL_SORT_Y
 	_tail_sprite.rotation = 0.0
 	_tail_sprite.z_index = 0
 
@@ -979,7 +985,7 @@ func _set_head_anchor() -> void:
 	if tex == null:
 		return
 	var frame_h := float(tex.get_height()) / float(maxi(_head_sprite.vframes, 1))
-	_head_base_offset_y = -frame_h * 0.25 - 3.0
+	_head_base_offset_y = -frame_h * 0.25 - HEAD_SORT_Y
 	_head_sprite.offset = Vector2(_head_sprite.offset.x, _head_base_offset_y)
 
 
@@ -1101,7 +1107,7 @@ func _step(dir: Vector2i) -> void:
 
 
 func _play_rejected_move_fx(dir: Vector2i) -> void:
-	var base_pos := GridMetrics.cell_center(state.head)
+	var base_pos := GridMetrics.cell_center(state.head) + Vector2(0.0, HEAD_SORT_Y)
 	if _head_move_tween != null and _head_move_tween.is_valid():
 		_head_move_tween.kill()
 	if _head_hop_tween != null and _head_hop_tween.is_valid():
@@ -1126,11 +1132,12 @@ func _play_tail_recoil(out_dir: Vector2i) -> void:
 		return
 	if _tail_recoil_tween != null and _tail_recoil_tween.is_valid():
 		_tail_recoil_tween.kill()
-	_tail_sprite.offset = Vector2.ZERO
+	var base_off := Vector2(0.0, -TAIL_SORT_Y)
+	_tail_sprite.offset = base_off
 	var push := Vector2(out_dir) * -2.5 if out_dir != Vector2i.ZERO else Vector2(0.0, 2.5)
 	_tail_recoil_tween = create_tween()
-	_tail_recoil_tween.tween_property(_tail_sprite, "offset", push, 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tail_recoil_tween.tween_property(_tail_sprite, "offset", Vector2.ZERO, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tail_recoil_tween.tween_property(_tail_sprite, "offset", base_off + push, 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_tail_recoil_tween.tween_property(_tail_sprite, "offset", base_off, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _spawn_hose_extend_fx(prev_head: Vector2i, _new_head: Vector2i, dir: Vector2i) -> void:
@@ -1626,12 +1633,12 @@ func _update_prop_occlusion() -> void:
 		var hc: Vector2 = GridMetrics.cell_center(trail[n - 1])
 		active_items.append({
 			"rect": Rect2(hc.x - 50.0, hc.y - 118.0, 100.0, 148.0),
-			"sort_y": hc.y + 3.0,
+			"sort_y": hc.y + HEAD_SORT_Y,
 		})
 		var tc: Vector2 = GridMetrics.cell_center(trail[0])
 		active_items.append({
 			"rect": Rect2(tc.x - 46.0, tc.y - 46.0, 92.0, 92.0),
-			"sort_y": tc.y + 1.0,
+			"sort_y": tc.y + TAIL_SORT_Y,
 		})
 		for i in range(1, n - 1):
 			var pc: Vector2 = GridMetrics.cell_center(trail[i])
@@ -1657,7 +1664,7 @@ func _update_prop_occlusion() -> void:
 			var mc: Vector2 = GridMetrics.cell_center(m.cell)
 			active_items.append({
 				"rect": Rect2(mc.x - 42.0, mc.y - 42.0, 84.0, 84.0),
-				"sort_y": mc.y - 10.0,
+				"sort_y": mc.y + MECH_SORT_Y,
 			})
 	_decorator.update_occlusion_reveal(active_items, _is_reduced_motion())
 

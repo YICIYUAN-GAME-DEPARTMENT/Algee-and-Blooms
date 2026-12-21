@@ -316,9 +316,11 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	protected_beacons[goal_cell] = true
 	for fc: Vector2i in config.get("food_cells", []):
 		blocked_decal_cells[fc] = true
+	var mech_center_set: Dictionary = {}
 	for mc: Vector2i in config.get("mech_centers", []):
 		blocked_decal_cells[mc] = true
 		protected_beacons[mc] = true
+		mech_center_set[mc] = true
 
 	# 0. 纯黑底幕 + 世界空间棋盘距离场（供外围封边羽化与光影裁剪复用）
 	world.y_sort_enabled = true
@@ -343,7 +345,7 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	var obstacle_list: Array[Vector2i] = []
 	for k: Variant in obstacle_set.keys():
 		obstacle_list.append(k as Vector2i)
-	matched_prop_slots = match_obstacle_props(obstacle_list, seed_salt, act_id, protected_beacons, special_rules)
+	matched_prop_slots = match_obstacle_props(obstacle_list, seed_salt, act_id, protected_beacons, special_rules, mech_center_set)
 	props_only_obstacles_active = _build_obstacle_props(world, obstacles, matched_prop_slots, preset)
 	if props_only_obstacles_active:
 		obstacles.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -435,13 +437,23 @@ static func _prop_overhang_hits_beacons(origin: Vector2i, sz: Vector2i, overhang
 	return false
 
 
+static func _footprint_hits_set(fp: Array[Vector2i], cell_set: Dictionary) -> bool:
+	if cell_set.is_empty():
+		return false
+	for c: Vector2i in fp:
+		if cell_set.has(c):
+			return true
+	return false
+
+
 ## 有序规则多格覆盖栈 + 4 级稀有度灵活令牌桶冷却 + 2D 最小排斥间距 + 确定性乱序扫描。
 func match_obstacle_props(
 	obstacle_cells: Array,
 	seed_salt: int,
 	act_id: int = 1,
 	protected_beacons: Dictionary = {},
-	special_rules: Dictionary = {}
+	special_rules: Dictionary = {},
+	mech_center_set: Dictionary = {}
 ) -> Array[Dictionary]:
 	var low_props_only: bool = bool(special_rules.get("low_props_only", false))
 	var preset: Dictionary = get_act_preset(act_id)
@@ -487,6 +499,8 @@ func match_obstacle_props(
 		var pool_2x2: Array = [spec_2x2]
 		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x1001):
 			var fp: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
+			if _footprint_hits_set(fp, mech_center_set):
+				continue
 			if not _can_place_footprint(fp, obs_set, occupied):
 				continue
 			var center_v := Vector2(c) + Vector2(0.5, 0.5)
@@ -515,10 +529,10 @@ func match_obstacle_props(
 			var fp_br: Array[Vector2i] = [c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
 			var matched_fp: Array[Vector2i] = []
 			var flip_l: bool = false
-			if _can_place_footprint(fp_bl, obs_set, occupied) and not obs_set.has(c + Vector2i(1, 0)):
+			if _can_place_footprint(fp_bl, obs_set, occupied) and not obs_set.has(c + Vector2i(1, 0)) and not _footprint_hits_set(fp_bl, mech_center_set):
 				matched_fp = fp_bl
 				flip_l = false
-			elif _can_place_footprint(fp_br, obs_set, occupied) and not obs_set.has(c):
+			elif _can_place_footprint(fp_br, obs_set, occupied) and not obs_set.has(c) and not _footprint_hits_set(fp_br, mech_center_set):
 				matched_fp = fp_br
 				flip_l = true
 			if matched_fp.is_empty():
@@ -546,6 +560,8 @@ func match_obstacle_props(
 	if not pool_3x1.is_empty():
 		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x1701):
 			var fp_3x1: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(2, 0)]
+			if _footprint_hits_set(fp_3x1, mech_center_set):
+				continue
 			if not _can_place_footprint(fp_3x1, obs_set, occupied):
 				continue
 			var center_3 := Vector2(c) + Vector2(1.0, 0.0)
@@ -572,6 +588,8 @@ func match_obstacle_props(
 	var eff_pool_2x1: Array = pool_2x1 if not pool_2x1.is_empty() else [spec_2x1]
 	for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x2101):
 		var fp_2x1: Array[Vector2i] = [c, c + Vector2i(1, 0)]
+		if _footprint_hits_set(fp_2x1, mech_center_set):
+			continue
 		if not _can_place_footprint(fp_2x1, obs_set, occupied):
 			continue
 		if _has_adjacent_in_set(fp_2x1, wide_2x1_cells):
@@ -610,6 +628,8 @@ func match_obstacle_props(
 	if not pool_1x2.is_empty():
 		for c: Vector2i in _deterministic_shuffle_cells(sorted_cells, seed_salt ^ 0x2801):
 			var fp_1x2: Array[Vector2i] = [c, c + Vector2i(0, 1)]
+			if _footprint_hits_set(fp_1x2, mech_center_set):
+				continue
 			if not _can_place_footprint(fp_1x2, obs_set, occupied):
 				continue
 			var center_v := Vector2(c) + Vector2(0.0, 0.5)
@@ -645,13 +665,14 @@ func match_obstacle_props(
 			continue
 		_mark_occupied(fp_1x1, occupied)
 
+		var is_mech_cell: bool = mech_center_set.has(c)
 		var candidates_1x1: Array = []
 		for base_spec: Variant in pool_1x1:
 			candidates_1x1.append(base_spec)
-		if not low_props_only and not _has_adjacent_in_set(fp_1x1, tall_cells) and not _prop_overhang_hits_beacons(c, Vector2i(1, 1), 104.0, protected_beacons):
+		if not is_mech_cell and not low_props_only and not _has_adjacent_in_set(fp_1x1, tall_cells) and not _prop_overhang_hits_beacons(c, Vector2i(1, 1), 104.0, protected_beacons):
 			for t_spec: Variant in pool_tall_1x1:
 				candidates_1x1.append(t_spec)
-		if not landmark_1x1.is_empty() and sign_count < 2:
+		if not is_mech_cell and not landmark_1x1.is_empty() and sign_count < 2:
 			candidates_1x1.append(landmark_1x1)
 		if candidates_1x1.is_empty():
 			candidates_1x1.append(spec_1x1_fallback)
@@ -669,6 +690,7 @@ func match_obstacle_props(
 		_commit_prop_bucket(chosen, center_1, 1, bucket_state)
 
 		var oh_1x1: float = float(chosen.get("overhang_px", 16.0))
+		var jitter_y: float = 0.0 if (is_mech_cell or oh_1x1 >= 48.0) else (_hash_01(c.x, c.y, seed_salt ^ 0x3355) - 0.5) * 4.0
 		results.append({
 			"size": Vector2i(1, 1),
 			"origin_cell": c,
@@ -678,7 +700,7 @@ func match_obstacle_props(
 			"overhang_px": clampf(oh_1x1, 16.0, 140.0),
 			"flip_h": _hash_01(c.x, c.y, seed_salt ^ 0x3322) > 0.5,
 			"scale_var": 0.94 + _hash_01(c.x, c.y, seed_salt ^ 0x3333) * 0.10,
-			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x3344) - 0.5) * 6.0, 0.0 if oh_1x1 >= 48.0 else (_hash_01(c.x, c.y, seed_salt ^ 0x3355) - 0.5) * 4.0),
+			"jitter": Vector2((_hash_01(c.x, c.y, seed_salt ^ 0x3344) - 0.5) * 6.0, jitter_y),
 			"footprint": fp_1x1,
 		})
 
@@ -1317,18 +1339,19 @@ func _apply_watercolor_shader(
 	base_mat.set_shader_parameter("paper_strength", float(preset.get("paper_strength", 0.045)))
 	base_mat.set_shader_parameter("paper_scale", float(preset.get("paper_scale", 0.085)))
 	base_mat.set_shader_parameter("grass_blend_enabled", 0.0)
+	base_mat.set_shader_parameter("obs_shade_enabled", 0.0)
 
 	obstacles.material = base_mat
 	if blend_layer != null:
 		blend_layer.material = base_mat
 
-	if not use_splat:
-		ground.material = base_mat
-		grass_splat_active = false
-		return
+	var grass_tex: Texture2D = null
+	if use_splat:
+		grass_tex = load(str(preset.get("grass_seamless_tex", ""))) as Texture2D
+	var splat_active: bool = use_splat and grass_tex != null
+	var has_obs_shade: bool = not obstacle_set.is_empty()
 
-	var grass_tex: Texture2D = load(str(preset.get("grass_seamless_tex", ""))) as Texture2D
-	if grass_tex == null:
+	if not splat_active and not has_obs_shade:
 		ground.material = base_mat
 		grass_splat_active = false
 		return
@@ -1345,15 +1368,25 @@ func _apply_watercolor_shader(
 	var ground_mat: ShaderMaterial = base_mat.duplicate() as ShaderMaterial
 	var splat_origin_local: Vector2 = Vector2(board_origin - Vector2i.ONE) * float(GridMetrics.CELL_PX)
 	var splat_size_local: Vector2 = Vector2(board_size + Vector2i(2, 2)) * float(GridMetrics.CELL_PX)
-	ground_mat.set_shader_parameter("grass_blend_enabled", 1.0)
-	ground_mat.set_shader_parameter("grass_tex", grass_tex)
 	ground_mat.set_shader_parameter("splat_tex", splat_tex)
 	ground_mat.set_shader_parameter("splat_origin_world", ground.to_global(splat_origin_local))
 	ground_mat.set_shader_parameter("splat_size_world", splat_size_local * ground.global_scale.abs())
-	ground_mat.set_shader_parameter("grass_tex_scale", 0.0036)
-	ground_mat.set_shader_parameter("grass_edge_softness", 0.115)
+	if splat_active:
+		ground_mat.set_shader_parameter("grass_blend_enabled", 1.0)
+		ground_mat.set_shader_parameter("grass_tex", grass_tex)
+		ground_mat.set_shader_parameter("grass_tex_scale", 0.0036)
+		ground_mat.set_shader_parameter("grass_edge_softness", 0.115)
+		grass_splat_active = true
+	else:
+		ground_mat.set_shader_parameter("grass_blend_enabled", 0.0)
+		grass_splat_active = false
+	if has_obs_shade:
+		ground_mat.set_shader_parameter("obs_shade_enabled", 1.0)
+		ground_mat.set_shader_parameter("obs_shade_color", preset.get("shadow_color", Color("#2A3328")))
+		ground_mat.set_shader_parameter("obs_shade_strength", 0.36)
+	else:
+		ground_mat.set_shader_parameter("obs_shade_enabled", 0.0)
 	ground.material = ground_mat
-	grass_splat_active = true
 
 
 func _build_grass_splat_texture(
@@ -1404,8 +1437,9 @@ func _build_grass_splat_texture(
 				val = 0.58
 			weights[gy * w + gx] = clampf(val, 0.0, 1.0)
 
-	# 1 次轻量 3x3 高斯平滑，保证跨格水彩草坡过渡流畅自然
-	var img: Image = Image.create(w, h, false, Image.FORMAT_R8)
+	# 1 次轻量 3x3 高斯平滑草土权重
+	var grass_smooth: PackedFloat32Array = PackedFloat32Array()
+	grass_smooth.resize(w * h)
 	for gy: int in range(h):
 		for gx: int in range(w):
 			var acc: float = 0.0
@@ -1419,8 +1453,71 @@ func _build_grass_splat_texture(
 					var kw: float = wx * wy
 					acc += weights[sy * w + sx] * kw
 					w_sum += kw
-			var v: float = clampf(acc / maxf(w_sum, 1.0), 0.0, 1.0)
-			img.set_pixel(gx, gy, Color(v, v, v, 1.0))
+			grass_smooth[gy * w + gx] = clampf(acc / maxf(w_sum, 1.0), 0.0, 1.0)
+
+	# 升级至 FORMAT_RG8（每格 8x8 子像素）：.r = 双线性平滑草土权重，.g = 不可走障碍格 2 轮可分离 5-tap 高斯圆润遮罩
+	const SUB := 8
+	var tw: int = w * SUB
+	var th: int = h * SUB
+	var obs_buf: PackedFloat32Array = PackedFloat32Array()
+	obs_buf.resize(tw * th)
+	var obs_tmp: PackedFloat32Array = PackedFloat32Array()
+	obs_tmp.resize(tw * th)
+	for py: int in range(th):
+		@warning_ignore("integer_division")
+		var cgy: int = py / SUB
+		for px: int in range(tw):
+			@warning_ignore("integer_division")
+			var cgx: int = px / SUB
+			var c: Vector2i = Vector2i(ox + cgx, oy + cgy)
+			obs_buf[py * tw + px] = 1.0 if obstacle_set.has(c) else 0.0
+
+	for _pass: int in range(2):
+		for py: int in range(th):
+			var row_off: int = py * tw
+			for px: int in range(tw):
+				var s: float = (
+					obs_buf[row_off + clampi(px - 2, 0, tw - 1)] * 1.0
+					+ obs_buf[row_off + clampi(px - 1, 0, tw - 1)] * 4.0
+					+ obs_buf[row_off + px] * 6.0
+					+ obs_buf[row_off + clampi(px + 1, 0, tw - 1)] * 4.0
+					+ obs_buf[row_off + clampi(px + 2, 0, tw - 1)] * 1.0
+				) / 16.0
+				obs_tmp[row_off + px] = s
+		for py: int in range(th):
+			var y_m2: int = clampi(py - 2, 0, th - 1) * tw
+			var y_m1: int = clampi(py - 1, 0, th - 1) * tw
+			var y_0: int = py * tw
+			var y_p1: int = clampi(py + 1, 0, th - 1) * tw
+			var y_p2: int = clampi(py + 2, 0, th - 1) * tw
+			for px: int in range(tw):
+				var s: float = (
+					obs_tmp[y_m2 + px] * 1.0
+					+ obs_tmp[y_m1 + px] * 4.0
+					+ obs_tmp[y_0 + px] * 6.0
+					+ obs_tmp[y_p1 + px] * 4.0
+					+ obs_tmp[y_p2 + px] * 1.0
+				) / 16.0
+				obs_buf[y_0 + px] = s
+
+	var img: Image = Image.create(tw, th, false, Image.FORMAT_RG8)
+	for py: int in range(th):
+		var fy: float = (float(py) + 0.5) / float(SUB) - 0.5
+		var y0: int = clampi(int(floor(fy)), 0, h - 1)
+		var y1: int = clampi(y0 + 1, 0, h - 1)
+		var ty: float = clampf(fy - float(y0), 0.0, 1.0)
+		for px: int in range(tw):
+			var fx: float = (float(px) + 0.5) / float(SUB) - 0.5
+			var x0: int = clampi(int(floor(fx)), 0, w - 1)
+			var x1: int = clampi(x0 + 1, 0, w - 1)
+			var tx: float = clampf(fx - float(x0), 0.0, 1.0)
+			var g00: float = grass_smooth[y0 * w + x0]
+			var g10: float = grass_smooth[y0 * w + x1]
+			var g01: float = grass_smooth[y1 * w + x0]
+			var g11: float = grass_smooth[y1 * w + x1]
+			var g_val: float = lerpf(lerpf(g00, g10, tx), lerpf(g01, g11, tx), ty)
+			var o_val: float = clampf(obs_buf[py * tw + px], 0.0, 1.0)
+			img.set_pixel(px, py, Color(g_val, o_val, 0.0, 1.0))
 
 	return ImageTexture.create_from_image(img)
 
@@ -1432,11 +1529,11 @@ func _apply_contact_shadows(config: Dictionary, preset: Dictionary) -> void:
 
 	var head_sp: Sprite2D = config.get("head_sprite") as Sprite2D
 	if head_sp != null:
-		_ensure_contact_shadow(head_sp, shadow_tex, shadow_tint, Vector2(0.0, 16.0), Vector2(0.98, 0.72))
+		_ensure_contact_shadow(head_sp, shadow_tex, shadow_tint, Vector2(0.0, -19.0), Vector2(0.98, 0.72))
 
 	var tail_sp: Sprite2D = config.get("tail_sprite") as Sprite2D
 	if tail_sp != null:
-		_ensure_contact_shadow(tail_sp, shadow_tex, shadow_tint, Vector2(0.0, 22.0), Vector2(1.34, 0.96))
+		_ensure_contact_shadow(tail_sp, shadow_tex, shadow_tint, Vector2(0.0, -14.0), Vector2(1.34, 0.96))
 
 	var goal_node: Node2D = config.get("goal_node") as Node2D
 	if goal_node != null:
@@ -1450,7 +1547,7 @@ func _apply_contact_shadows(config: Dictionary, preset: Dictionary) -> void:
 	for raw_mech: Variant in config.get("mechanisms", []):
 		var mech_node: Node2D = raw_mech as Node2D
 		if mech_node != null and is_instance_valid(mech_node):
-			_ensure_contact_shadow(mech_node, shadow_tex, shadow_tint, Vector2(0.0, 16.0), Vector2(1.02, 0.78), true)
+			_ensure_contact_shadow(mech_node, shadow_tex, shadow_tint, Vector2(0.0, -30.0), Vector2(1.02, 0.78), true)
 
 
 func _ensure_contact_shadow(
