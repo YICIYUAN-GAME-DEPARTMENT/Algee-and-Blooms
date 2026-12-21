@@ -328,4 +328,8 @@ World（从底到顶）
      - **8px 栅格对齐规范**：`LevelHUD` 顶栏统一 `y=24..96`（中线 `y=60`，`StatsPanel`/`TitlePill`/`ActionsPanel` 共轴，三项核心数值同基线 `PetalHeader`+`PetalSub`），随机关第二排左右统一 `y=112`（左 `TagList` `x=32`、右 `RandomMetaRow` 锁死右缘 `-32` 且 `SeedBtn` 宽 `140px` 对齐两枚图标）；`LevelSelect`（`1440×840`）消除 `CardMargin` 左右缩进实现标题/返回键与双列卡片 `0px` 通栏齐平，补全宽细线波浪分割线与固定 `96×96` 居中 `StatusSlot`；`MainMenu` 左列锁 `x=112..552` 与 `TitleCluster` 共轴 `x=332`。
    - **三轮（《UI 设计规范》建档 + 局内 HUD 单行极简重构）**：
      - 先行编写权威视觉工程规范 [UI设计规范.md](UI设计规范.md) 并同步 `功能需求文档.md` §5.4、`开发文档.md` §3.9（`A-23`）、`风格圣经与锚点索引.md`、`AGENTS.md` 与 `scene-dev.md`。
-     - 局内 `StatsPanel` 重构为纯单行图标优先（去「身长」「花瓣效益」「每片增幅」「距生长」与倒计时数字）：`LengthGauge`（`136×34` 深炭底槽+内缩 `2px` 青蓝条+`24px` 暖白/亮珊瑚叠字配 `5px` 深墨屏蔽描边）、`PetalBlock`（花瓣图标+`26px` `+N`）、`GrowBlock`（花核图标+`22×22` 纯花苞槽位）；恢复 `SoftPanel` 安全内边距 `22/16/24/18`（实测 `StatsPanel=582×73`，进度条距上下内框线均留足 `8px` 呼吸空白，`VERIFY_HUD_MINIMAL PASS=38 FAIL=0`）。
+     - 局内 `StatsPanel` 重构为纯单行图标优先（去「身长」「花瓣效益」「每片增幅」「距生长」与倒计时数字）：`LengthGauge`（`136×34` 深炭底槽+内缩 `2px` 青蓝条+`24px` 暖白/亮珊瑚叠字配 `5px` 深墨屏蔽描边）、`PetalBlock`（花瓣图标+`26px` `+N`）、`GrowBlock`（矢量 `ICON_BloomCore.svg` + `22×22` 纯花苞槽位）；恢复 `SoftPanel` 安全内边距 `22/16/24/18`（实测 `StatsPanel=582×73`，进度条距上下内框线均留足 `8px` 呼吸空白，`VERIFY_HUD_MINIMAL PASS=38 FAIL=0`）。
+   - **四轮（HUD 反馈升级 + 矢量图标统一 + 存档死锁与调试态隔离）**：
+     - 新增统一粗墨线矢量图标 `ICON_BloomCore.svg`（替换位图 `core.png`）与 `ICON_Check.svg`（花瓣全吃完保留该栏并切换为弹入对勾，不再突兀删栏）。
+     - `LevelHUD.pulse_length_gain()`：摘到花瓣时触发管道进度条、图标与叠字弹跳 + 青蓝高光闪烁（响应 `reduced_motion`）。
+     - 修复 `SaveManager.gd` `0` 步死锁 Bug（旧存档 `level_1=0`/`level_6=0` 导致 `steps < 0` 永不更新且永远显示未通关），并让编辑器 `dev` 调试态改用纯会话内存记录（QA/Release 正常持久化）。

@@ -6,7 +6,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/UI/SettingsOverlay.tscn" id="5_settings"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Length.svg" id="6_ico_len"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Petal.svg" id="7_ico_petal"]
-[ext_resource type="Texture2D" path="res://Art/Sprites/core.png" id="8_ico_core"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_BloomCore.svg" id="8_ico_core"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_BudEmpty.svg" id="9_bud_empty"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Restart.svg" id="10_ico_restart"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Levels.svg" id="11_ico_levels"]
@@ -18,6 +18,7 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="17_wave"]
 [ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="18_cartoon"]
 [ext_resource type="FontVariation" path="res://UI/Fonts/NotoSansSC-Bold.tres" id="19_noto_bold"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Check.svg" id="20_ico_check"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
 
@@ -108,6 +109,7 @@ alignment = 1
 custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 size_flags_vertical = 4
+pivot_offset = Vector2(17, 17)
 mouse_filter = 2
 texture = ExtResource("6_ico_len")
 expand_mode = 1
@@ -117,6 +119,7 @@ stretch_mode = 5
 custom_minimum_size = Vector2(136, 34)
 layout_mode = 2
 size_flags_vertical = 4
+pivot_offset = Vector2(68, 17)
 mouse_filter = 2
 
 [node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge" unique_id=1005584423]
@@ -140,6 +143,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+pivot_offset = Vector2(68, 17)
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.984, 0.949, 1)
 theme_override_colors/font_shadow_color = Color(0.06, 0.09, 0.08, 0.65)
@@ -182,6 +186,17 @@ theme_override_fonts/font = ExtResource("19_noto_bold")
 theme_override_font_sizes/font_size = 26
 text = "+0"
 vertical_alignment = 1
+
+[node name="PetalDoneIcon" type="TextureRect" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock" unique_id=1005584462]
+visible = false
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_vertical = 4
+pivot_offset = Vector2(14, 14)
+mouse_filter = 2
+texture = ExtResource("20_ico_check")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="GrowSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584427]
 custom_minimum_size = Vector2(2, 32)

@@ -19,11 +19,15 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 
 @onready var _top_area: Control = $Root/TopArea
 @onready var _stats_panel: PanelContainer = $Root/TopArea/StatsPanel
+@onready var _length_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthIcon
+@onready var _length_gauge: Control = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge
 @onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge/LengthValue
 @onready var _length_bar: ProgressBar = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge/LengthBar
 @onready var _petal_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/PetalSep
 @onready var _petal_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/PetalBlock
+@onready var _petal_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalIcon
 @onready var _petal_value: Label = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalValue
+@onready var _petal_done_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalDoneIcon
 @onready var _grow_sep: ColorRect = $Root/TopArea/StatsPanel/StatsRow/GrowSep
 @onready var _grow_block: HBoxContainer = $Root/TopArea/StatsPanel/StatsRow/GrowBlock
 @onready var _grow_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowIcon
@@ -123,6 +127,9 @@ var _generated_seed := 0
 var _urgent_tween: Tween = null
 var _modal_tween: Tween = null
 var _fail_tween: Tween = null
+var _length_fx_tween: Tween = null
+var _petal_done_tween: Tween = null
+var _petal_cleared := false
 
 
 func _ready() -> void:
@@ -189,6 +196,70 @@ func set_petal_visible(visible_now: bool) -> void:
 	_petal_block.visible = visible_now
 	_petal_sep.visible = visible_now
 	_stats_panel.reset_size()
+
+
+func _is_reduced_motion() -> bool:
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm == null:
+		return false
+	var v: Variant = sm.get("reduced_motion")
+	return v != null and bool(v)
+
+
+## 本关花瓣是否全部吃完：吃完保留该栏，将 +N 切换为对勾图标（避免顶栏突兀塌缩）
+func set_petal_cleared(cleared: bool) -> void:
+	var just_cleared := cleared and not _petal_cleared
+	_petal_cleared = cleared
+	_petal_value.visible = not cleared
+	_petal_done_icon.visible = cleared
+	_petal_icon.modulate = Color(0.88, 0.94, 0.92, 0.80) if cleared else Color.WHITE
+	if not cleared:
+		if is_instance_valid(_petal_done_tween):
+			_petal_done_tween.kill()
+		_petal_done_icon.scale = Vector2.ONE
+		return
+	if just_cleared and not _is_reduced_motion():
+		if is_instance_valid(_petal_done_tween):
+			_petal_done_tween.kill()
+		_petal_done_icon.pivot_offset = _petal_done_icon.size * 0.5
+		_petal_done_icon.scale = Vector2(0.45, 0.45)
+		_petal_done_tween = create_tween()
+		_petal_done_tween.tween_property(_petal_done_icon, "scale", Vector2(1.18, 1.18), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_petal_done_tween.tween_property(_petal_done_icon, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		_petal_done_icon.scale = Vector2.ONE
+
+
+## 吃到花瓣时触发管道进度条与数字弹跳/闪烁反馈
+func pulse_length_gain() -> void:
+	if is_instance_valid(_length_fx_tween):
+		_length_fx_tween.kill()
+	_length_gauge.pivot_offset = _length_gauge.size * 0.5
+	_length_value.pivot_offset = _length_value.size * 0.5
+	_length_icon.pivot_offset = _length_icon.size * 0.5
+	if _is_reduced_motion():
+		_length_gauge.scale = Vector2.ONE
+		_length_value.scale = Vector2.ONE
+		_length_icon.scale = Vector2.ONE
+		_length_value.modulate = Color.WHITE
+		_length_bar.modulate = Color(1.25, 1.35, 1.40, 1.0)
+		_length_fx_tween = create_tween()
+		_length_fx_tween.tween_property(_length_bar, "modulate", Color.WHITE, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		return
+	_length_gauge.scale = Vector2.ONE
+	_length_value.scale = Vector2.ONE
+	_length_icon.scale = Vector2.ONE
+	_length_value.modulate = Color(0.55, 1.0, 1.0, 1.0)
+	_length_bar.modulate = Color(1.42, 1.56, 1.62, 1.0)
+	_length_fx_tween = create_tween().set_parallel(true)
+	_length_fx_tween.tween_property(_length_gauge, "scale", Vector2(1.13, 1.22), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_icon, "scale", Vector2(1.22, 1.22), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_value, "scale", Vector2(1.22, 1.22), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_gauge, "scale", Vector2.ONE, 0.22).set_delay(0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_icon, "scale", Vector2.ONE, 0.22).set_delay(0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_value, "scale", Vector2.ONE, 0.22).set_delay(0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_value, "modulate", Color.WHITE, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_length_fx_tween.tween_property(_length_bar, "modulate", Color.WHITE, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## 当前身长 / 身长上限 + 叠字进度条

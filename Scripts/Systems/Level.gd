@@ -1081,6 +1081,8 @@ func _step(dir: Vector2i) -> void:
 	_sync_player_layer(true)
 	_play_tail_recoil(trail[1] - trail[0] if trail.size() > 1 else Vector2i.ZERO)
 	_update_hud()
+	if res.ate_food:
+		_hud.pulse_length_gain()
 	if res.grew:
 		_growth_sequence(res)
 	else:
@@ -1617,7 +1619,9 @@ func _update_hud() -> void:
 	_hud.set_length(state.trail.size(), state.max_len)
 	_hud.set_growth_countdown(state.get_growth_countdown(), _growth_interval)
 	_hud.set_petal_gain(state.food_len_gain)
-	_hud.set_petal_visible(not _foods.is_empty())
+	var has_any_petals := not _initial_food_cells.is_empty()
+	_hud.set_petal_visible(has_any_petals)
+	_hud.set_petal_cleared(has_any_petals and _foods.is_empty())
 	var rem_urgent := 1.0 if state.get_remaining_steps() <= 2 else 0.0
 	var red_motion := 1.0 if _is_reduced_motion() else 0.0
 	if _hose_pulse_mat != null:
