@@ -717,8 +717,8 @@ vertical_alignment = 1
 custom_minimum_size = Vector2(260, 56)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "留空随机"
-max_length = 10
+placeholder_text = "留空随机 / 辨认码"
+max_length = 24
 
 [node name="ActionButtons" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content" unique_id=1836656232]
 layout_mode = 2
@@ -839,8 +839,8 @@ vertical_alignment = 1
 custom_minimum_size = Vector2(240, 56)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "留空随机"
-max_length = 10
+placeholder_text = "留空随机 / 辨认码"
+max_length = 24
 
 [node name="ContinueButton" type="Button" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1372207752]
 custom_minimum_size = Vector2(340, 76)

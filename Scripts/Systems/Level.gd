@@ -1584,7 +1584,8 @@ func _apply_decorator() -> void:
 	for m in _mechanisms:
 		mech_centers.append(m.cell)
 	var fallback_seed: int = GameManager.generated_seed if generated_active else (level_id * 1009 + act_id * 97)
-	var seed_info: Dictionary = LevelDecorator.resolve_decor_seed("" if generated_active else decor_seed_code, fallback_seed)
+	var seed_info: Dictionary = LevelDecorator.resolve_decor_seed(
+			GameManager.generated_decor_code if generated_active else decor_seed_code, fallback_seed)
 	var seed_salt: int = int(seed_info["seed"])
 	var special_rules: Dictionary = seed_info["rules"]
 	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO

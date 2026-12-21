@@ -39,6 +39,7 @@ const LOADING_RETRIES := 5
 
 var generated_mode := false
 var generated_seed := 0
+var generated_decor_code := ""
 var generated_tier := "normal"
 var generated_spec_json := ""
 var generated_route := ""
@@ -534,6 +535,7 @@ func back_to_level_select() -> void:
 	generated_features = {}
 	generated_certificate = {}
 	generated_scoring_version = 0
+	generated_decor_code = ""
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(level_select_scene)
@@ -549,6 +551,7 @@ func back_to_main_menu() -> void:
 	generated_features = {}
 	generated_certificate = {}
 	generated_scoring_version = 0
+	generated_decor_code = ""
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(main_menu_scene)
@@ -577,10 +580,11 @@ func list_levels() -> Array[Dictionary]:
 					var root := ps.instantiate()
 					var id := int(root.get("level_id")) if root.get("level_id") != null else 0
 					var display_name := str(root.get("level_name")) if root.get("level_name") != null else ""
+					var decor_code := str(root.get("decor_seed_code")) if root.get("decor_seed_code") != null else ""
 					root.free()
 					if display_name.is_empty():
 						display_name = scene_name.get_basename().trim_prefix("Level_")
-					out.append({"id": id, "name": display_name, "path": path})
+					out.append({"id": id, "name": display_name, "path": path, "decor_seed_code": decor_code})
 		fname = dir.get_next()
 	dir.list_dir_end()
 	out.sort_custom(func(a, b): return a.id < b.id)
@@ -611,6 +615,57 @@ func start_next_level() -> void:
 		start_level(levels[idx + 1].path, "next")
 	else:
 		back_to_level_select()
+
+
+## 特殊种子辨认码路由：匹配手工关（LEVEL_01 / LEVEL_1 / LEVEL1 / 关卡 decor_seed_code），绝不劫持纯数字种子。
+func resolve_special_level_code(seed_code: String) -> String:
+	var code := seed_code.strip_edges().to_upper()
+	if code.is_empty() or code.is_valid_int():
+		return ""
+	for entry: Dictionary in list_levels():
+		var lid := int(entry.get("id", 0))
+		var dc := str(entry.get("decor_seed_code", "")).strip_edges().to_upper()
+		if (not dc.is_empty() and code == dc) \
+				or code == ("LEVEL_%d" % lid) \
+				or code == ("LEVEL%d" % lid) \
+				or code == ("LEVEL_%02d" % lid):
+			return str(entry.get("path", ""))
+	return ""
+
+
+## 结算 / 暂停界面的"下一关"（支持辨认码）：
+##   - 命中手工关辨认码（LEVEL_01~07 等）→ 直接切到对应手工关
+##   - 留空 → 随机
+##   - 纯数字 → 原样作为随机种子复现
+##   - 英文词 / 特殊装饰预设（如 CLEAR_VIEW）→ FNV-1a 确定性哈希为随机种子并保留预设装饰码
+func start_next_level_with_code(tier: String = "", seed_code: String = "") -> void:
+	var raw := seed_code.strip_edges()
+	var special_path := resolve_special_level_code(raw)
+	if not special_path.is_empty():
+		_stop_generated_prefetch()
+		generated_mode = false
+		generated_spec_json = ""
+		generated_route = ""
+		generated_route_status = "found"
+		generated_existence_status = ""
+		generated_features = {}
+		generated_certificate = {}
+		generated_scoring_version = 0
+		generated_decor_code = ""
+		start_level(special_path, "next")
+		return
+	if raw.is_empty():
+		generated_decor_code = ""
+		start_next_level_with(tier, 0)
+		return
+	if raw.is_valid_int():
+		generated_decor_code = ""
+		start_next_level_with(tier, maxi(int(raw), 0))
+		return
+	var norm := raw.to_upper()
+	generated_decor_code = norm if LevelDecorator.SPECIAL_SEED_PRESETS.has(norm) else ""
+	var hashed := LevelDecorator.fnv1a_32("SEED:" + norm)
+	start_next_level_with(tier, hashed)
 
 
 ## 结算 / 暂停界面的"下一关"：可指定下一关难度与种子（seed<=0 = 随机）。

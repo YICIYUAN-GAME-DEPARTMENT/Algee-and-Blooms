@@ -674,11 +674,16 @@ func _exit_level() -> void:
 
 
 func _next_level_from_result() -> void:
-	_start_next(_selected_tier(_next_tier_option), _seed_value(_next_seed_input))
+	_start_next_code(_selected_tier(_next_tier_option), _next_seed_input.text.strip_edges())
 
 
 func _next_level_from_pause() -> void:
-	_start_next(_selected_tier(_pause_tier_option), _seed_value(_pause_seed_input))
+	_start_next_code(_selected_tier(_pause_tier_option), _pause_seed_input.text.strip_edges())
+
+
+func _start_next_code(tier: String, seed_code: String) -> void:
+	_close_pause_menu()
+	GameManager.start_next_level_with_code(tier, seed_code)
 
 
 func _start_next(tier: String, seed_value: int) -> void:
