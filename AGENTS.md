@@ -3,7 +3,7 @@
 > 本文件是**所有 AGENT 工具进入本仓库的入口与索引**：说明项目是什么、去哪读规则、有哪些技能、章节号对哪个文件，并汇总角色分工与纪律摘要。
 > 规则正文以 [docs/开发文档.md](docs/开发文档.md)、[docs/design/功能需求文档.md](docs/design/功能需求文档.md)、[docs/agents/rules/](docs/agents/rules/) 与各技能正文为准；本文件与它们冲突时，以它们为准。
 
-适用范围：任何在本仓库工作的编码 agent（Trae / Claude Code / Codex / Cursor 等）。
+适用范围：本项目当前由**用户 + AGENT 双人协作**开发，适用于在本仓库工作的任何编码 agent。
 
 ---
 
@@ -40,8 +40,8 @@
 
 | 角色 | 负责 |
 | ---- | ---- |
-| 用户 | 玩法与数值设计、美术、音频、关卡编排、测试验收、git 推送 |
-| AGENT（深度参与） | 全部 GDScript / C# 实现、场景 / 资源 / 配置搭建、headless 工具与求解器、调试与性能排查、文档同步、调研与方案提案、完成后本地 git 提交与编写提交信息 |
+| 用户 | 玩法与数值设计、美术方向把关与验收、音频、关卡编排、测试验收、git 推送 |
+| AGENT（深度参与） | 全部 GDScript / C# 实现、场景 / 资源 / 配置搭建、内置浏览器直接接管 Google Flow 批量生图（无限额度 / 0 积分）与美术切图/质检/入库、headless 工具与求解器、调试与性能排查、文档同步、调研与方案提案、完成后本地 git 提交与编写提交信息 |
 | AGENT（辅助） | 设计评审、技术选型对比、风险提示、任务拆分 |
 
 推论：脚本类任务默认由 AGENT 主导落地；设计意图以用户为准，AGENT **不得自行增删机制或改数值**，有疑问先问。
@@ -60,7 +60,7 @@
 | 涉及玩法机制（走格 / 身长 / 截断 / 机关生长 / 食物 / 胜负 / BFS） | [功能需求文档](docs/design/功能需求文档.md) §4 + [开发文档](docs/开发文档.md) §5.3 + 技能 [game-design-context](docs/agents/skills/game-design-context.md) |
 | 调数值 / 调平衡 | 功能需求 §7（唯一权威清单）+ [开发文档](docs/开发文档.md) §5.5 + `Resources/Config/Balance.tres` |
 | 导入美术 / 音频、LFS、资产登记 | [开发文档](docs/开发文档.md) §3 + 技能 [resource-mgmt](docs/agents/skills/resource-mgmt.md) |
-| 生成 / 重绘游戏美术素材（立绘 / 精灵 / 瓦片 / 背景 / UI 皮肤） | [风格圣经与锚点索引](docs/art/风格圣经与锚点索引.md) + 对应锚点卡 + 技能 [art-generation](docs/agents/skills/art-generation.md) |
+| 生成 / 重绘游戏美术素材（立绘 / 精灵 / 瓦片 / 背景 / UI 皮肤） | [风格圣经与锚点索引](docs/art/风格圣经与锚点索引.md) + 对应锚点卡 + 技能 [art-generation](docs/agents/skills/art-generation.md)（默认内置浏览器直接接管 Google Flow 生图，无限额度 / 0 积分） |
 | 引入外部代码 / 插件 / 素材 / 字体，或方案不确定 | 技能 [research-first](docs/agents/skills/research-first.md)（先调研 + 许可证判定，再确认） |
 | 跑 `tools/`、headless 生成 / 迁移 / 验证、瓦片贴图 | 技能 [godot-tooling](docs/agents/skills/godot-tooling.md)（**先读，防坑**） |
 | 生成器 / Motif 结构验收、L1–L7 校准、跑批报告 | evolution 主线用 `tools/EvolutionBench.tscn`（见[现行手册](docs/planning/随机关卡算法-当前形态与使用指南.md)）；旧 Motif / 锚点用 `tools/AcceptancePanel.tscn`（F6 面板）或 `tools/GeneratorBench.tscn --mode=abstract` |
@@ -85,7 +85,7 @@
 | 场景开发 | `.tscn` 节点树、预制体、UI 布局；核心是关卡场景直编 | 主菜单 / 选关 / HUD / 关卡 / 实体预制 | [scene-dev.md](docs/agents/skills/scene-dev.md) |
 | 脚本开发 | GDScript 逻辑：规则 / 实体 / UI / 信号 / Autoload | 实现功能（FR / C-xx）、修 bug、写系统 | [script-dev.md](docs/agents/skills/script-dev.md) |
 | 资源管理 | 美术 / 音频导入、`Balance.tres`、LFS、资产登记 | 导入资源、调数值、大资源入库 | [resource-mgmt.md](docs/agents/skills/resource-mgmt.md)（配合全局 `godot-resource`） |
-| 美术生成与防漂移 | 路线 B 手绘墨线淡彩资产生成、锚点锁死、Prompt 模板与防漂移验收 | 生成立绘 / 小人 / 元素 / 瓦片 / 背景 / UI 皮肤 | [art-generation.md](docs/agents/skills/art-generation.md) |
+| 美术生成与防漂移 | 路线 B 手绘墨线淡彩资产生成（默认内置浏览器直接接管 Google Flow，无限额度 / 0 积分）、锚点锁死、Prompt 模板与防漂移验收 | 生成立绘 / 小人 / 元素 / 瓦片 / 背景 / UI 皮肤 | [art-generation.md](docs/agents/skills/art-generation.md) |
 | 测试与质量 | 按验收标准回归、性能、规范审查、导出验证 | PR 前、里程碑前、疑难 bug | [qa.md](docs/agents/skills/qa.md) |
 | 工具链（横切） | headless 生成 / 迁移 / 验证、瓦片与场景注入防坑 | 涉及 `tools/`、瓦片贴图、场景脚本注入 | [godot-tooling.md](docs/agents/skills/godot-tooling.md) |
 | 规则与算法（C#） | 玩法规则唯一实现、搜索、生成、评分；`LevelState.gd` 仅作适配 | 求解器 / 生成器 / 规则变更 / 性能 | —（先读 [正式上线待办](docs/planning/正式上线待办.md) 与 [架构说明](docs/architecture/架构说明.md) §1.1） |
@@ -211,6 +211,7 @@
 - `.tscn` 冲突**禁止手动文本合并**，用 Godot 编辑器 GUI 解决；改动同一场景前先声明、串行处理。
 - 大资源走 Git LFS（`.gitattributes` 按扩展名追踪）；`.gd/.tscn/.tres/.cfg/.import` **永不入 LFS**。
 - 新增美术 / 音频登记开发文档 §3.9（A-xx）；`asset` / `art` 提交注明编号。
+- 美术生图默认通过内置浏览器打开并直接接管 Google Flow（`https://flow.google.com/`，无限额度、不消耗积分），无需省额度妥协；完整流程见 [art-generation](docs/agents/skills/art-generation.md)。
 - 引入外部代码 / 插件 / 美术 / 音频 / 字体前，先按 [research-first](docs/agents/skills/research-first.md) 核对许可证并取得人类确认；外部素材走 LFS 并登记 §3.9。
 - 第三方依赖：Godot .NET/mono 运行时随引擎/导出模板；当前未引入 GUT 等测试插件；不引入 NuGet 包 / 插件，除非核对许可证并登记。
 - 占位资源按 §3.7 命名；正式替换后删除占位并更新登记。
@@ -278,3 +279,4 @@
 | 2026-12-13 | 新增世界观与剧情大纲、路线 B 美术生成技能与锚点卡归档；调整 AGENT 协作纪律为「单次工作完成后自动执行本地 `git commit` 并编写提交信息（不自动 `git push`）」 | 架构组 |
 | 2026-12-12 | 修正验收指标：结构 hash 去 seed / 名称、新增核心结构 hash、参数签名去盐；hard / expert 锚点实现标记为临时，目标改为参数化环岛 gadget | 架构组 |
 | 2026-12-14 | 新增《随机关卡算法：当前形态与使用指南》（evolution 主线、验证器地图、EvolutionBench / 工具用法、已知边界）；v4–v6.2 五份旧算法稿移入 `docs/planning/过时/` 并建 README 索引；同步路由、规划稿索引与相关链接 | 架构组 |
+| 2026-12-22 | 明确当前「用户 + AGENT」双人协作口径，生图默认由 AGENT 通过内置浏览器直接接管 Google Flow（无限额度 / 0 积分）并同步 art-generation 与美术文档 | 协作同步 |
