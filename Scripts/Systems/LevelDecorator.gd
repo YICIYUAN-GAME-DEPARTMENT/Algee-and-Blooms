@@ -23,6 +23,39 @@ const SHADER_MORNING_MIST := "res://Resources/Shaders/MorningMist.gdshader"
 
 const BIOME_CYAN := Color("#45D8E8")
 
+## 特殊装饰种子预设表：命中后按预设规则覆盖障碍摆件策略（跨平台稳定，不改一格玩法）
+const SPECIAL_SEED_PRESETS: Dictionary = {
+	"CLEAR_VIEW": {"low_props_only": true},
+	"LOW_PROPS": {"low_props_only": true},
+}
+
+
+## 跨平台固定 32-bit FNV-1a 哈希（避免依赖引擎版本/平台相关的 String.hash()）
+static func fnv1a_32(text: String) -> int:
+	var norm: String = text.strip_edges().to_upper()
+	var h: int = 2166136261
+	for b: int in norm.to_utf8_buffer():
+		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+	var out: int = h & 0x7FFFFFFF
+	return out if out != 0 else 1
+
+
+## 装饰种子码路由器：空串回退默认值；命中特殊表走特殊规则；纯数字直解；其余走 FNV-1a
+static func resolve_decor_seed(seed_code: String, fallback_seed: int) -> Dictionary:
+	var code: String = seed_code.strip_edges().to_upper()
+	if code.is_empty():
+		return {"seed": fallback_seed, "code": "", "special_id": "", "rules": {}}
+	if SPECIAL_SEED_PRESETS.has(code):
+		return {
+			"seed": fnv1a_32("SPECIAL:" + code),
+			"code": code,
+			"special_id": code,
+			"rules": SPECIAL_SEED_PRESETS[code],
+		}
+	if code.is_valid_int():
+		return {"seed": maxi(absi(int(code)), 1), "code": code, "special_id": "", "rules": {}}
+	return {"seed": fnv1a_32("DECOR:" + code), "code": code, "special_id": "", "rules": {}}
+
 ## 4 级稀有度令牌桶默认配置（单道具可在 ACT_PRESETS 中覆写 cooldown / min_dist / weight / soft_ratio / count_decay）
 const RARITY_TIERS: Dictionary = {
 	1: {"name": "common",   "cooldown": 2.0,  "min_dist": 2.0, "weight": 1.00, "soft_ratio": 0.65, "count_decay": 0.85},
@@ -258,6 +291,7 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	var act_id: int = clampi(int(config.get("act_id", 1)), 1, 4)
 	var preset: Dictionary = get_act_preset(act_id)
 	var seed_salt: int = int(config.get("seed_salt", 1))
+	var special_rules: Dictionary = config.get("special_rules", {})
 	var reduced_motion: bool = bool(config.get("reduced_motion", false))
 	var board_origin: Vector2i = config.get("board_origin", Vector2i.ZERO)
 	var board_size: Vector2i = config.get("board_size", Vector2i(12, 12))
@@ -277,10 +311,14 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	var blocked_decal_cells: Dictionary = {}
 	blocked_decal_cells[spawn_cell] = true
 	blocked_decal_cells[goal_cell] = true
+	var protected_beacons: Dictionary = {}
+	protected_beacons[spawn_cell] = true
+	protected_beacons[goal_cell] = true
 	for fc: Vector2i in config.get("food_cells", []):
 		blocked_decal_cells[fc] = true
 	for mc: Vector2i in config.get("mech_centers", []):
 		blocked_decal_cells[mc] = true
+		protected_beacons[mc] = true
 
 	# 0. 纯黑底幕 + 世界空间棋盘距离场（供外围封边羽化与光影裁剪复用）
 	world.y_sort_enabled = true
@@ -305,7 +343,7 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	var obstacle_list: Array[Vector2i] = []
 	for k: Variant in obstacle_set.keys():
 		obstacle_list.append(k as Vector2i)
-	matched_prop_slots = match_obstacle_props(obstacle_list, seed_salt, act_id)
+	matched_prop_slots = match_obstacle_props(obstacle_list, seed_salt, act_id, protected_beacons, special_rules)
 	props_only_obstacles_active = _build_obstacle_props(world, obstacles, matched_prop_slots, preset)
 	if props_only_obstacles_active:
 		obstacles.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -383,8 +421,29 @@ func set_reduced_motion(enabled: bool) -> void:
 	_motion_mats = alive
 
 
+static func _prop_overhang_hits_beacons(origin: Vector2i, sz: Vector2i, overhang: float, beacons: Dictionary) -> bool:
+	if overhang < 48.0 or beacons.is_empty():
+		return false
+	var rows_up: int = 2 if overhang >= 100.0 else 1
+	for dy: int in range(1, rows_up + 1):
+		for dx: int in range(0, sz.x):
+			if beacons.has(origin + Vector2i(dx, -dy)):
+				return true
+	if overhang >= 100.0:
+		if beacons.has(origin + Vector2i(-1, -1)) or beacons.has(origin + Vector2i(sz.x, -1)):
+			return true
+	return false
+
+
 ## 有序规则多格覆盖栈 + 4 级稀有度灵活令牌桶冷却 + 2D 最小排斥间距 + 确定性乱序扫描。
-func match_obstacle_props(obstacle_cells: Array, seed_salt: int, act_id: int = 1) -> Array[Dictionary]:
+func match_obstacle_props(
+	obstacle_cells: Array,
+	seed_salt: int,
+	act_id: int = 1,
+	protected_beacons: Dictionary = {},
+	special_rules: Dictionary = {}
+) -> Array[Dictionary]:
+	var low_props_only: bool = bool(special_rules.get("low_props_only", false))
 	var preset: Dictionary = get_act_preset(act_id)
 	var specs: Array = preset.get("prop_specs", [])
 	var spec_2x2: Dictionary = _find_prop_spec(specs, Vector2i(2, 2), "prop_2x2")
@@ -518,7 +577,16 @@ func match_obstacle_props(obstacle_cells: Array, seed_salt: int, act_id: int = 1
 		if _has_adjacent_in_set(fp_2x1, wide_2x1_cells):
 			continue
 		var center_2 := Vector2(c) + Vector2(0.5, 0.0)
-		var chosen_2x1: Dictionary = _pick_prop_token_bucket(eff_pool_2x1, center_2, bucket_state, seed_salt ^ 0x2200, true)
+		var avail_2x1: Array = []
+		for raw_s: Variant in eff_pool_2x1:
+			var sd: Dictionary = raw_s as Dictionary
+			var s_oh: float = float(sd.get("overhang_px", 18.0))
+			if s_oh >= 48.0 and (low_props_only or _prop_overhang_hits_beacons(c, Vector2i(2, 1), s_oh, protected_beacons)):
+				continue
+			avail_2x1.append(sd)
+		if avail_2x1.is_empty():
+			continue
+		var chosen_2x1: Dictionary = _pick_prop_token_bucket(avail_2x1, center_2, bucket_state, seed_salt ^ 0x2200, true)
 		if chosen_2x1.is_empty():
 			continue
 		_mark_occupied(fp_2x1, occupied)
@@ -580,7 +648,7 @@ func match_obstacle_props(obstacle_cells: Array, seed_salt: int, act_id: int = 1
 		var candidates_1x1: Array = []
 		for base_spec: Variant in pool_1x1:
 			candidates_1x1.append(base_spec)
-		if not _has_adjacent_in_set(fp_1x1, tall_cells):
+		if not low_props_only and not _has_adjacent_in_set(fp_1x1, tall_cells) and not _prop_overhang_hits_beacons(c, Vector2i(1, 1), 104.0, protected_beacons):
 			for t_spec: Variant in pool_tall_1x1:
 				candidates_1x1.append(t_spec)
 		if not landmark_1x1.is_empty() and sign_count < 2:
@@ -1063,7 +1131,7 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 		sh.scale = Vector2(float(sz.x) * 1.48, float(sz.y) * 1.25)
 		sp.add_child(sh)
 
-		# 高大物件（2x1 大树桩 / 场内 1x1 与 2x1 高树）登记北侧遮挡区，走入其后时平滑虚化
+		# 高大物件（2x1 大树桩 / 场内 1x1 与 2x1 高树）登记真实树冠包围盒与北侧遮挡区
 		if overhang >= 48.0:
 			var occlude_set: Dictionary = {}
 			var rows_up: int = 2 if overhang >= 100.0 else 1
@@ -1075,6 +1143,8 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 				occlude_set[origin + Vector2i(sz.x, -1)] = true
 			_occludable_props.append({
 				"sprite": sp,
+				"world_rect": _compute_sprite_canopy_rect(sp),
+				"sort_y": sp.position.y,
 				"cells": occlude_set,
 				"faded": false,
 				"tween": null,
@@ -1083,20 +1153,50 @@ func _build_obstacle_props(world: Node2D, obstacles: TileMapLayer, slots: Array[
 	return want_props_only and all_loaded
 
 
-## 高大障碍遮挡平滑虚化：阿吉/管道/花瓣/蓝花进入高树或 2x1 大树桩北侧树冠区时柔和淡出至 0.36
-func update_occlusion_reveal(active_cells: Array, reduced_motion: bool = false) -> void:
+static func _compute_sprite_canopy_rect(sp: Sprite2D) -> Rect2:
+	if sp == null or sp.texture == null:
+		return Rect2()
+	var sz: Vector2 = sp.texture.get_size() * sp.scale.abs()
+	var center: Vector2 = sp.position + sp.offset * sp.scale
+	var top_left: Vector2 = center - sz * 0.5
+	var max_bottom: float = sp.position.y + 8.0
+	var bottom: float = minf(top_left.y + sz.y, max_bottom)
+	var h: float = maxf(0.0, bottom - top_left.y)
+	return Rect2(top_left.x, top_left.y, sz.x, h)
+
+
+## 高大障碍与外围灌木遮挡平滑虚化：支持传入 Vector2i 格或 {"rect": Rect2, "sort_y": float}
+## 仅当活跃实体位于精灵排序基准线北侧（item_sort_y < entry_sort_y）且实际像素包围盒重叠时淡出至 0.36
+func update_occlusion_reveal(active_items: Array, reduced_motion: bool = false) -> void:
 	if _occludable_props.is_empty():
 		return
+	var norm_items: Array[Dictionary] = []
+	var half_cell: float = float(GridMetrics.CELL_PX) * 0.42
+	for raw: Variant in active_items:
+		if raw is Dictionary:
+			var d: Dictionary = raw as Dictionary
+			if d.has("rect"):
+				norm_items.append({"rect": d["rect"] as Rect2, "sort_y": float(d.get("sort_y", 0.0))})
+		elif raw is Vector2i:
+			var c: Vector2i = raw as Vector2i
+			var cc: Vector2 = GridMetrics.cell_center(c)
+			norm_items.append({
+				"rect": Rect2(cc.x - half_cell, cc.y - half_cell, half_cell * 2.0, half_cell * 2.0),
+				"sort_y": cc.y,
+			})
 	for entry: Dictionary in _occludable_props:
 		var sp: Sprite2D = entry.get("sprite") as Sprite2D
 		if sp == null or not is_instance_valid(sp):
 			continue
-		var cells: Dictionary = entry["cells"]
+		var entry_rect: Rect2 = entry.get("world_rect", Rect2()) as Rect2
+		var entry_sort_y: float = float(entry.get("sort_y", sp.position.y))
+		var hit_rect: Rect2 = entry_rect.grow(-6.0) if (entry_rect.size.x > 16.0 and entry_rect.size.y > 16.0) else entry_rect
 		var hit: bool = false
-		for raw: Variant in active_cells:
-			if cells.has(raw as Vector2i):
-				hit = true
-				break
+		for item: Dictionary in norm_items:
+			if float(item["sort_y"]) < entry_sort_y and hit_rect.size.x > 0.0 and hit_rect.size.y > 0.0:
+				if hit_rect.intersects(item["rect"] as Rect2):
+					hit = true
+					break
 		if hit == bool(entry["faded"]):
 			continue
 		entry["faded"] = hit
@@ -1640,7 +1740,8 @@ func _build_outskirt_rim(
 			var stex: Texture2D = rim_tex[sk] as Texture2D
 			var spos: Vector2 = Vector2(cc.x + jx, cc.y + 22.0 + jy)
 			var ssc: float = 1.12 + _hash_01(c.x, c.y, seed_salt ^ 0xAA44) * 0.12
-			_spawn_rim_sprite(front_root, stex, spos, Vector2(0.0, -float(stex.get_height()) * 0.24), ssc, flip_h, Color(0.76, 0.80, 0.78, 1.0), rim_mat, null, Color.TRANSPARENT)
+			var sp_s: Sprite2D = _spawn_rim_sprite(front_root, stex, spos, Vector2(0.0, -float(stex.get_height()) * 0.24), ssc, flip_h, Color(0.76, 0.80, 0.78, 1.0), rim_mat, null, Color.TRANSPARENT)
+			_register_occludable_rim_sprite(sp_s)
 			outskirt_rim_count += 1
 			continue
 
@@ -1651,7 +1752,8 @@ func _build_outskirt_rim(
 			var ipos: Vector2 = Vector2(cc.x + jx, cc.y + 22.0 + jy)
 			var isc: float = 0.88 + _hash_01(c.x, c.y, seed_salt ^ 0xAB12) * 0.14
 			var sh_tint_i: Color = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0.44)
-			_spawn_rim_sprite(front_root, itex, ipos, Vector2(0.0, -float(itex.get_height()) * 0.34), isc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint_i)
+			var sp_i: Sprite2D = _spawn_rim_sprite(front_root, itex, ipos, Vector2(0.0, -float(itex.get_height()) * 0.34), isc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint_i)
+			_register_occludable_rim_sprite(sp_i)
 			outskirt_rim_count += 1
 			continue
 
@@ -1708,8 +1810,26 @@ func _build_outskirt_rim(
 		var base_pos: Vector2 = Vector2(cc.x + pull_x + jx, cc.y + base_y_off + jy)
 		var psc: float = (1.02 if pkey == "tree_clump" else 0.96) + _hash_01(c.x, c.y, seed_salt ^ 0xEE88) * 0.16
 		var sh_tint: Color = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0.48)
-		_spawn_rim_sprite(front_root, ptex, base_pos, Vector2(0.0, -float(ptex.get_height()) * off_ratio), psc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint)
+		var sp_rim: Sprite2D = _spawn_rim_sprite(front_root, ptex, base_pos, Vector2(0.0, -float(ptex.get_height()) * off_ratio), psc, flip_h, Color(0.92, 0.96, 0.93, 1.0), rim_mat, shadow_tex, sh_tint)
+		if not is_pure_north:
+			_register_occludable_rim_sprite(sp_rim)
 		outskirt_rim_count += 1
+
+
+func _register_occludable_rim_sprite(sp: Sprite2D) -> void:
+	if sp == null or sp.texture == null:
+		return
+	var canopy: Rect2 = _compute_sprite_canopy_rect(sp)
+	if canopy.size.y < 18.0:
+		return
+	_occludable_props.append({
+		"sprite": sp,
+		"world_rect": canopy,
+		"sort_y": sp.position.y,
+		"cells": {},
+		"faded": false,
+		"tween": null,
+	})
 
 
 func _spawn_rim_sprite(

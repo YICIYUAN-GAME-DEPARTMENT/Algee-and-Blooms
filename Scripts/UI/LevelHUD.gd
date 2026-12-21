@@ -125,6 +125,9 @@ var _grow_dots: Array[TextureRect] = []
 var _growth_interval: int = 6
 var _generated_seed := 0
 var _urgent_tween: Tween = null
+var _urgent_dots_tween: Tween = null
+var _grow_burst_tween: Tween = null
+var _last_grow_elapsed := -1
 var _modal_tween: Tween = null
 var _fail_tween: Tween = null
 var _length_fx_tween: Tween = null
@@ -271,7 +274,7 @@ func set_length(current: int, maximum: int) -> void:
 	_length_value.add_theme_color_override("font_color", COLOR_BAR_TEXT_URGENT if near_cap else COLOR_BAR_TEXT_NORMAL)
 
 
-## 花丛（机关）距下次生长的剩余有效步数（纯花苞图元表达）
+## 花丛（机关）距下次生长的剩余有效步数（纯花苞图元表达，含步进微弹与预警呼吸）
 func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 	if interval > 0:
 		_growth_interval = interval
@@ -291,19 +294,114 @@ func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 			dot.texture = BUD_LIT
 		else:
 			dot.texture = BUD_EMPTY
-	_set_growth_urgent_pulse(urgent)
+	# Stage 1: 每走 1 步刚点亮的那颗花苞做一次微弹 + 暖粉闪光
+	if _last_grow_elapsed >= 0 and elapsed > _last_grow_elapsed and elapsed <= _grow_dots.size():
+		var new_dot := _grow_dots[elapsed - 1]
+		new_dot.pivot_offset = new_dot.size * 0.5
+		if not _is_reduced_motion():
+			var dtw := create_tween().set_parallel(true)
+			new_dot.scale = Vector2(0.65, 0.65)
+			new_dot.modulate = Color(1.55, 1.15, 1.35, 1.0)
+			dtw.tween_property(new_dot, "scale", Vector2(1.34, 1.34), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			dtw.tween_property(new_dot, "scale", Vector2.ONE, 0.12).set_delay(0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			dtw.tween_property(new_dot, "modulate", Color.WHITE, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			new_dot.modulate = Color(1.35, 1.05, 1.20, 1.0)
+			create_tween().tween_property(new_dot, "modulate", Color.WHITE, 0.18)
+	_last_grow_elapsed = elapsed
+	_set_growth_urgent_pulse(urgent, elapsed)
 
 
-func _set_growth_urgent_pulse(active: bool) -> void:
+## Stage 2: 剩 1 步生长预警 —— 强化花核呼吸 + 已亮红苞同步脉冲
+func _set_growth_urgent_pulse(active: bool, elapsed_count: int = 0) -> void:
 	if is_instance_valid(_urgent_tween):
 		_urgent_tween.kill()
+		_urgent_tween = null
+	if is_instance_valid(_urgent_dots_tween):
+		_urgent_dots_tween.kill()
+		_urgent_dots_tween = null
 	_grow_icon.pivot_offset = _grow_icon.size * 0.5
 	_grow_icon.scale = Vector2.ONE
+	_grow_icon.modulate = Color.WHITE
+	for dot in _grow_dots:
+		dot.scale = Vector2.ONE
+		dot.modulate = Color.WHITE
 	if not active or not _grow_block.visible:
 		return
-	_urgent_tween = create_tween().set_loops()
-	_urgent_tween.tween_property(_grow_icon, "scale", Vector2(1.18, 1.18), 0.32).set_trans(Tween.TRANS_SINE)
-	_urgent_tween.tween_property(_grow_icon, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_SINE)
+	var rm := _is_reduced_motion()
+	if rm:
+		_urgent_tween = create_tween().set_loops()
+		_urgent_tween.tween_property(_grow_icon, "modulate", Color(1.30, 0.90, 0.96, 1.0), 0.28).set_trans(Tween.TRANS_SINE)
+		_urgent_tween.tween_property(_grow_icon, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_SINE)
+		return
+	_urgent_tween = create_tween().set_loops().set_parallel(true)
+	_urgent_tween.tween_property(_grow_icon, "scale", Vector2(1.24, 1.24), 0.28).set_trans(Tween.TRANS_SINE)
+	_urgent_tween.tween_property(_grow_icon, "modulate", Color(1.32, 0.92, 0.98, 1.0), 0.28).set_trans(Tween.TRANS_SINE)
+	_urgent_tween.chain().set_parallel(true)
+	_urgent_tween.tween_property(_grow_icon, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_SINE)
+	_urgent_tween.tween_property(_grow_icon, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_SINE)
+
+	var lit_count := mini(elapsed_count, _grow_dots.size())
+	if lit_count > 0:
+		_urgent_dots_tween = create_tween().set_loops()
+		var up_tw := _urgent_dots_tween.parallel()
+		for i in lit_count:
+			var d := _grow_dots[i]
+			if d.visible:
+				d.pivot_offset = d.size * 0.5
+				up_tw.tween_property(d, "scale", Vector2(1.16, 1.16), 0.28).set_trans(Tween.TRANS_SINE)
+		var dn_tw := _urgent_dots_tween.chain().parallel()
+		for i in lit_count:
+			var d := _grow_dots[i]
+			if d.visible:
+				dn_tw.tween_property(d, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_SINE)
+
+
+## Stage 3: 花丛正式生长瞬间 —— 花核强弹旋闪 + 整排花苞波浪盛放扫过
+func pulse_growth_trigger() -> void:
+	if not _grow_block.visible:
+		return
+	if is_instance_valid(_grow_burst_tween):
+		_grow_burst_tween.kill()
+		_grow_burst_tween = null
+	if is_instance_valid(_urgent_tween):
+		_urgent_tween.kill()
+		_urgent_tween = null
+	if is_instance_valid(_urgent_dots_tween):
+		_urgent_dots_tween.kill()
+		_urgent_dots_tween = null
+	_grow_icon.pivot_offset = _grow_icon.size * 0.5
+	_grow_icon.scale = Vector2.ONE
+	_grow_icon.rotation = 0.0
+	if _is_reduced_motion():
+		_grow_icon.modulate = Color(1.45, 1.05, 1.35, 1.0)
+		_grow_burst_tween = create_tween().set_parallel(true)
+		_grow_burst_tween.tween_property(_grow_icon, "modulate", Color.WHITE, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		for dot in _grow_dots:
+			if dot.visible:
+				dot.modulate = Color(1.45, 1.05, 1.35, 1.0)
+				_grow_burst_tween.tween_property(dot, "modulate", Color.WHITE, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		return
+	_grow_icon.modulate = Color(1.75, 1.10, 1.55, 1.0)
+	_grow_burst_tween = create_tween().set_parallel(true)
+	_grow_burst_tween.tween_property(_grow_icon, "scale", Vector2(1.40, 1.40), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_grow_burst_tween.tween_property(_grow_icon, "scale", Vector2.ONE, 0.24).set_delay(0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_grow_burst_tween.tween_property(_grow_icon, "rotation", 0.20, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_grow_burst_tween.tween_property(_grow_icon, "rotation", -0.14, 0.10).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_grow_burst_tween.tween_property(_grow_icon, "rotation", 0.0, 0.14).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_grow_burst_tween.tween_property(_grow_icon, "modulate", Color.WHITE, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var wave_idx := 0
+	for dot in _grow_dots:
+		if not dot.visible:
+			continue
+		dot.pivot_offset = dot.size * 0.5
+		dot.scale = Vector2.ONE
+		var dly := float(wave_idx) * 0.03
+		dot.modulate = Color(1.65, 1.05, 1.48, 1.0)
+		_grow_burst_tween.tween_property(dot, "scale", Vector2(1.38, 1.38), 0.09).set_delay(dly).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_grow_burst_tween.tween_property(dot, "scale", Vector2.ONE, 0.20).set_delay(dly + 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_grow_burst_tween.tween_property(dot, "modulate", Color.WHITE, 0.28).set_delay(dly).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		wave_idx += 1
 
 
 ## 本关无机关时隐藏生长倒计时并收缩统计卡片

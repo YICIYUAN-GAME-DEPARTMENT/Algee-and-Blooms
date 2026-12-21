@@ -15,6 +15,7 @@
 [node name="Level" type="Node2D" unique_id=1958937689]
 script = ExtResource("1_2p1io")
 level_name = "走过去"
+decor_seed_code = "LEVEL_01"
 initial_max_len_override = 12
 story_start = "res://Resources/Dialogue/Story_Level01_Start.json"
 story_win = "res://Resources/Dialogue/Story_Level01_Win.json"

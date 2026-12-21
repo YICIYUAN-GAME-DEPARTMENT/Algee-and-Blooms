@@ -18,6 +18,7 @@
 script = ExtResource("1_85a3q")
 level_id = 4
 level_name = "这些花怎么在变多啊！"
+decor_seed_code = "LEVEL_04"
 initial_max_len_override = 9
 food_len_gain_override = 9
 growth_step_interval_override = 3

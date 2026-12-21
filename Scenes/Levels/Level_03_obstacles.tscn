@@ -17,6 +17,7 @@
 script = ExtResource("1_g8yex")
 level_id = 3
 level_name = "不能碰花！"
+decor_seed_code = "LEVEL_03"
 initial_max_len_override = 6
 food_len_gain_override = 3
 story_start = "res://Resources/Dialogue/Story_Level03_Start.json"

@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://c207c3ppkcmes" path="res://Art/Sprites/core.png" id="2_km0j3"]
 
 [node name="Mechanism" type="Node2D" unique_id=2091959493]
-z_index = 1
+z_index = 0
 position = Vector2(48, 48)
 script = ExtResource("1_mech")
 

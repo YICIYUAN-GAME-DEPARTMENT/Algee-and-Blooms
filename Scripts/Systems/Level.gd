@@ -21,6 +21,8 @@ extends Node2D
 @export var level_name: String = "关卡"
 @export var map_size: Vector2i = Vector2i(32, 32)
 @export_range(1, 4) var act_id: int = 1
+## 装饰种子辨认码：支持纯数字、英文辨认码（FNV-1a 跨平台固定哈希）或特殊种子预设（留空沿用默认公式）
+@export var decor_seed_code: String = ""
 
 @export_group("本关数值（0 = 沿用全局 Balance.tres）")
 ## 初始最大身长 L；>0 时本关覆盖全局
@@ -702,7 +704,12 @@ func _setup_fx_layers_and_shaders() -> void:
 		entity_root.y_sort_enabled = true
 	for m in _mechanisms:
 		if m != null:
-			m.z_index = 1
+			# 统一 Y-Sort：排序锚点置于格中心 -10（粉花丛 -18 < 花核 -10 < 管道 -6 < 障碍底座 0 < 查理 +1 < 阿吉 +3）
+			m.z_index = 0
+			m.position = GridMetrics.cell_center(m.cell) + Vector2(0.0, -10.0)
+			var core_sp := m.get_node_or_null("Core") as Sprite2D
+			if core_sp != null:
+				core_sp.position = Vector2(0.0, 10.0)
 	_player_fx.z_index = 0
 	_player_fx.y_sort_enabled = true
 	_tail_sprite.z_index = 0
@@ -1247,13 +1254,17 @@ func _growth_sequence(res: LevelState.StepResult) -> void:
 	EventManager.input_locked.emit(true)
 	var dur := GameManager.balance.grow_anim_sec
 	for m in _mechanisms:
+		var core_sp := m.get_node_or_null("Core") as Sprite2D
+		var target_node: Node2D = core_sp if core_sp != null else m
 		var t := create_tween()
-		m.scale = Vector2.ONE
-		t.tween_property(m, "scale", Vector2(1.18, 1.18), dur * 0.4)
-		t.tween_property(m, "scale", Vector2.ONE, dur * 0.6)
+		target_node.scale = Vector2.ONE
+		t.tween_property(target_node, "scale", Vector2(1.18, 1.18), dur * 0.4)
+		t.tween_property(target_node, "scale", Vector2.ONE, dur * 0.6)
 	_sync_all_mech_layers()
 	_sync_mech_levels()
 	_pop_mech_cells(res.added_mech_cells)
+	if is_instance_valid(_hud):
+		_hud.pulse_growth_trigger()
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
 	await get_tree().create_timer(dur).timeout
 	input_locked = false
@@ -1572,7 +1583,10 @@ func _apply_decorator() -> void:
 	var mech_centers: Array[Vector2i] = []
 	for m in _mechanisms:
 		mech_centers.append(m.cell)
-	var seed_salt: int = GameManager.generated_seed if generated_active else (level_id * 1009 + act_id * 97)
+	var fallback_seed: int = GameManager.generated_seed if generated_active else (level_id * 1009 + act_id * 97)
+	var seed_info: Dictionary = LevelDecorator.resolve_decor_seed("" if generated_active else decor_seed_code, fallback_seed)
+	var seed_salt: int = int(seed_info["seed"])
+	var special_rules: Dictionary = seed_info["rules"]
 	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO
 	_decorator.apply(self, {
 		"world": $World,
@@ -1596,6 +1610,7 @@ func _apply_decorator() -> void:
 		"mech_next_mat": _mech_next_mat,
 		"act_id": act_id,
 		"seed_salt": seed_salt,
+		"special_rules": special_rules,
 		"reduced_motion": _is_reduced_motion(),
 	})
 	_update_prop_occlusion()
@@ -1604,15 +1619,46 @@ func _apply_decorator() -> void:
 func _update_prop_occlusion() -> void:
 	if _decorator == null:
 		return
-	var active_cells: Array[Vector2i] = []
-	for c: Vector2i in trail:
-		active_cells.append(c)
+	var active_items: Array = []
+	var n := trail.size()
+	if n > 0:
+		var hc: Vector2 = GridMetrics.cell_center(trail[n - 1])
+		active_items.append({
+			"rect": Rect2(hc.x - 50.0, hc.y - 118.0, 100.0, 148.0),
+			"sort_y": hc.y + 3.0,
+		})
+		var tc: Vector2 = GridMetrics.cell_center(trail[0])
+		active_items.append({
+			"rect": Rect2(tc.x - 46.0, tc.y - 46.0, 92.0, 92.0),
+			"sort_y": tc.y + 1.0,
+		})
+		for i in range(1, n - 1):
+			var pc: Vector2 = GridMetrics.cell_center(trail[i])
+			active_items.append({
+				"rect": Rect2(pc.x - 36.0, pc.y - 36.0, 72.0, 72.0),
+				"sort_y": pc.y - 6.0,
+			})
 	for f in _foods:
 		if f != null and is_instance_valid(f) and f.visible:
-			active_cells.append(f.cell)
+			var fc: Vector2 = GridMetrics.cell_center(f.cell)
+			active_items.append({
+				"rect": Rect2(fc.x - 36.0, fc.y - 36.0, 72.0, 72.0),
+				"sort_y": fc.y,
+			})
 	if _goal != null:
-		active_cells.append(_goal.cell)
-	_decorator.update_occlusion_reveal(active_cells, _is_reduced_motion())
+		var gc: Vector2 = GridMetrics.cell_center(_goal.cell)
+		active_items.append({
+			"rect": Rect2(gc.x - 48.0, gc.y - 98.0, 96.0, 124.0),
+			"sort_y": gc.y,
+		})
+	for m in _mechanisms:
+		if m != null and is_instance_valid(m):
+			var mc: Vector2 = GridMetrics.cell_center(m.cell)
+			active_items.append({
+				"rect": Rect2(mc.x - 42.0, mc.y - 42.0, 84.0, 84.0),
+				"sort_y": mc.y - 10.0,
+			})
+	_decorator.update_occlusion_reveal(active_items, _is_reduced_motion())
 
 
 func _update_hud() -> void:

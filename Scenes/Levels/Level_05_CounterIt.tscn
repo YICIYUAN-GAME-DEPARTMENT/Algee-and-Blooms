@@ -18,6 +18,7 @@
 script = ExtResource("1_eggeg")
 level_id = 5
 level_name = "直面恐惧吧！"
+decor_seed_code = "LEVEL_05"
 map_size = Vector2i(20, 17)
 initial_max_len_override = 7
 food_len_gain_override = 4

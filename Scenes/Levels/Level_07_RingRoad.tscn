@@ -18,6 +18,7 @@
 script = ExtResource("1_mrcdh")
 level_id = 7
 level_name = "遵守环岛交规~"
+decor_seed_code = "LEVEL_07"
 initial_max_len_override = 7
 food_len_gain_override = 5
 growth_step_interval_override = 6

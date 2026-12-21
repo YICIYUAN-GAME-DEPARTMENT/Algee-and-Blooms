@@ -20,8 +20,8 @@ const MIN_LEVEL := -10
 
 
 func _ready() -> void:
-	# 核心格也铺生长体瓦，Core Sprite 必须浮在 MechanismCells(TileMapLayer) 之上
-	z_index = 1
+	# 核心格也铺生长体瓦，由 Level.gd 统一 Y-Sort（y_sort_origin = -10）浮在粉花丛（-18）之上、主角（+3）之下
+	z_index = 0
 	super._ready()
 	set_current_level(initial_level)
 
