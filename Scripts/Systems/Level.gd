@@ -860,12 +860,16 @@ func _sync_all_mech_layers() -> void:
 	_sync_mech_layer()
 
 
-## 仅刷新预告层倒计时脉冲参数，不清空或重绘未发生生长的花丛瓦片动画。
+## 仅刷新预告层倒计时脉冲与休眠花核临醒动效参数，不清空或重绘未发生生长的花丛瓦片动画。
 func _sync_mech_urgency() -> void:
+	var next_urgent_bool := state.has_mechanisms() and state.get_growth_countdown() == 1
+	var red_motion := _is_reduced_motion()
 	if _mech_next_mat != null:
-		var next_urgent := 1.0 if (state.has_mechanisms() and state.get_growth_countdown() == 1) else 0.0
-		_mech_next_mat.set_shader_parameter("urgency", next_urgent)
-		_mech_next_mat.set_shader_parameter("reduced_motion", 1.0 if _is_reduced_motion() else 0.0)
+		_mech_next_mat.set_shader_parameter("urgency", 1.0 if next_urgent_bool else 0.0)
+		_mech_next_mat.set_shader_parameter("reduced_motion", 1.0 if red_motion else 0.0)
+	for m in _mechanisms:
+		if m != null and is_instance_valid(m):
+			m.set_wake_urgency(next_urgent_bool, red_motion)
 
 
 ## 把机关实际占格（含核心格）画到 MechanismCells 层（确定性贴边）。
@@ -1608,6 +1612,7 @@ func _apply_decorator() -> void:
 			var flip_h: bool = LevelDecorator.pick_mech_flip_h(m.cell, seed_salt)
 			m.configure_visual(on_obs, v_idx, Vector2(0.0, -MECH_SORT_Y), flip_h)
 	_sync_mech_levels()
+	_sync_mech_urgency()
 	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO
 	_decorator.apply(self, {
 		"world": $World,

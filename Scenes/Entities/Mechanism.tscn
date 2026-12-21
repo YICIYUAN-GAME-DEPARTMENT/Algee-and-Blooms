@@ -1,12 +1,36 @@
-[gd_scene format=3 uid="uid://csejctbgwl6k5"]
+[gd_scene load_steps=5 format=3 uid="uid://csejctbgwl6k5"]
 
 [ext_resource type="Script" uid="uid://chjvqa26tqhew" path="res://Scripts/Entities/Mechanism.gd" id="1_mech"]
 [ext_resource type="Texture2D" uid="uid://c207c3ppkcmes" path="res://Art/Sprites/core.png" id="2_km0j3"]
+[ext_resource type="Texture2D" path="res://Art/Sprites/MechCore/HALO_WakeRing.svg" id="3_halo"]
+[ext_resource type="Texture2D" path="res://Art/Sprites/MechCore/PIP_DewBlue.svg" id="4_pip"]
 
 [node name="Mechanism" type="Node2D" unique_id=2091959493]
 z_index = 0
 position = Vector2(48, 48)
 script = ExtResource("1_mech")
 
+[node name="WakeHalo" type="Sprite2D" parent="."]
+visible = false
+texture = ExtResource("3_halo")
+
 [node name="Core" type="Sprite2D" parent="." unique_id=1747632892]
 texture = ExtResource("2_km0j3")
+
+[node name="DormantPips" type="Node2D" parent="."]
+visible = false
+
+[node name="Pip0" type="Sprite2D" parent="DormantPips"]
+texture = ExtResource("4_pip")
+
+[node name="Pip1" type="Sprite2D" parent="DormantPips"]
+texture = ExtResource("4_pip")
+
+[node name="Pip2" type="Sprite2D" parent="DormantPips"]
+texture = ExtResource("4_pip")
+
+[node name="Pip3" type="Sprite2D" parent="DormantPips"]
+texture = ExtResource("4_pip")
+
+[node name="Pip4" type="Sprite2D" parent="DormantPips"]
+texture = ExtResource("4_pip")

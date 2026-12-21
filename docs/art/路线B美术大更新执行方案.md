@@ -345,3 +345,6 @@ World（从底到顶）
    - **七轮（机关花核纯花无茎多角度纹理包 `A-03` · 左右镜像 · 全幕次解耦）**：
      - 经 Google Flow（`Nano Banana 3`, `2K`, `16:9`, `0` 点数，引用 `core.png`）产出**完全去茎干、仅留花萼及以上**的 `3×2` 纯花精灵表，由 `tools/art/slice_mech_cores.mjs`（自动定位最宽纯白间隙中线切分）输出 6 张透明 PNG 至 `Art/Sprites/MechCore/`（`CORE_Dormant_Upright/Left/Right.png` `108×108`、`CORE_Active_Upright/Left/Right.png` `116×116`，全部 `edgeTouch=false`、`pass=true`、均值对齐 `59.5–60.0%`、已开 `mipmaps`）。
      - `Mechanism.gd` + `LevelDecorator.pick_mech_variant()`（`0..3`）/ `pick_mech_flip_h()` + `Level.gd` 按做法 A 拉开未长与单格盛放区分度：**所有未长格**统一使用紧凑无茎花苞（`Dormant_*`，裸地 `0.86×` / 障碍 `0.92×` 上偏 `-6px` 露底）且负阶段蓝染从 `lv=-1` `45%` 起跳单调加深至 `-10` `100%`；**已占格（含仅长 1 格 `lv=0`）**立刻切至全开 5 瓣盛放花（`Active_*` + `core.png` 第 4 变体，`1.04×`，原色，障碍格上偏 `-8px`），配合生长弹跳保留基础缩放与确定性 `flip_h` 左右镜像。
+   - **八轮（方案 B · 休眠花核底部弧形露珠轮数指示与 `lv=-1` 临醒光晕脉冲）**：
+     - 新增 4 枚炭墨手绘矢量 SVG（`Art/Sprites/MechCore/PIP_DewBlue.svg` / `PIP_DewStar5.svg` / `PIP_DewWake.svg` / `HALO_WakeRing.svg`），并在 `Mechanism.tscn` 中以 `Core` 同级节点预置 `WakeHalo` 与 `DormantPips/Pip0..Pip4`（避免继承蓝染/镜像/缩放，脚本零建节点）。
+     - 按 5 进位制直观呈递剩余苏醒轮数（`-10`=2 星、`-6`=1 星+1 露、`-2`=2 露、`-1`=单颗暖珊瑚临醒露+`WakeHalo` 呼吸外晕+`FloraSway` 轻柔摇曳），并联动 `Level._sync_mech_urgency()` 与 `reduced_motion`。
