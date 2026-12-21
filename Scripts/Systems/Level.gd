@@ -1265,15 +1265,16 @@ func _growth_sequence(res: LevelState.StepResult) -> void:
 	input_locked = true
 	EventManager.input_locked.emit(true)
 	var dur := GameManager.balance.grow_anim_sec
+	_sync_all_mech_layers()
+	_sync_mech_levels()
 	for m in _mechanisms:
 		var core_sp := m.get_node_or_null("Core") as Sprite2D
 		var target_node: Node2D = core_sp if core_sp != null else m
+		var base_s: Vector2 = m.get_core_base_scale() if core_sp != null else Vector2.ONE
 		var t := create_tween()
-		target_node.scale = Vector2.ONE
-		t.tween_property(target_node, "scale", Vector2(1.18, 1.18), dur * 0.4)
-		t.tween_property(target_node, "scale", Vector2.ONE, dur * 0.6)
-	_sync_all_mech_layers()
-	_sync_mech_levels()
+		target_node.scale = base_s
+		t.tween_property(target_node, "scale", base_s * 1.18, dur * 0.4)
+		t.tween_property(target_node, "scale", base_s, dur * 0.6)
 	_pop_mech_cells(res.added_mech_cells)
 	if is_instance_valid(_hud):
 		_hud.pulse_growth_trigger()

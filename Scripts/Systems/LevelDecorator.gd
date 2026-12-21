@@ -57,9 +57,9 @@ static func resolve_decor_seed(seed_code: String, fallback_seed: int) -> Diction
 	return {"seed": fnv1a_32("DECOR:" + code), "code": code, "special_id": "", "rules": {}}
 
 
-## 机关花核多角度变体确定性选型：0=立姿 1=左斜 2=右斜（同种子跨设备 100% 一致）
+## 机关花核多角度变体确定性选型：0=立姿 1=左斜 2=右斜 3=立苞→平展盛放 core.png（同种子跨设备 100% 一致）
 static func pick_mech_variant(cell: Vector2i, seed_salt: int) -> int:
-	return clampi(int(floor(_hash_01(cell.x, cell.y, seed_salt ^ 0x4D454348) * 3.0)), 0, 2)
+	return clampi(int(floor(_hash_01(cell.x, cell.y, seed_salt ^ 0x4D454348) * 4.0)), 0, 3)
 
 
 ## 机关花核确定性左右镜像（配合 3 种姿态倍增视觉多样性，同种子跨设备 100% 一致）
