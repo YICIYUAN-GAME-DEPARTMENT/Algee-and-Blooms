@@ -1,10 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://Scripts/UI/JuicyButton.gd" id="1_button"]
 [ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_CheckFlower.svg" id="3_flower"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Stamp_ClearedBlue.png" id="4_stamp"]
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UIButtonPopWave.gdshader" id="5_btn_sh"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="6_cartoon"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_card_wave"]
 resource_local_to_scene = true
@@ -36,7 +37,7 @@ mouse_filter = 2
 theme_override_constants/separation = 20
 
 [node name="Badge" type="PanelContainer" parent="Row"]
-custom_minimum_size = Vector2(78, 78)
+custom_minimum_size = Vector2(70, 70)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -46,7 +47,8 @@ theme_type_variation = &"Badge"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_fonts/font = ExtResource("6_cartoon")
+theme_override_font_sizes/font_size = 32
 text = "01"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -62,7 +64,8 @@ theme_override_constants/separation = 6
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_fonts/font = ExtResource("6_cartoon")
+theme_override_font_sizes/font_size = 32
 text = "关卡名"
 text_overrun_behavior = 3
 

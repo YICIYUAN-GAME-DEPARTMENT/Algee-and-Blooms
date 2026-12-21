@@ -11,6 +11,7 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_DuctTape.png" id="9_duct"]
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UIPaperHalftone.gdshader" id="10_paper_sh"]
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UIButtonPopWave.gdshader" id="11_btn_sh"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="12_cartoon"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_title_paper"]
 shader = ExtResource("10_paper_sh")
@@ -24,6 +25,10 @@ shader_parameter/boil_fps = 4.0
 [sub_resource type="ShaderMaterial" id="ShaderMat_btn_start"]
 shader = ExtResource("11_btn_sh")
 shader_parameter/hover_t = 0.0
+shader_parameter/wave_cyan = Color(0.42, 0.95, 1, 1)
+shader_parameter/wave_apricot = Color(1, 0.96, 0.86, 1)
+shader_parameter/wave_strength = 0.54
+shader_parameter/rim_boost = 0.18
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_btn_random"]
 shader = ExtResource("11_btn_sh")
@@ -184,6 +189,7 @@ offset_bottom = 10.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.85)
+theme_override_fonts/font = ExtResource("12_cartoon")
 theme_override_font_sizes/font_size = 128
 text = "阿吉与花海"
 horizontal_alignment = 1
@@ -201,6 +207,7 @@ offset_bottom = 5.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.271, 0.847, 0.91, 0.95)
+theme_override_fonts/font = ExtResource("12_cartoon")
 theme_override_font_sizes/font_size = 128
 text = "阿吉与花海"
 horizontal_alignment = 1
@@ -216,6 +223,7 @@ grow_vertical = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_colors/font_outline_color = Color(0.961, 0.902, 0.816, 1)
 theme_override_constants/outline_size = 6
+theme_override_fonts/font = ExtResource("12_cartoon")
 theme_override_font_sizes/font_size = 128
 text = "阿吉与花海"
 horizontal_alignment = 1

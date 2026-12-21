@@ -77,5 +77,3 @@ texture = ExtResource("8_agyxq")
 [node name="Cam" type="Camera2D" parent="." unique_id=962089457]
 position = Vector2(960, 540)
 zoom = Vector2(1.5, 1.5)
-
-[editable path="LevelHUD"]

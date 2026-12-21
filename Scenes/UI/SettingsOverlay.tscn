@@ -5,13 +5,16 @@
 [ext_resource type="Script" path="res://Scripts/UI/JuicyButton.gd" id="3_button"]
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UIPaperHalftone.gdshader" id="4_paper_sh"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="5_wave"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="6_cartoon"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_settings_paper"]
 shader = ExtResource("4_paper_sh")
 shader_parameter/dot_opacity = 0.08
 shader_parameter/dot_cell_px = 10.0
-shader_parameter/grain_strength = 0.02
-shader_parameter/corner_spread = 0.42
+shader_parameter/grain_strength = 0.018
+shader_parameter/corner_spread = 0.40
+shader_parameter/grid_opacity = 0.075
+shader_parameter/grid_cell_px = 36.0
 shader_parameter/boil_amp_px = 0.0
 
 [node name="SettingsOverlay" type="Control"]
@@ -56,6 +59,7 @@ theme_override_constants/separation = 18
 [node name="Title" type="Label" parent="Center/Panel/Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.153, 0.31, 0.224, 1)
+theme_override_fonts/font = ExtResource("6_cartoon")
 theme_override_font_sizes/font_size = 46
 text = "设置"
 horizontal_alignment = 1

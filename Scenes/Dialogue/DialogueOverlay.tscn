@@ -10,15 +10,18 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Badge_Slate9Slice.png" id="8_slate_9s"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="9_wave"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_WashiTape.png" id="10_washi"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="11_cartoon"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyCatch"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_dialogue_paper"]
 shader = ExtResource("4_paper_sh")
-shader_parameter/dot_opacity = 0.09
+shader_parameter/dot_opacity = 0.08
 shader_parameter/dot_cell_px = 9.0
-shader_parameter/grain_strength = 0.022
-shader_parameter/corner_spread = 0.44
+shader_parameter/grain_strength = 0.02
+shader_parameter/corner_spread = 0.40
+shader_parameter/grid_opacity = 0.075
+shader_parameter/grid_cell_px = 36.0
 shader_parameter/boil_amp_px = 0.0
 
 [sub_resource type="StyleBoxTexture" id="StyleCharliePlate"]
@@ -27,10 +30,10 @@ content_margin_top = 8.0
 content_margin_right = 24.0
 content_margin_bottom = 10.0
 texture = ExtResource("8_slate_9s")
-texture_margin_left = 38.0
-texture_margin_top = 34.0
-texture_margin_right = 42.0
-texture_margin_bottom = 38.0
+texture_margin_left = 18.0
+texture_margin_top = 18.0
+texture_margin_right = 22.0
+texture_margin_bottom = 22.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_charlie_crt"]
 shader = ExtResource("5_crt_sh")
@@ -203,6 +206,7 @@ offset_bottom = -4.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_fonts/font = ExtResource("11_cartoon")
 theme_override_font_sizes/font_size = 38
 text = "阿吉"
 horizontal_alignment = 1
@@ -241,6 +245,7 @@ stretch_mode = 5
 [node name="NameLabel" type="Label" parent="Root/CharlieNameplate/Row" unique_id=1251770813]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.96, 0.98, 1)
+theme_override_fonts/font = ExtResource("11_cartoon")
 theme_override_font_sizes/font_size = 36
 text = "查理"
 vertical_alignment = 1

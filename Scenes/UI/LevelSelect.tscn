@@ -9,13 +9,16 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_DuctTape.png" id="7_duct"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_LeafCorner.png" id="8_leaf"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="9_wave"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="10_cartoon"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_frame_paper"]
 shader = ExtResource("5_paper_sh")
-shader_parameter/dot_opacity = 0.09
+shader_parameter/dot_opacity = 0.08
 shader_parameter/dot_cell_px = 10.0
-shader_parameter/grain_strength = 0.02
-shader_parameter/corner_spread = 0.42
+shader_parameter/grain_strength = 0.018
+shader_parameter/corner_spread = 0.36
+shader_parameter/grid_opacity = 0.075
+shader_parameter/grid_cell_px = 36.0
 shader_parameter/boil_amp_px = 0.0
 
 [node name="LevelSelect" type="Control" unique_id=1709874659]
@@ -85,7 +88,8 @@ theme_override_constants/separation = 24
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 56
+theme_override_fonts/font = ExtResource("10_cartoon")
+theme_override_font_sizes/font_size = 54
 text = "选择关卡"
 
 [node name="ProgressPill" type="PanelContainer" parent="Frame/Margin/Layout/Header" unique_id=2010795790]

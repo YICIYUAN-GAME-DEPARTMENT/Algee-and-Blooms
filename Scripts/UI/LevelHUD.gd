@@ -81,6 +81,17 @@ const COLOR_VICTORY := Color(0.78, 0.34, 0.19, 1.0)
 var dialogue_active := false
 
 const TAG_LABELS := {
+	"body_flower": "身长×花海",
+	"ring_island": "环岛结构",
+	"twin_chamber": "双腔结构",
+	"pocket_corridor": "袋形走廊",
+	"cluster_pillar": "柱簇回廊",
+	"shield_required": "必经遮挡",
+	"forced_cut": "强制截断",
+	"big_cut": "大幅截断",
+	"tight_timing": "紧凑时序",
+	"anti_greedy": "反贪心",
+	"order_trap": "顺序陷阱",
 	"false_shortcut": "假捷径",
 	"gate_sequence": "机关时序",
 	"forced_truncation": "强制截断",
@@ -263,9 +274,9 @@ func set_difficulty(score: int, steps: int, model: String = "", generator: Strin
 	_difficulty_label.text = text
 	_difficulty_label.visible = score > 0
 	if mode.begins_with("fallback"):
-		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45, 1.0))
+		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.50, 0.98))
 	else:
-		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.988, 0.92, 1.0))
+		_difficulty_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89, 0.96))
 
 
 ## release 随机关卡：只显示玩家可理解的难度档，不暴露算法分/模型/标签。

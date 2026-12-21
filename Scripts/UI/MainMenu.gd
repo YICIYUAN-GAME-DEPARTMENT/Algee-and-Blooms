@@ -18,8 +18,8 @@ const MENU_BG_POS := Vector2(-24.0, -110.0)
 
 const INTRO_TITLE_POS := Vector2(540.0, 46.0)
 const INTRO_TITLE_SCALE := Vector2(1.08, 1.08)
-const MENU_TITLE_POS := Vector2(68.0, 56.0)
-const MENU_TITLE_SCALE := Vector2(0.72, 0.72)
+const MENU_TITLE_POS := Vector2(-83.0, 52.0)
+const MENU_TITLE_SCALE := Vector2(0.68, 0.68)
 
 const PARALLAX_PX := 14.0
 

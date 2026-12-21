@@ -16,6 +16,8 @@
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UIPaperHalftone.gdshader" id="15_paper_sh"]
 [ext_resource type="Shader" path="res://Resources/Shaders/UI/UICrtAccent.gdshader" id="16_crt_sh"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="17_wave"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="18_cartoon"]
+[ext_resource type="FontVariation" path="res://UI/Fonts/NotoSansSC-Bold.tres" id="19_noto_bold"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
 
@@ -25,7 +27,34 @@ shader_parameter/dot_opacity = 0.08
 shader_parameter/dot_cell_px = 8.0
 shader_parameter/grain_strength = 0.018
 shader_parameter/corner_spread = 0.42
+shader_parameter/grid_opacity = 0.0
 shader_parameter/boil_amp_px = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_modal_paper"]
+shader = ExtResource("15_paper_sh")
+shader_parameter/dot_opacity = 0.08
+shader_parameter/dot_cell_px = 9.0
+shader_parameter/grain_strength = 0.018
+shader_parameter/corner_spread = 0.40
+shader_parameter/grid_opacity = 0.075
+shader_parameter/grid_cell_px = 36.0
+shader_parameter/boil_amp_px = 0.0
+
+[sub_resource type="StyleBoxFlat" id="StyleInfoPillBg"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.11, 0.16, 0.14, 0.78)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.961, 0.902, 0.816, 0.28)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_len_crt"]
 shader = ExtResource("16_crt_sh")
@@ -86,7 +115,7 @@ stretch_mode = 5
 [node name="LengthInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock" unique_id=1005584421]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
 [node name="HeaderRow" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584422]
 layout_mode = 2
@@ -94,16 +123,20 @@ theme_override_constants/separation = 10
 
 [node name="LengthCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584406]
 layout_mode = 2
-size_flags_vertical = 8
-theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
-theme_override_font_sizes/font_size = 22
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
+theme_override_font_sizes/font_size = 18
 text = "身长"
+vertical_alignment = 1
 
 [node name="LengthValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo/HeaderRow" unique_id=1005584407]
 layout_mode = 2
+size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 28
 text = "0/0"
+vertical_alignment = 1
 
 [node name="LengthBar" type="ProgressBar" parent="Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthInfo" unique_id=1005584423]
 material = SubResource("ShaderMat_len_crt")
@@ -142,15 +175,18 @@ theme_override_constants/separation = 0
 
 [node name="PetalCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584409]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
-theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
+theme_override_font_sizes/font_size = 18
 text = "花瓣效益"
+vertical_alignment = 1
 
 [node name="PetalValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/PetalBlock/PetalInfo" unique_id=1005584410]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 28
 text = "+0"
+vertical_alignment = 1
 
 [node name="GrowSep" type="ColorRect" parent="Root/TopArea/StatsPanel/StatsRow" unique_id=1005584427]
 custom_minimum_size = Vector2(2, 46)
@@ -176,7 +212,7 @@ stretch_mode = 5
 [node name="GrowInfo" type="VBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock" unique_id=1005584429]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
 [node name="GrowHeader" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584430]
 layout_mode = 2
@@ -184,16 +220,20 @@ theme_override_constants/separation = 10
 
 [node name="GrowCaption" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584412]
 layout_mode = 2
-size_flags_vertical = 8
-theme_override_colors/font_color = Color(0.35, 0.42, 0.4, 1)
-theme_override_font_sizes/font_size = 22
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.24, 0.31, 0.29, 1)
+theme_override_font_sizes/font_size = 18
 text = "距生长"
+vertical_alignment = 1
 
 [node name="GrowValue" type="Label" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo/GrowHeader" unique_id=1005584413]
 layout_mode = 2
+size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 28
 text = "6"
+vertical_alignment = 1
 
 [node name="GrowDots" type="HBoxContainer" parent="Root/TopArea/StatsPanel/StatsRow/GrowBlock/GrowInfo" unique_id=1005584431]
 layout_mode = 2
@@ -267,6 +307,7 @@ stretch_mode = 5
 
 [node name="TitlePill" type="PanelContainer" parent="Root/TopArea" unique_id=1229292180]
 material = SubResource("ShaderMat_hud_paper")
+custom_minimum_size = Vector2(180, 56)
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
@@ -279,6 +320,7 @@ theme_type_variation = &"TitlePill"
 [node name="LevelTitle" type="Label" parent="Root/TopArea/TitlePill" unique_id=1229292185]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_fonts/font = ExtResource("18_cartoon")
 theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -416,15 +458,15 @@ vertical_alignment = 1
 [node name="TagList" type="Label" parent="Root" unique_id=216658126]
 visible = false
 layout_mode = 1
-offset_left = 30.0
-offset_top = 132.0
-offset_right = 480.0
-offset_bottom = 720.0
+offset_left = 28.0
+offset_top = 122.0
+offset_right = 190.0
+offset_bottom = 160.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.988, 0.92, 0.95)
-theme_override_colors/font_outline_color = Color(0.12, 0.28, 0.19, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 0.96)
+theme_override_constants/line_spacing = 4
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleInfoPillBg")
 
 [node name="DifficultyLabel" type="Label" parent="Root" unique_id=216658125]
 visible = false
@@ -432,16 +474,15 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -640.0
+offset_left = -760.0
 offset_top = 104.0
-offset_right = -204.0
-offset_bottom = 160.0
+offset_right = -206.0
+offset_bottom = 152.0
 grow_horizontal = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.988, 0.92, 1)
-theme_override_colors/font_outline_color = Color(0.12, 0.28, 0.19, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.96, 0.94, 0.89, 0.96)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("StyleInfoPillBg")
 text = "难度 0 · 0 步"
 horizontal_alignment = 2
 vertical_alignment = 1
@@ -518,7 +559,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Overlay/Center" unique_id=1407226050]
-material = SubResource("ShaderMat_hud_paper")
+material = SubResource("ShaderMat_modal_paper")
 custom_minimum_size = Vector2(540, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
@@ -540,6 +581,7 @@ stretch_mode = 5
 [node name="Text" type="Label" parent="Root/Overlay/Center/Panel/Content" unique_id=1058861317]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.34, 0.19, 1)
+theme_override_fonts/font = ExtResource("18_cartoon")
 theme_override_font_sizes/font_size = 52
 text = "胜利！"
 horizontal_alignment = 1
@@ -560,7 +602,8 @@ theme_type_variation = &"StatPill"
 [node name="StepsLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/StepsPill" unique_id=1058861322]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 24
 text = "步数 0"
 
 [node name="BestPill" type="PanelContainer" parent="Root/Overlay/Center/Panel/Content/StatsRow" unique_id=1058861323]
@@ -571,7 +614,8 @@ theme_type_variation = &"StatPill"
 [node name="BestLabel" type="Label" parent="Root/Overlay/Center/Panel/Content/StatsRow/BestPill" unique_id=1058861324]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 24
 text = "最佳 0"
 
 [node name="Divider" type="TextureRect" parent="Root/Overlay/Center/Panel/Content" unique_id=374173490]
@@ -730,7 +774,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/PauseOverlay/Center" unique_id=869937838]
-material = SubResource("ShaderMat_hud_paper")
+material = SubResource("ShaderMat_modal_paper")
 custom_minimum_size = Vector2(490, 0)
 layout_mode = 2
 theme_type_variation = &"ResultPanel"
@@ -743,6 +787,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Root/PauseOverlay/Center/Panel/Content" unique_id=1460466687]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_fonts/font = ExtResource("18_cartoon")
 theme_override_font_sizes/font_size = 46
 text = "暂停"
 horizontal_alignment = 1
