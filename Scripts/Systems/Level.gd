@@ -1604,7 +1604,8 @@ func _apply_decorator() -> void:
 		if m != null:
 			var on_obs: bool = grid.obstacles.has(m.cell)
 			var v_idx: int = LevelDecorator.pick_mech_variant(m.cell, seed_salt)
-			m.configure_visual(on_obs, v_idx, Vector2(0.0, -MECH_SORT_Y))
+			var flip_h: bool = LevelDecorator.pick_mech_flip_h(m.cell, seed_salt)
+			m.configure_visual(on_obs, v_idx, Vector2(0.0, -MECH_SORT_Y), flip_h)
 	_sync_mech_levels()
 	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO
 	_decorator.apply(self, {

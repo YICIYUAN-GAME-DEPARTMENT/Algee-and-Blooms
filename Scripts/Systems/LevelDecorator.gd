@@ -61,6 +61,11 @@ static func resolve_decor_seed(seed_code: String, fallback_seed: int) -> Diction
 static func pick_mech_variant(cell: Vector2i, seed_salt: int) -> int:
 	return clampi(int(floor(_hash_01(cell.x, cell.y, seed_salt ^ 0x4D454348) * 3.0)), 0, 2)
 
+
+## 机关花核确定性左右镜像（配合 3 种姿态倍增视觉多样性，同种子跨设备 100% 一致）
+static func pick_mech_flip_h(cell: Vector2i, seed_salt: int) -> bool:
+	return _hash_01(cell.x, cell.y, seed_salt ^ 0x464C4950) > 0.5
+
 ## 4 级稀有度令牌桶默认配置（单道具可在 ACT_PRESETS 中覆写 cooldown / min_dist / weight / soft_ratio / count_decay）
 const RARITY_TIERS: Dictionary = {
 	1: {"name": "common",   "cooldown": 2.0,  "min_dist": 2.0, "weight": 1.00, "soft_ratio": 0.65, "count_decay": 0.85},

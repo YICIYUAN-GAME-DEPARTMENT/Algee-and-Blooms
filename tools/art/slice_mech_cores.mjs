@@ -19,12 +19,12 @@ const OUT_DIR = path.join(ROOT, 'Art/Sprites/MechCore');
 const PREVIEW_PATH = path.join(ROOT, 'tools/art/out/mech_core/mech_core_preview.png');
 
 const TARGETS = [
-  { row: 0, col: 0, name: 'CORE_Dormant_Upright.png', canvas: 108, maxDim: 78, anchorY: 0.90, targetMean: 59.5 },
-  { row: 0, col: 1, name: 'CORE_Dormant_Left.png',    canvas: 108, maxDim: 80, anchorY: 0.90, targetMean: 59.5 },
-  { row: 0, col: 2, name: 'CORE_Dormant_Right.png',   canvas: 108, maxDim: 80, anchorY: 0.90, targetMean: 59.5 },
-  { row: 1, col: 0, name: 'CORE_Active_Upright.png',  canvas: 116, maxDim: 108, anchorY: 0.96, targetMean: 60.0 },
-  { row: 1, col: 1, name: 'CORE_Active_Left.png',     canvas: 116, maxDim: 108, anchorY: 0.96, targetMean: 60.0 },
-  { row: 1, col: 2, name: 'CORE_Active_Right.png',    canvas: 116, maxDim: 108, anchorY: 0.96, targetMean: 60.0 },
+  { row: 0, col: 0, name: 'CORE_Dormant_Upright.png', canvas: 108, maxDim: 78, anchorY: 0.86, targetMean: 59.5 },
+  { row: 0, col: 1, name: 'CORE_Dormant_Left.png',    canvas: 108, maxDim: 80, anchorY: 0.86, targetMean: 59.5 },
+  { row: 0, col: 2, name: 'CORE_Dormant_Right.png',   canvas: 108, maxDim: 80, anchorY: 0.86, targetMean: 59.5 },
+  { row: 1, col: 0, name: 'CORE_Active_Upright.png',  canvas: 116, maxDim: 108, anchorY: 0.94, targetMean: 60.0 },
+  { row: 1, col: 1, name: 'CORE_Active_Left.png',     canvas: 116, maxDim: 108, anchorY: 0.94, targetMean: 60.0 },
+  { row: 1, col: 2, name: 'CORE_Active_Right.png',    canvas: 116, maxDim: 108, anchorY: 0.94, targetMean: 60.0 },
 ];
 
 function getOpaqueBounds(img, alphaThreshold = 20) {
@@ -75,16 +75,79 @@ function compositeOnBg(dst, dstW, dstX, dstY, src, bgRgb) {
   }
 }
 
+function findCenterOfBestRun(scores, startIdx) {
+  let minVal = Infinity;
+  for (const v of scores) {
+    if (v < minVal) minVal = v;
+  }
+  let bestStart = 0, bestLen = -1;
+  let curStart = -1;
+  for (let i = 0; i < scores.length; i++) {
+    if (scores[i] === minVal) {
+      if (curStart === -1) curStart = i;
+      const len = i - curStart + 1;
+      if (len > bestLen) {
+        bestLen = len;
+        bestStart = curStart;
+      }
+    } else {
+      curStart = -1;
+    }
+  }
+  return { pos: startIdx + bestStart + Math.floor(bestLen * 0.5), nonWhite: minVal, width: bestLen };
+}
+
+function findWhiteSplitY(img, yStart, yEnd) {
+  const scores = [];
+  for (let y = yStart; y <= yEnd; y++) {
+    let nonWhite = 0;
+    for (let x = 0; x < img.width; x++) {
+      const p = (y * img.width + x) * 4;
+      const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (lum < 230 || chroma > 14) nonWhite++;
+    }
+    scores.push(nonWhite);
+  }
+  const res = findCenterOfBestRun(scores, yStart);
+  return { y: res.pos, nonWhite: res.nonWhite, width: res.width };
+}
+
+function findWhiteSplitX(img, xStart, xEnd) {
+  const scores = [];
+  for (let x = xStart; x <= xEnd; x++) {
+    let nonWhite = 0;
+    for (let y = 0; y < img.height; y++) {
+      const p = (y * img.width + x) * 4;
+      const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (lum < 230 || chroma > 14) nonWhite++;
+    }
+    scores.push(nonWhite);
+  }
+  const res = findCenterOfBestRun(scores, xStart);
+  return { x: res.pos, nonWhite: res.nonWhite, width: res.width };
+}
+
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const sheet = readPng(RAW_PATH);
-  const cw = Math.floor(sheet.width / 3);
-  const ch = Math.floor(sheet.height / 2);
-  console.log(`[SHEET] ${sheet.width}x${sheet.height}, cell=${cw}x${ch}`);
+  const sy = findWhiteSplitY(sheet, Math.floor(sheet.height * 0.40), Math.floor(sheet.height * 0.62));
+  const sx1 = findWhiteSplitX(sheet, Math.floor(sheet.width * 0.25), Math.floor(sheet.width * 0.42));
+  const sx2 = findWhiteSplitX(sheet, Math.floor(sheet.width * 0.58), Math.floor(sheet.width * 0.75));
+  const xBounds = [0, sx1.x, sx2.x, sheet.width];
+  const yBounds = [0, sy.y, sheet.height];
+  console.log(`[SHEET] ${sheet.width}x${sheet.height}, splitY=${sy.y}(nw=${sy.nonWhite}), splitX=${sx1.x}(nw=${sx1.nonWhite})/${sx2.x}(nw=${sx2.nonWhite})`);
 
   const results = [];
   for (const t of TARGETS) {
-    const rawCell = crop(sheet, t.col * cw, t.row * ch, cw, ch);
+    const rx = xBounds[t.col];
+    const ry = yBounds[t.row];
+    const cw = xBounds[t.col + 1] - rx;
+    const ch = yBounds[t.row + 1] - ry;
+    const rawCell = crop(sheet, rx, ry, cw, ch);
     const keyed = floodRemoveWhiteBg(rawCell, 232, 22);
     clearTrappedWhite(keyed);
     const clean = decontaminateEdges(keyed, {
