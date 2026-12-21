@@ -56,6 +56,11 @@ static func resolve_decor_seed(seed_code: String, fallback_seed: int) -> Diction
 		return {"seed": maxi(absi(int(code)), 1), "code": code, "special_id": "", "rules": {}}
 	return {"seed": fnv1a_32("DECOR:" + code), "code": code, "special_id": "", "rules": {}}
 
+
+## 机关花核多角度变体确定性选型：0=立姿 1=左斜 2=右斜（同种子跨设备 100% 一致）
+static func pick_mech_variant(cell: Vector2i, seed_salt: int) -> int:
+	return clampi(int(floor(_hash_01(cell.x, cell.y, seed_salt ^ 0x4D454348) * 3.0)), 0, 2)
+
 ## 4 级稀有度令牌桶默认配置（单道具可在 ACT_PRESETS 中覆写 cooldown / min_dist / weight / soft_ratio / count_decay）
 const RARITY_TIERS: Dictionary = {
 	1: {"name": "common",   "cooldown": 2.0,  "min_dist": 2.0, "weight": 1.00, "soft_ratio": 0.65, "count_decay": 0.85},

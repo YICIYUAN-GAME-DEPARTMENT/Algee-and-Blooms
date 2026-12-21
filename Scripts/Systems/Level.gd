@@ -880,14 +880,19 @@ func _sync_mech_layer() -> void:
 	_paint_auto(_mech_cells, cells, MECH_FRAME_DONE)
 
 
-## 同步机关核心颜色：负阶段染蓝（越负越深），≥0 保持原色。
+## 同步机关核心颜色与多角度纯花纹理：负阶段染蓝（越负越深），≥0 保持原色；按当前格是否占格切换未长/盛放。
 func _sync_mech_levels() -> void:
 	if _mechanisms.is_empty():
 		return
 	var levels: Array = state.get_mech_levels()
+	var claimed_set: Dictionary = {}
+	for c: Vector2i in state.get_claimed_cells():
+		claimed_set[c] = true
 	for i in _mechanisms.size():
 		if i < levels.size():
-			_mechanisms[i].set_current_level(int(levels[i]))
+			var m = _mechanisms[i]
+			if m != null:
+				m.set_growth_visual(int(levels[i]), claimed_set.has(m.cell))
 
 
 ## 同步玩家视觉：
@@ -1595,6 +1600,12 @@ func _apply_decorator() -> void:
 			GameManager.generated_decor_code if generated_active else decor_seed_code, fallback_seed)
 	var seed_salt: int = int(seed_info["seed"])
 	var special_rules: Dictionary = seed_info["rules"]
+	for m in _mechanisms:
+		if m != null:
+			var on_obs: bool = grid.obstacles.has(m.cell)
+			var v_idx: int = LevelDecorator.pick_mech_variant(m.cell, seed_salt)
+			m.configure_visual(on_obs, v_idx, Vector2(0.0, -MECH_SORT_Y))
+	_sync_mech_levels()
 	var trail_dir: Vector2i = (state.trail[1] - state.trail[0]) if state.trail.size() > 1 else Vector2i.ZERO
 	_decorator.apply(self, {
 		"world": $World,
