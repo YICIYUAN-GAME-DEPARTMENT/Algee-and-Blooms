@@ -179,11 +179,11 @@ func _recent_logs(count: int) -> Array[String]:
 	if dir == null:
 		return out
 	dir.list_dir_begin()
-	var name := dir.get_next()
-	while name != "":
-		if not dir.current_is_dir() and name.begins_with("godot") and name.ends_with(".log"):
-			out.append("user://logs/" + name)
-		name = dir.get_next()
+	var entry_name := dir.get_next()
+	while entry_name != "":
+		if not dir.current_is_dir() and entry_name.begins_with("godot") and entry_name.ends_with(".log"):
+			out.append("user://logs/" + entry_name)
+		entry_name = dir.get_next()
 	dir.list_dir_end()
 	out.sort()
 	out.reverse()
@@ -192,19 +192,19 @@ func _recent_logs(count: int) -> Array[String]:
 	return out
 
 
-func _add_text(packer: ZIPPacker, name: String, text: String) -> void:
-	packer.start_file(name)
+func _add_text(packer: ZIPPacker, entry_name: String, text: String) -> void:
+	packer.start_file(entry_name)
 	packer.write_file(text.to_utf8_buffer())
 	packer.close_file()
 
 
-func _add_file(packer: ZIPPacker, name: String, path: String) -> void:
+func _add_file(packer: ZIPPacker, entry_name: String, path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return
 	var data := f.get_buffer(f.get_length())
 	f.close()
-	packer.start_file(name)
+	packer.start_file(entry_name)
 	packer.write_file(data)
 	packer.close_file()
 
@@ -214,13 +214,13 @@ func _delete_dir(path: String) -> void:
 	if dir == null:
 		return
 	dir.list_dir_begin()
-	var name := dir.get_next()
-	while name != "":
+	var entry_name := dir.get_next()
+	while entry_name != "":
 		if dir.current_is_dir():
-			_delete_dir(path.path_join(name))
+			_delete_dir(path.path_join(entry_name))
 		else:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(path.path_join(name)))
-		name = dir.get_next()
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path.path_join(entry_name)))
+		entry_name = dir.get_next()
 	dir.list_dir_end()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 

@@ -686,6 +686,18 @@ func start_next_level_with(tier: String = "", seed_value: int = 0) -> void:
 const TRANSITION_SCENE := preload("res://Scenes/UI/SceneTransition.tscn")
 var _transition_layer: CanvasLayer = null
 var _transitioning := false
+var _transition_in_fade_out := false
+var _transition_target := ""
+var _transition_seq := 0
+var _transition_tween: Tween = null
+
+
+func _is_reduced_motion() -> bool:
+	var sm := get_node_or_null("/root/SettingsManager")
+	if sm == null:
+		return false
+	var v: Variant = sm.get("reduced_motion")
+	return v != null and bool(v)
 
 
 func _ensure_transition_layer() -> ColorRect:
@@ -699,32 +711,64 @@ func change_scene(target_path: String) -> void:
 	if automation_run or DisplayServer.get_name() == "headless":
 		get_tree().change_scene_to_file(target_path)
 		return
-	if _transitioning:
+	if _transitioning and not _transition_in_fade_out:
+		_transition_target = target_path
 		return
+	_start_scene_transition(target_path)
+
+
+func _start_scene_transition(target_path: String) -> void:
+	_transition_seq += 1
+	var my_seq := _transition_seq
+	if is_instance_valid(_transition_tween):
+		_transition_tween.kill()
+		_transition_tween = null
 	_transitioning = true
+	_transition_in_fade_out = false
+	_transition_target = target_path
 	var overlay := _ensure_transition_layer()
 	var mat := overlay.material as ShaderMaterial
-	var rm := false
-	var sm := get_node_or_null("/root/SettingsManager")
-	if sm != null:
-		var v: Variant = sm.get("reduced_motion")
-		rm = v != null and bool(v)
 	if mat == null:
-		get_tree().change_scene_to_file(target_path)
+		get_tree().change_scene_to_file(_transition_target)
 		_transitioning = false
 		return
+	var rm := _is_reduced_motion()
+	var dur := 0.16 if rm else 0.28
+	var cur_prog := clampf(float(mat.get_shader_parameter("progress")), 0.0, 1.0)
 	mat.set_shader_parameter("reduced_motion", 1.0 if rm else 0.0)
 	mat.set_shader_parameter("invert", 0.0)
-	mat.set_shader_parameter("progress", 0.0)
-	var tw_in := create_tween()
-	tw_in.tween_property(mat, "shader_parameter/progress", 1.0, 0.16 if rm else 0.28) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	await tw_in.finished
-	get_tree().change_scene_to_file(target_path)
+	mat.set_shader_parameter("progress", cur_prog)
+	if cur_prog < 0.999:
+		var tw_in := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_transition_tween = tw_in
+		tw_in.tween_property(mat, "shader_parameter/progress", 1.0, maxf(dur * (1.0 - cur_prog), 0.01)) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw_in.tween_callback(_finish_transition_in.bind(my_seq, mat, dur))
+	else:
+		_finish_transition_in(my_seq, mat, dur)
+
+
+func _finish_transition_in(my_seq: int, mat: ShaderMaterial, dur: float) -> void:
+	if my_seq != _transition_seq:
+		return
+	_transition_tween = null
+	_transition_in_fade_out = true
+	get_tree().change_scene_to_file(_transition_target)
 	await get_tree().process_frame
+	if my_seq != _transition_seq:
+		return
 	mat.set_shader_parameter("invert", 1.0)
-	var tw_out := create_tween()
-	tw_out.tween_property(mat, "shader_parameter/progress", 0.0, 0.16 if rm else 0.28) \
+	mat.set_shader_parameter("progress", 1.0)
+	var tw_out := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_transition_tween = tw_out
+	tw_out.tween_property(mat, "shader_parameter/progress", 0.0, dur) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await tw_out.finished
+	tw_out.tween_callback(_finish_transition_out.bind(my_seq))
+
+
+func _finish_transition_out(my_seq: int) -> void:
+	if my_seq != _transition_seq:
+		return
+	_transition_tween = null
+	_transition_in_fade_out = false
 	_transitioning = false

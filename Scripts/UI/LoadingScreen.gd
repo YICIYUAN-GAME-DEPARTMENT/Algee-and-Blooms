@@ -92,8 +92,9 @@ func _start_flow() -> void:
 			var data: Dictionary = parsed
 			if GameManager.generated_data_acceptable(data, tier, apply_floor):
 				_done = true
-				GameManager.apply_generated_result(data, seed_value)
-				return
+				if GameManager.apply_generated_result(data, seed_value):
+					return
+				_done = false
 		_progress.value = 0.0
 		_percent.text = "0%"
 

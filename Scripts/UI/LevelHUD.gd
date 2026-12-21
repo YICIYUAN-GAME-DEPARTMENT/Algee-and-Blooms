@@ -39,7 +39,6 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 @onready var _hint_btn: Button = $Root/TopArea/ActionsPanel/Actions/HintBtn
 @onready var _pause_btn: Button = $Root/TopArea/ActionsPanel/Actions/PauseBtn
 
-@onready var _random_meta_row: HBoxContainer = $Root/RandomMetaRow
 @onready var _seed_btn: Button = $Root/RandomMetaRow/SeedBtn
 @onready var _difficulty_label: Label = $Root/RandomMetaRow/DifficultyLabel
 @onready var _tag_list: Label = $Root/TagList
