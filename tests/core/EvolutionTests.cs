@@ -541,6 +541,8 @@ public partial class EvolutionTests : Node
             Check(cap == 20, $"Prefetch: SetupCache 成功 ({cap})");
             string genKey = svc.SetGeneratorModel("evolution");
             Check(genKey == "evolution", $"Prefetch: SetGeneratorModel(\"evolution\") -> {genKey}");
+            // 诊断属于可选重型审计：显式开启后验证预取与前台口径一致。
+            svc.SetDiagnosticsEnabled(true);
 
             // 1. 后台 Prefetch 到缓存，主线程不阻塞
             const long seed1 = 1001;
@@ -589,6 +591,11 @@ public partial class EvolutionTests : Node
                     && featEl.TryGetProperty("evo_greedy_passed", out _)
                     && featEl.TryGetProperty("evo_first_food_non_nearest", out _);
                 Check(hasEvoGreedy, "Prefetch: CachedGeneration.features 保留 evo_greedy_passed / evo_first_food_non_nearest");
+                bool hasInteraction = featEl.TryGetProperty("h", out _);
+                bool hasCert = resDoc.RootElement.TryGetProperty("certificate", out JsonElement certEl)
+                    && certEl.ValueKind == JsonValueKind.Object;
+                Check(hasInteraction && hasCert,
+                    $"Prefetch: 诊断开启时预取与前台一致附带 interaction/certificate (ix_h={hasInteraction}, cert={hasCert})");
                 string specJson = resDoc.RootElement.GetProperty("spec_json").GetString() ?? "";
                 string route = resDoc.RootElement.GetProperty("route").GetString() ?? "";
                 Check(ok && fromCache, $"Prefetch: ResultJson success={ok}, from_cache={fromCache}");
@@ -662,6 +669,35 @@ public partial class EvolutionTests : Node
                 bool ok5 = resDoc5.RootElement.GetProperty("success").GetBoolean();
                 Check(ok5, $"Prefetch Preempt: 失配 seed 前台 Begin 抢占并成功 ({swPreempt.ElapsedMilliseconds}ms)");
             }
+
+            // 6. 显式关闭诊断：evolution 前台路径不再计算交互特征 / V6 证书，玩家字段仍完整可重放
+            svc.StopPrefetch();
+            svc.SetGeneratorModel("evolution");
+            svc.SetDiagnosticsEnabled(false);
+            const long seed6 = 1006;
+            string json6 = svc.GenerateNow(seed6, "normal", "loading");
+            using (JsonDocument doc6 = JsonDocument.Parse(json6))
+            {
+                JsonElement root6 = doc6.RootElement;
+                bool ok6 = root6.GetProperty("success").GetBoolean();
+                bool cert6 = root6.TryGetProperty("certificate", out JsonElement certEl6)
+                    && certEl6.ValueKind == JsonValueKind.Object;
+                bool ix6 = root6.TryGetProperty("features", out JsonElement featEl6)
+                    && featEl6.TryGetProperty("h", out _);
+                Check(ok6 && !cert6 && !ix6,
+                    $"DiagnosticsOff: evolution 前台不输出 certificate / ix (ok={ok6}, cert={cert6}, ix_h={ix6})");
+                string specJson6 = root6.GetProperty("spec_json").GetString() ?? "";
+                string route6 = root6.GetProperty("route").GetString() ?? "";
+                bool replay6 = false;
+                if (ok6 && !string.IsNullOrEmpty(specJson6) && !string.IsNullOrEmpty(route6))
+                {
+                    var probe = new RuleState();
+                    probe.Setup(LevelSpec.FromJson(specJson6));
+                    replay6 = RouteReplay.Verify(probe, route6, true, -1, -1, out _);
+                }
+                Check(replay6, "DiagnosticsOff: 关闭诊断后关卡结果仍可重放");
+            }
+            svc.SetDiagnosticsAuto();
         }
         finally
         {

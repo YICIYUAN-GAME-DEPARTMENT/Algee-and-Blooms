@@ -53,6 +53,8 @@ public partial class GenerationService : RefCounted
     private GeneratorModel _generatorModel = GeneratorModel.RouteFirst;
     private GeneratorModel _effectiveModel = GeneratorModel.RouteFirst;
     private string _source = "";
+    // 诊断开关：null = 跟随构建渠道（QA/dev 开，production 关）；true/false = 显式覆盖。
+    private bool? _diagnosticsOverride;
     private bool _done;
     private bool _fromCache;
     private string _resultJson = "";
@@ -145,6 +147,29 @@ public partial class GenerationService : RefCounted
     public void SetLevelIndex(int index)
     {
         _levelIndex = index;
+    }
+
+    /// <summary>
+    /// 显式开启 / 关闭后置重型诊断（评分 v3 交互特征 + V6 证书）。
+    /// 只影响诊断字段（features 的 ix_* / certificate / solution_analysis / v6_* 指标），
+    /// 不改变 spec / route / steps / 展示分 / 缓存键；默认按构建渠道（QA/dev 开，production 关）。
+    /// 前台任务与后台预取共用同一开关，保证输出诊断口径一致。
+    /// </summary>
+    public void SetDiagnosticsEnabled(bool enabled)
+    {
+        _diagnosticsOverride = enabled;
+    }
+
+    /// <summary>恢复按构建渠道自动决定诊断开关（QA/dev 开启，production 关闭）。</summary>
+    public void SetDiagnosticsAuto()
+    {
+        _diagnosticsOverride = null;
+    }
+
+    /// <summary>当前诊断是否开启（按显式覆盖或构建渠道解析）。</summary>
+    public bool DiagnosticsEnabled()
+    {
+        return GenerationDiagnostics.Resolve(_diagnosticsOverride);
     }
 
     private string GenKey()

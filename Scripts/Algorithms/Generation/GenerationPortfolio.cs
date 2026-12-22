@@ -2,14 +2,6 @@ using System;
 
 namespace Growth.Algorithms.Generation;
 
-/// <summary>v4 生成来源：结构图 / 噪波负型 / 两者混合（混合留待双引擎真正并行后启用）。</summary>
-public enum GenerationSource
-{
-    Structured,
-    Noise,
-    Hybrid,
-}
-
 /// <summary>
 /// v4 Portfolio 调度骨架（规划稿 §4.1）：
 /// 用 hash(seed, level_index) 确定性地按档位比例选择结构图 / 噪波负型引擎。

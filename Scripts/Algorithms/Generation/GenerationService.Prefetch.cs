@@ -43,6 +43,8 @@ public partial class GenerationService : RefCounted
         string generatorModelKey = GenKeyFor(effectiveModel);
         GenerationCache cache = _cache;
         var token = new PrefetchToken();
+        // 开关在主线程解析并传入后台线程：预取与前台使用同一诊断口径。
+        bool diagnostics = GenerationDiagnostics.Resolve(_diagnosticsOverride);
 
         lock (_prefetchLock)
         {
@@ -57,7 +59,7 @@ public partial class GenerationService : RefCounted
             _prefetchAdopted = false;
             _prefetchWorker = new System.Threading.Thread(() => RunPrefetchWorker(
                 seed, safeTier, levelIndex, cacheTier, obstacleModel, effectiveModel,
-                source, obstacleModelKey, generatorModelKey, cache, token))
+                source, obstacleModelKey, generatorModelKey, cache, token, diagnostics))
             {
                 IsBackground = true,
                 Name = "AlgeePrefetch",
@@ -149,69 +151,68 @@ public partial class GenerationService : RefCounted
         string obstacleModelKey,
         string generatorModelKey,
         GenerationCache cache,
-        PrefetchToken token)
+        PrefetchToken token,
+        bool diagnostics)
     {
         try
         {
             GenerationResult result;
             bool aborted = false;
-            if (effectiveModel == GeneratorModel.FlowerEvolution)
+            // 前台与预取走同一个 GenerationJob 门面：evolution 委托 EvolutionGenerationJob，
+            // 旧模型委托 LegacyGenerationJob。预取仅通过 budget / mode / 取消谓词区分。
+            bool isEvolution = effectiveModel == GeneratorModel.FlowerEvolution;
+            var cfg = new GeneratorConfig
             {
-                var options = new FlowerEvolutionOptions
+                Seed = seed,
+                Difficulty = tier,
+                ObstacleModel = obstacleModel,
+                GeneratorModel = effectiveModel,
+                GenerationSource = source,
+                LevelIndex = levelIndex,
+                Candidates = effectiveModel switch
                 {
-                    Mode = EvolutionBudgetMode.Deep,
-                };
-                FlowerEvolutionResult evo = FlowerEvolutionGenerator.Generate(
-                    seed, tier, options, () => token.Cancelled || _prefetchCancel);
+                    GeneratorModel.TemplateField => 4,
+                    GeneratorModel.Commitment => 1,
+                    GeneratorModel.Existence => 1,
+                    GeneratorModel.MotifRoute => 2,
+                    GeneratorModel.FlowerEvolution => 1,
+                    _ => 4,
+                },
+                SearchAttempts = effectiveModel is GeneratorModel.Commitment
+                    or GeneratorModel.Existence or GeneratorModel.MotifRoute
+                    or GeneratorModel.FlowerEvolution
+                    ? 1
+                    : 10,
+                // 旧预取的 evolution 分支只调用一次生成：失败不重试；其余模型沿用默认上限。
+                MaxAttempts = isEvolution ? 1 : 48,
+            };
+            // evolution 预取沿用 Deep 自己的墙钟预算（不叠加 Background 的 8s 熔断）；
+            // 旧模型仍按 Background 预算。
+            GenerationBudget budget = isEvolution
+                ? GenerationBudget.Unlimited()
+                : GenerationBudget.For(GenerationBudgetTier.Background);
+            Func<bool> cancelled = () => token.Cancelled || _prefetchCancel;
+            var job = new GenerationJob(
+                cfg, budget,
+                isEvolution ? EvolutionBudgetMode.Deep : EvolutionBudgetMode.Fast,
+                cancelled, diagnostics);
+            while (!job.Done)
+            {
                 if (token.Cancelled || _prefetchCancel)
                 {
                     return;
                 }
-                result = FlowerEvolutionGenerator.BuildGenerationResult(evo, seed, tier);
-                if (result != null && result.Success && result.Spec != null)
-                {
-                    result.Spec.LevelId = levelIndex;
-                    if (string.IsNullOrEmpty(result.Spec.GenerationSource))
-                    {
-                        result.Spec.GenerationSource = "evolution";
-                    }
-                }
+                job.Advance(20.0);
             }
-            else
+            result = job.Result;
+            aborted = job.BudgetAborted;
+            if (isEvolution && result != null && result.Success && result.Spec != null)
             {
-                var cfg = new GeneratorConfig
+                result.Spec.LevelId = levelIndex;
+                if (string.IsNullOrEmpty(result.Spec.GenerationSource))
                 {
-                    Seed = seed,
-                    Difficulty = tier,
-                    ObstacleModel = obstacleModel,
-                    GeneratorModel = effectiveModel,
-                    GenerationSource = source,
-                    LevelIndex = levelIndex,
-                    Candidates = effectiveModel switch
-                    {
-                        GeneratorModel.TemplateField => 4,
-                        GeneratorModel.Commitment => 1,
-                        GeneratorModel.Existence => 1,
-                        GeneratorModel.MotifRoute => 2,
-                        _ => 4,
-                    },
-                    SearchAttempts = effectiveModel is GeneratorModel.Commitment
-                        or GeneratorModel.Existence or GeneratorModel.MotifRoute
-                        ? 1
-                        : 10,
-                };
-                GenerationBudget budget = GenerationBudget.For(GenerationBudgetTier.Background);
-                var job = new GenerationJob(cfg, budget);
-                while (!job.Done)
-                {
-                    if (token.Cancelled || _prefetchCancel)
-                    {
-                        return;
-                    }
-                    job.Advance(20.0);
+                    result.Spec.GenerationSource = "evolution";
                 }
-                result = job.Result;
-                aborted = job.BudgetAborted;
             }
 
             if (token.Cancelled || _prefetchCancel)

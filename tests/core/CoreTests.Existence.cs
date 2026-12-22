@@ -307,7 +307,8 @@ public partial class CoreTests : Node
                 SearchAttempts = 1,
                 EnableFairnessGate = true,
             };
-            var job = new GenerationJob(cfg, GenerationBudget.Unlimited());
+            // 证书属于可选重型诊断：显式开启后保留原断言。
+            var job = new GenerationJob(cfg, GenerationBudget.Unlimited(), diagnosticsEnabled: true);
             GenerationResult result = job.RunToCompletion();
             Check(result.Success, $"ExistenceModel {tier}: 生成成功（{result.Reason}）");
             if (!result.Success)

@@ -114,7 +114,9 @@ public partial class GenerationService : RefCounted
                 : 10,
         };
         GenerationBudget budget = GenerationBudget.For(GenerationBudget.ParseTier(_budgetTier));
-        _job = new GenerationJob(cfg, budget);
+        // 诊断开关在主线程解析后传入：QA/dev 或显式开启才跑交互特征 / V6 证书。
+        bool diagnostics = GenerationDiagnostics.Resolve(_diagnosticsOverride);
+        _job = new GenerationJob(cfg, budget, EvolutionBudgetMode.Fast, null, diagnostics);
         _workerFaulted = false;
         _worker = new System.Threading.Thread(RunWorker)
         {

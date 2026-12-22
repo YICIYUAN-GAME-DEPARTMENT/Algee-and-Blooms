@@ -195,7 +195,7 @@ public static class ExistenceFamilyGenerator
     }
 
     /// <summary>GenerationJob 入口：按档位选族并只做存在性门；路线留给后台补齐。</summary>
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+    internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt)
     {
         // 质量分支：hard/expert 需要 FC1/TE2 承诺结构，随机存在性族无法自然产出，
@@ -213,7 +213,7 @@ public static class ExistenceFamilyGenerator
         });
         if (!generated.Success || generated.Spec == null)
         {
-            return new RouteFirstGenerator.AttemptResult(false, null,
+            return new AttemptResult(false, null,
                 $"existence {family}: {generated.Reason}", 0.5);
         }
 
@@ -255,7 +255,7 @@ public static class ExistenceFamilyGenerator
             Tmax = generated.Tmax,
             ExistenceSteps = generated.Existence?.Steps ?? -1,
         };
-        return new RouteFirstGenerator.AttemptResult(true, result, "", 1.0);
+        return new AttemptResult(true, result, "", 1.0);
     }
 
     /// <summary>按请求档位在族池内确定性选族；expert 只出 L6/L7，避免名不副实。</summary>

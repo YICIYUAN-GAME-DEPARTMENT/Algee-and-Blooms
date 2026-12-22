@@ -193,7 +193,7 @@ public partial class CoreTests : Node
                     Height = size,
                     TemplateId = id,
                 };
-                RouteFirstGenerator.AttemptResult attemptResult =
+                AttemptResult attemptResult =
                     InteractionPlanner.RunAttempt(cfg, steps, 0, attempt);
                 if (!attemptResult.Success)
                 {
@@ -260,6 +260,8 @@ public partial class CoreTests : Node
         var service = new GenerationService();
         service.SetupCache(dir, 8);
         service.SetGeneratorModel("template");
+        // 交互特征属于可选重型诊断：显式开启后仍沿用原断言（前台 / 预取共用同一开关）。
+        service.SetDiagnosticsEnabled(true);
         string json = service.GenerateNow(31, "easy", "loading");
         Check(!string.IsNullOrEmpty(json), "模板服务: 返回 JSON");
         if (string.IsNullOrEmpty(json))
@@ -450,7 +452,7 @@ public partial class CoreTests : Node
                     Height = size,
                     TemplateId = id,
                 };
-                RouteFirstGenerator.AttemptResult attemptResult =
+                AttemptResult attemptResult =
                     InteractionPlanner.RunAttempt(cfg, steps, 0, attempt);
                 if (!attemptResult.Success
                     || attemptResult.Candidate.GenerationMode != "template")

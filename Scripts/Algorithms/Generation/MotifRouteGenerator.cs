@@ -568,14 +568,14 @@ public static class MotifRouteGenerator
         return builder.ToString();
     }
 
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+    internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt)
     {
         _ = targetSteps;
         long seed = cfg.Seed + (long)cand * 1_000_003L + attempt;
         GenerationResult result = Generate(seed, cfg.Difficulty);
         return result != null && result.Success
-            ? new RouteFirstGenerator.AttemptResult(true, result, "", 1.0)
-            : new RouteFirstGenerator.AttemptResult(false, null, "Motif 2.0 未找到可解舞台", 1.0);
+            ? new AttemptResult(true, result, "", 1.0)
+            : new AttemptResult(false, null, "Motif 2.0 未找到可解舞台", 1.0);
     }
 }

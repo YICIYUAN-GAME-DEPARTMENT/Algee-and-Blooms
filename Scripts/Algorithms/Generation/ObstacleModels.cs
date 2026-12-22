@@ -3,19 +3,6 @@ using System.Collections.Generic;
 
 namespace Growth.Algorithms.Generation;
 
-/// <summary>障碍物生成模型（v5 原型，可按需选择）。</summary>
-public enum ObstacleModel
-{
-    /// <summary>最小间距蓝噪声散布（旧方案，容易有网格感）。</summary>
-    BlueNoise,
-    /// <summary>低频率值噪声 + 排序取高值：成片岩群，最接近 L5。</summary>
-    NoiseCluster,
-    /// <summary>Poisson 簇过程：父点 + 高斯子点，疏密不均。</summary>
-    PoissonCluster,
-    /// <summary>从洞壁向内生长 1–3 格，形成贴墙岩牙。</summary>
-    WallGrowth,
-}
-
 /// <summary>障碍模型工厂：只负责产出障碍格，连通性由调用方修复。</summary>
 public static class ObstacleModels
 {

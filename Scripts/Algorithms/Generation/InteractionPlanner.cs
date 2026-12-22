@@ -16,7 +16,7 @@ namespace Growth.Algorithms.Generation;
 /// </summary>
 public static class InteractionPlanner
 {
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+    internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt)
     {
         RouteFirstGenerator.Band band = RouteFirstGenerator.GetBand(cfg.Difficulty);
@@ -87,7 +87,7 @@ public static class InteractionPlanner
             GenerationResult result = VerifyAndScore(pair, band, targetSteps, def, instance);
             if (result != null)
             {
-                return new RouteFirstGenerator.AttemptResult(true, result, "", areaFactor);
+                return new AttemptResult(true, result, "", areaFactor);
             }
         }
         return Fallback(cfg, targetSteps, cand, attempt, areaFactor, def, "模板候选全部失败");
@@ -184,24 +184,24 @@ public static class InteractionPlanner
     /// 黏菌兜底由 <see cref="GenerationJob"/> 在整轮没有模板候选时统一尝试，
     /// 避免每次模板尝试失败都跑一遍昂贵的黏菌生成。
     /// </summary>
-    private static RouteFirstGenerator.AttemptResult Fallback(GeneratorConfig cfg, int targetSteps,
+    private static AttemptResult Fallback(GeneratorConfig cfg, int targetSteps,
         int cand, int attempt, double areaFactor, TemplateDef def, string reason)
     {
         GenerationTrace.Report("降级到经典路线");
-        RouteFirstGenerator.AttemptResult fallback =
+        AttemptResult fallback =
             RouteFirstGenerator.RunAttempt(cfg, targetSteps, cand, attempt);
         if (!fallback.Success)
         {
-            return new RouteFirstGenerator.AttemptResult(false, null, reason, areaFactor);
+            return new AttemptResult(false, null, reason, areaFactor);
         }
         fallback.Candidate.GenerationMode = "fallback";
         fallback.Candidate.TemplateId = def.Id;
         fallback.Candidate.Metrics["fallback_reason"] = 1.0;
-        return new RouteFirstGenerator.AttemptResult(true, fallback.Candidate, "", areaFactor);
+        return new AttemptResult(true, fallback.Candidate, "", areaFactor);
     }
 
-    private static RouteFirstGenerator.AttemptResult Fail(string reason, double areaFactor)
+    private static AttemptResult Fail(string reason, double areaFactor)
     {
-        return new RouteFirstGenerator.AttemptResult(false, null, reason, areaFactor);
+        return new AttemptResult(false, null, reason, areaFactor);
     }
 }

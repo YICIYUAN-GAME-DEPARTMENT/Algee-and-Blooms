@@ -96,7 +96,7 @@ public static class CommitmentSynthesizer
     }
 
     /// <summary>GenerationJob 入口：每次尝试生成一个承诺候选。</summary>
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+    internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt)
     {
         ulong rawSeed = (ulong)cfg.Seed * 0x9E3779B97F4A7C15UL
@@ -127,7 +127,7 @@ public static class CommitmentSynthesizer
         }
         if (!synth.Success || synth.Spec == null || synth.Certificate == null)
         {
-            return new RouteFirstGenerator.AttemptResult(false, null, synth.Reason, 1.0);
+            return new AttemptResult(false, null, synth.Reason, 1.0);
         }
 
         V6Certificate cert = synth.Certificate;
@@ -175,7 +175,7 @@ public static class CommitmentSynthesizer
                 TargetSteps = 0,
             },
         };
-        return new RouteFirstGenerator.AttemptResult(true, result, "", 1.0);
+        return new AttemptResult(true, result, "", 1.0);
     }
 
     private static CommitmentSynthOptions BuildQualityOptions()
@@ -346,40 +346,9 @@ public static class CommitmentSynthesizer
         return Math.Clamp(value, min, max);
     }
 
+    /// <summary>全字段深拷贝统一走 LevelSpecOps.Clone。</summary>
     private static LevelSpec CloneSpec(LevelSpec src)
     {
-        var copy = new LevelSpec
-        {
-            SchemaVersion = src.SchemaVersion,
-            GeneratorVersion = src.GeneratorVersion,
-            Seed = src.Seed,
-            LevelId = src.LevelId,
-            Name = src.Name,
-            Tier = src.Tier,
-            Origin = src.Origin,
-            Width = src.Width,
-            Height = src.Height,
-            Spawn = src.Spawn,
-            Goal = src.Goal,
-            InitialMaxLen = src.InitialMaxLen,
-            FoodLenGain = src.FoodLenGain,
-            GrowthInterval = src.GrowthInterval,
-            MechanismCap = src.MechanismCap,
-            TargetSteps = src.TargetSteps,
-            GenerationSource = src.GenerationSource,
-            BudgetUnits = src.BudgetUnits,
-            ParamSignature = src.ParamSignature,
-        };
-        copy.Floor.AddRange(src.Floor);
-        copy.Obstacles.AddRange(src.Obstacles);
-        copy.Foods.AddRange(src.Foods);
-        copy.MechCenters.AddRange(src.MechCenters);
-        copy.MechInitialLevels.AddRange(src.MechInitialLevels);
-        copy.Tags.AddRange(src.Tags);
-        foreach (KeyValuePair<string, string> kv in src.TagEvidence)
-        {
-            copy.TagEvidence[kv.Key] = kv.Value;
-        }
-        return copy;
+        return LevelSpecOps.Clone(src);
     }
 }

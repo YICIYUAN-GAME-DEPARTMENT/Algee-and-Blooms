@@ -302,7 +302,8 @@ public partial class CoreTests : Node
             Candidates = 1,
             SearchAttempts = 1,
         };
-        GenerationResult result = RouteFirstGenerator.GenerateCore(cfg);
+        GenerationResult result = new GenerationJob(
+            cfg, GenerationBudget.Unlimited(), diagnosticsEnabled: true).RunToCompletion();
         Check(result.Success, $"CommitmentModel: 生成成功（{result.Reason}）");
         if (!result.Success)
         {

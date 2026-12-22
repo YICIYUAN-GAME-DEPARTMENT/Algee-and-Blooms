@@ -190,6 +190,16 @@ public partial class CoreTests : Node
                 && sync.Solution.Route == direct.Solution.Route,
                 $"任务: {seed}/{tier} 与 GenerateCore 逐字一致");
 
+            // 诊断开关只影响后置诊断字段，不改变 spec / route / 展示分。
+            GenerationResult plain = new GenerationJob(
+                new GeneratorConfig { Seed = seed, Difficulty = tier, Candidates = 2 },
+                GenerationBudget.Unlimited(), diagnosticsEnabled: false).RunToCompletion();
+            Check(plain.Success && plain.Spec.ToJson() == direct.Spec.ToJson()
+                && plain.Solution.Route == direct.Solution.Route
+                && plain.Score.Difficulty == direct.Score.Difficulty
+                && plain.Score.Quality == direct.Score.Quality,
+                $"任务: {seed}/{tier} 关闭诊断不改变 spec / route / 分数");
+
             var slicedCfg = new GeneratorConfig { Seed = seed, Difficulty = tier, Candidates = 2 };
             var sliced = new GenerationJob(slicedCfg, GenerationBudget.Unlimited());
             int guard = 0;

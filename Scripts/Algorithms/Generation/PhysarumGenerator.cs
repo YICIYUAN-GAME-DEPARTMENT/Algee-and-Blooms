@@ -4,27 +4,6 @@ using Growth.Algorithms.Search;
 
 namespace Growth.Algorithms.Generation;
 
-/// <summary>生成模型（v5 起可在游戏内切换）。</summary>
-public enum GeneratorModel
-{
-    /// <summary>经典路线优先：先定最短路线，再排花 / 机关 / 封路。</summary>
-    RouteFirst,
-    /// <summary>黏菌枝干：先算模糊枝干网络，选最粗枝干做假主干，真解落在次粗枝干。</summary>
-    Physarum,
-    /// <summary>机关优先 + 模板（v3）：先放机关场，再选 S/E 与见证路线。</summary>
-    TemplateField,
-    /// <summary>v4 Portfolio：按档位比例在结构化模板与噪波负型之间确定性调度。</summary>
-    Portfolio,
-    /// <summary>v6 承诺优先：环岛舞台 + FC1/门时序 + Π_simple 证书筛选。</summary>
-    Commitment,
-    /// <summary>v6.1 存在性优先：七族结构采样，只过 Exists(L, Tmax)，路线由后台补齐。</summary>
-    Existence,
-    /// <summary>v6.2 基元组合：目的骨架 + 随机填充 + 求解 + 签名匹配。</summary>
-    MotifRoute,
-    /// <summary>身体×花海演化生成：多拓扑演化收紧 + 反事实护盾/截断门控 + 后台预取。</summary>
-    FlowerEvolution,
-}
-
 /// <summary>
 /// 黏菌枝干生成器（v5 原型）：
 ///   1. 共用基底（地形 / 障碍 / 出生点 / 终点）；
@@ -39,7 +18,7 @@ public static class PhysarumGenerator
     private const int WalkerSteps = 260;
     private const double GreedyChance = 0.62;
 
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
+    internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt)
     {
         RouteFirstGenerator.Band band = RouteFirstGenerator.GetBand(cfg.Difficulty);
@@ -61,14 +40,14 @@ public static class PhysarumGenerator
         ParamSet param = ParamSampler.Sample(rng, targetSteps, mechCount);
         if (param == null)
         {
-            return new RouteFirstGenerator.AttemptResult(false, null, "参数组合不可行", areaFactor);
+            return new AttemptResult(false, null, "参数组合不可行", areaFactor);
         }
 
         GenerationResult candidate = TryBuild(cfg, band, rng, targetSteps, mechCount,
             width, height, param);
         return candidate.Success
-            ? new RouteFirstGenerator.AttemptResult(true, candidate, "", areaFactor)
-            : new RouteFirstGenerator.AttemptResult(false, null, candidate.Reason, areaFactor);
+            ? new AttemptResult(true, candidate, "", areaFactor)
+            : new AttemptResult(false, null, candidate.Reason, areaFactor);
     }
 
     private static GenerationResult TryBuild(GeneratorConfig cfg, RouteFirstGenerator.Band band,

@@ -612,48 +612,11 @@ public static class MetricExtractor
         return grid;
     }
 
+    /// <summary>先全字段深拷贝，再按反事实移除一种食物；字段复制只由 LevelSpecOps.Clone 负责。</summary>
     private static LevelSpec CloneSpec(LevelSpec spec, Cell removeFood)
     {
-        var copy = new LevelSpec
-        {
-            SchemaVersion = spec.SchemaVersion,
-            GeneratorVersion = spec.GeneratorVersion,
-            Seed = spec.Seed,
-            LevelId = spec.LevelId,
-            Name = spec.Name,
-            Origin = spec.Origin,
-            Width = spec.Width,
-            Height = spec.Height,
-            Spawn = spec.Spawn,
-            Goal = spec.Goal,
-            InitialMaxLen = spec.InitialMaxLen,
-            FoodLenGain = spec.FoodLenGain,
-            GrowthInterval = spec.GrowthInterval,
-            MechanismCap = spec.MechanismCap,
-        };
-        foreach (Cell c in spec.Floor)
-        {
-            copy.Floor.Add(c);
-        }
-        foreach (Cell c in spec.Obstacles)
-        {
-            copy.Obstacles.Add(c);
-        }
-        foreach (Cell c in spec.Foods)
-        {
-            if (!c.Equals(removeFood))
-            {
-                copy.Foods.Add(c);
-            }
-        }
-        foreach (Cell c in spec.MechCenters)
-        {
-            copy.MechCenters.Add(c);
-        }
-        foreach (int level in spec.MechInitialLevels)
-        {
-            copy.MechInitialLevels.Add(level);
-        }
+        LevelSpec copy = LevelSpecOps.Clone(spec);
+        copy.Foods.RemoveAll(f => f.Equals(removeFood));
         return copy;
     }
 

@@ -504,8 +504,10 @@ public static partial class FlowerEvolutionGenerator
         };
     }
 
-    internal static RouteFirstGenerator.AttemptResult RunAttempt(
-        GeneratorConfig cfg, int targetSteps, int cand, int attempt)
+    internal static AttemptResult RunAttempt(
+        GeneratorConfig cfg, int targetSteps, int cand, int attempt,
+        EvolutionBudgetMode mode = EvolutionBudgetMode.Fast,
+        Func<bool> cancelled = null)
     {
         _ = targetSteps;
         GenerationTrace.Report("进化优化关卡");
@@ -517,25 +519,25 @@ public static partial class FlowerEvolutionGenerator
 
         var opts = new FlowerEvolutionOptions
         {
-            Mode = EvolutionBudgetMode.Fast,
+            Mode = mode,
         };
 
         FlowerEvolutionResult evo = Generate(
-            effectiveSeed, cfg.Difficulty, opts, () => GenerationTrace.Cancelled);
+            effectiveSeed, cfg.Difficulty, opts, cancelled ?? (() => GenerationTrace.Cancelled));
         if (!evo.Success || evo.Spec == null)
         {
-            return new RouteFirstGenerator.AttemptResult(
+            return new AttemptResult(
                 false, null, string.IsNullOrEmpty(evo.Reason) ? "进化生成失败" : evo.Reason, 1.0);
         }
 
         GenerationResult gen = BuildGenerationResult(evo, cfg.Seed, cfg.Difficulty);
         if (!gen.Success || gen.Spec == null)
         {
-            return new RouteFirstGenerator.AttemptResult(false, null, gen.Reason, 1.0);
+            return new AttemptResult(false, null, gen.Reason, 1.0);
         }
 
         gen.Spec.LevelId = cfg.LevelIndex;
         double areaFactor = GenerationBudget.AreaFactor(gen.Spec.Width, gen.Spec.Height);
-        return new RouteFirstGenerator.AttemptResult(true, gen, "", areaFactor);
+        return new AttemptResult(true, gen, "", areaFactor);
     }
 }
