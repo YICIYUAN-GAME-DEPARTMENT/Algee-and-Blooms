@@ -214,41 +214,10 @@ public static partial class FlowerEvolutionGenerator
         return list;
     }
 
+    /// <summary>全字段深拷贝统一走 LevelSpecOps.Clone（列表 / 字典均为新容器）。</summary>
     private static LevelSpec CloneSpec(LevelSpec src)
     {
-        var clone = new LevelSpec
-        {
-            SchemaVersion = src.SchemaVersion,
-            GeneratorVersion = src.GeneratorVersion,
-            Seed = src.Seed,
-            LevelId = src.LevelId,
-            Name = src.Name,
-            Tier = src.Tier,
-            Origin = src.Origin,
-            Width = src.Width,
-            Height = src.Height,
-            Spawn = src.Spawn,
-            Goal = src.Goal,
-            InitialMaxLen = src.InitialMaxLen,
-            FoodLenGain = src.FoodLenGain,
-            GrowthInterval = src.GrowthInterval,
-            MechanismCap = src.MechanismCap,
-            TargetSteps = src.TargetSteps,
-            GenerationSource = src.GenerationSource,
-            BudgetUnits = src.BudgetUnits,
-            ParamSignature = src.ParamSignature,
-        };
-        clone.Floor.AddRange(src.Floor);
-        clone.Obstacles.AddRange(src.Obstacles);
-        clone.Foods.AddRange(src.Foods);
-        clone.MechCenters.AddRange(src.MechCenters);
-        clone.MechInitialLevels.AddRange(src.MechInitialLevels);
-        clone.Tags.AddRange(src.Tags);
-        foreach (KeyValuePair<string, string> kv in src.TagEvidence)
-        {
-            clone.TagEvidence[kv.Key] = kv.Value;
-        }
-        return clone;
+        return LevelSpecOps.Clone(src);
     }
 
     private static FlowerEvolutionMetrics CloneMetrics(FlowerEvolutionMetrics m)

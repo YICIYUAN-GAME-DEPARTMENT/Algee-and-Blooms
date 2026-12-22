@@ -101,14 +101,12 @@ func _scan(node: Node, found: Dictionary) -> void:
 			_scan(child, found)
 
 
-## 随机关卡（S7）：按 LevelSpec 重建图层与实体；场景里预置的模板内容全部清掉。
-## 成功返回解析后的 spec（调用方据此更新关卡字段与遥测快照）；解析失败返回 {}。
-func build_generated_board(entity_root: Node2D, spec_json: String) -> Dictionary:
-	var parsed: Variant = JSON.parse_string(spec_json)
-	if typeof(parsed) != TYPE_DICTIONARY:
+## 随机关卡（S7）：按 LevelSpecAdapter（同一份 C# LevelSpec）重建图层与实体；场景里预置的模板内容全部清掉。
+## 成功返回 true；spec 无效返回 false（调用方退回模板布局）。
+func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
+	if spec == null or not spec.is_valid():
 		push_error("Level: 随机关卡 spec 解析失败，退回模板布局")
-		return {}
-	var spec: Dictionary = parsed
+		return false
 
 	_ground.clear()
 	_obstacles.clear()
@@ -120,29 +118,25 @@ func build_generated_board(entity_root: Node2D, spec_json: String) -> Dictionary
 		entity_root.remove_child(child)
 		child.queue_free()
 
-	var floor_cells: Array = []
-	for raw in spec.get("floor", []):
-		floor_cells.append(_cell_from_array(raw))
+	var floor_cells: Array[Vector2i] = spec.floor_cells()
 	if not floor_cells.is_empty():
 		paint_auto(_ground, floor_cells, -1, true)
-	var obstacle_cells: Array = []
-	for raw in spec.get("obstacles", []):
-		obstacle_cells.append(_cell_from_array(raw))
+	var obstacle_cells: Array[Vector2i] = spec.obstacle_cells()
 	if not obstacle_cells.is_empty():
 		paint_auto(_obstacles, obstacle_cells)
 
-	_instance_generated_entity(PLAYER_SPAWN_SCENE, _cell_from_array(spec.get("spawn", [0, 0])), entity_root)
-	_instance_generated_entity(GOAL_SCENE, _cell_from_array(spec.get("goal", [0, 0])), entity_root)
-	for raw in spec.get("foods", []):
-		_instance_generated_entity(FOOD_SCENE, _cell_from_array(raw), entity_root)
-	var mech_levels: Array = spec.get("mech_initial_levels", [])
+	_instance_generated_entity(PLAYER_SPAWN_SCENE, spec.spawn_cell(), entity_root)
+	_instance_generated_entity(GOAL_SCENE, spec.goal_cell(), entity_root)
+	for cell: Vector2i in spec.food_cells():
+		_instance_generated_entity(FOOD_SCENE, cell, entity_root)
+	var mech_levels: Array[int] = spec.mech_initial_levels()
 	var mech_index := 0
-	for raw in spec.get("mech_centers", []):
-		var mech: Node2D = _instance_generated_entity(MECH_SCENE, _cell_from_array(raw), entity_root)
-		var level := int(mech_levels[mech_index]) if mech_index < mech_levels.size() else 0
+	for cell: Vector2i in spec.mech_centers():
+		var mech: Node2D = _instance_generated_entity(MECH_SCENE, cell, entity_root)
+		var level := mech_levels[mech_index] if mech_index < mech_levels.size() else 0
 		mech.set("initial_level", level)
 		mech_index += 1
-	return spec
+	return true
 
 
 func _instance_generated_entity(scene: PackedScene, cell: Vector2i, parent: Node) -> Node2D:
@@ -150,12 +144,6 @@ func _instance_generated_entity(scene: PackedScene, cell: Vector2i, parent: Node
 	node.set("cell", cell)  # add_child 之前设置，_ready 会按格中心摆放
 	parent.add_child(node)
 	return node
-
-
-static func _cell_from_array(raw: Variant) -> Vector2i:
-	if typeof(raw) == TYPE_ARRAY and raw.size() >= 2:
-		return Vector2i(int(raw[0]), int(raw[1]))
-	return Vector2i.ZERO
 
 
 ## 相机自适应构图：按棋盘包围盒居中缩放并避开顶栏 HUD，背景同步覆盖视口。

@@ -75,6 +75,8 @@ var _spawn: PlayerSpawn = null
 var _hint_route := ""
 var _hint_cache_ready := false
 var _growth_interval: int = 6
+## 本关唯一 LevelSpec 适配对象（手编关由场景数据构造 / 生成关来自传入 JSON）；规则、盘面与遥测共用。
+var _level_spec: LevelSpecAdapter = null
 var _decorator: LevelDecorator = LevelDecorator.new()
 
 ## Level 专属表现层 helper（组合持有；只接收节点引用/数据，不参与规则判定）
@@ -264,21 +266,25 @@ func _bind_view_helpers() -> void:
 	_overlay.bind(self, world, _hud, _player_cells)
 
 
-## 随机关卡（S7）：按 LevelSpec 重建图层与实体；场景里预置的模板内容全部清掉。
+## 随机关卡（S7）：先由唯一适配入口校验 LevelSpec，再重建图层与实体；同一份适配数据供规则初始化与遥测。
 func _build_generated_board() -> void:
-	var spec: Dictionary = _board.build_generated_board($World/EntityRoot as Node2D, GameManager.generated_spec_json)
-	if spec.is_empty():
+	var spec := LevelSpecAdapter.from_generated_json(GameManager.generated_spec_json)
+	if not spec.is_valid():
+		push_error("Level: 随机关卡 LevelSpec 无效，退回模板布局：%s" % spec.error)
 		generated_active = false
 		return
+	if not _board.build_generated_board($World/EntityRoot as Node2D, spec):
+		generated_active = false
+		return
+	_level_spec = spec
 	_telemetry.cache_generated_spec(spec)
 	level_id = 0
 	level_name = "随机关卡"
-	map_size = Vector2i(int(spec.get("width", 12)), int(spec.get("height", 12)))
-	initial_max_len_override = int(spec.get("initial_max_len", 0))
-	food_len_gain_override = int(spec.get("food_len_gain", 0))
-	mechanism_max_level_override = int(spec.get("mechanism_cap", 0))
-	growth_step_interval_override = int(spec.get("growth_interval", 0))
-	act_id = clampi(int(spec.get("act_id", act_id)), 1, 4)
+	map_size = Vector2i(spec.width(), spec.height())
+	initial_max_len_override = spec.initial_max_len()
+	food_len_gain_override = spec.food_len_gain()
+	mechanism_max_level_override = spec.mechanism_cap()
+	growth_step_interval_override = spec.growth_interval()
 	story_start = ""
 	story_win = ""
 	story_fail = ""
@@ -333,7 +339,13 @@ func _place_player() -> void:
 	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
 	_growth_interval = growth_interval
 	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
-	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap)
+	if not generated_active:
+		_level_spec = LevelSpecAdapter.from_handmade(level_id, level_name, grid, _spawn.cell, _goal.cell,
+				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap)
+	if _level_spec == null or not _level_spec.is_valid():
+		push_error("Level: 关卡 LevelSpec 校验失败：%s" % ("未构建" if _level_spec == null else _level_spec.error))
+		return
+	state.setup_from_spec(_level_spec)
 	_telemetry.reset_route()
 	var added := state.start()
 	if not GameManager.automation_run:
@@ -461,20 +473,64 @@ func _dir_char(d: Vector2i) -> String:
 	return ""
 
 
-## 一次走格：规则交给 LevelState；表现层据此同步玩家/机关/HUD/结算。
+## 一次走格：规则交给 LevelState；按规则事件因果顺序消费并同步表现/结算。
+## 2026-12-23 StepResult 事件流重构：旧实现读取 StepResult 的 ate_food / truncated / grew 布尔并各自分支
+## （吃食先移除/发信号 → 截断或延伸特效 → player_moved → HUD → 生长动画 → 胜负），同一事实被拆成多段 if
+## 且顺序与规则因果相反。现改为单一事件循环；HUD 更新在首个终结/生长事件前或循环末尾恰好一次，
+## 保留旧表现次序；生长 await 解锁后，事件流中的 Won/Deadlocked 才执行结算。
 func _step(dir: Vector2i) -> void:
 	var prev_trail: Array[Vector2i] = state.trail.duplicate()
 	var prev_head := state.head
 	var res := state.step(dir)
-	if not res.accepted:
+	if res.events.is_empty():
 		_play_rejected_move_fx(dir)
 		return
 	_telemetry.record_move(_dir_char(dir))
-	if res.ate_food:
-		_remove_food_node(res.food_cell)
-		EventManager.max_length_changed.emit(state.max_len)
-		EventManager.food_eaten.emit(res.food_cell)
-	if res.truncated:
+	var saw_growth := false
+	var hud_updated := false
+	var urgency_synced := false
+	for event in res.events:
+		match event.kind:
+			LevelState.StepEvent.Kind.MOVED, LevelState.StepEvent.Kind.TRUNCATED:
+				_present_move_event(event, prev_trail, prev_head, dir)
+			LevelState.StepEvent.Kind.FOOD_EATEN:
+				_remove_food_node(event.cell)
+				EventManager.max_length_changed.emit(state.max_len)
+				EventManager.food_eaten.emit(event.cell)
+				_update_hud()
+				hud_updated = true
+				_hud.pulse_length_gain()
+			LevelState.StepEvent.Kind.GREW:
+				if not hud_updated:
+					_update_hud()
+					hud_updated = true
+				saw_growth = true
+				await _growth_sequence(event.added_mech_cells)
+			LevelState.StepEvent.Kind.WON:
+				if not hud_updated:
+					_update_hud()
+					hud_updated = true
+				if not saw_growth and not urgency_synced:
+					_sync_mech_urgency()
+					urgency_synced = true
+				_win()
+			LevelState.StepEvent.Kind.DEADLOCKED:
+				if not hud_updated:
+					_update_hud()
+					hud_updated = true
+				if not saw_growth and not urgency_synced:
+					_sync_mech_urgency()
+					urgency_synced = true
+				_fail(event.message)
+	if not hud_updated:
+		_update_hud()
+	if not saw_growth and not urgency_synced:
+		_sync_mech_urgency()
+
+
+## 移动事件的即时表现：截断 / 软管延伸特效、头部移动、玩家信号、玩家层、尾回弹。
+func _present_move_event(event: LevelState.StepEvent, prev_trail: Array[Vector2i], prev_head: Vector2i, dir: Vector2i) -> void:
+	if event.kind == LevelState.StepEvent.Kind.TRUNCATED:
 		_spawn_truncation_fx(prev_trail)
 	elif trail.size() > prev_trail.size():
 		_spawn_hose_extend_fx(prev_head, state.head, dir)
@@ -483,20 +539,11 @@ func _step(dir: Vector2i) -> void:
 	EventManager.move_count_changed.emit(state.steps)
 	_sync_player_layer(true)
 	_play_tail_recoil(trail[1] - trail[0] if trail.size() > 1 else Vector2i.ZERO)
-	_update_hud()
-	if res.ate_food:
-		_hud.pulse_length_gain()
-	if res.grew:
-		_growth_sequence(res)
-	else:
-		_sync_mech_urgency()
-	if res.won:
-		_win()
-	elif not res.grew and not res.deadlock_msg.is_empty():
-		_fail(res.deadlock_msg)
 
 
-func _growth_sequence(res: LevelState.StepResult) -> void:
+## 机关生长表现：锁输入、同步各层与核心 tween、占格弹跳、mechanism_grew；动画结束解锁。
+## 终结事件（Won/Deadlocked）由 _step 的同一事件循环在本 await 返回后继续消费。
+func _growth_sequence(added_mech_cells: Array[Vector2i]) -> void:
 	input_locked = true
 	EventManager.input_locked.emit(true)
 	var dur := GameManager.balance.grow_anim_sec
@@ -510,15 +557,13 @@ func _growth_sequence(res: LevelState.StepResult) -> void:
 		target_node.scale = base_s
 		t.tween_property(target_node, "scale", base_s * 1.18, dur * 0.4)
 		t.tween_property(target_node, "scale", base_s, dur * 0.6)
-	_pop_mech_cells(res.added_mech_cells)
+	_pop_mech_cells(added_mech_cells)
 	if is_instance_valid(_hud):
 		_hud.pulse_growth_trigger()
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
 	await get_tree().create_timer(dur).timeout
 	input_locked = false
 	EventManager.input_locked.emit(false)
-	if not finished and not _failed and not res.deadlock_msg.is_empty():
-		_fail(res.deadlock_msg)
 
 
 func _win() -> void:
@@ -588,15 +633,12 @@ func _route_for_hint() -> String:
 	return _hint_route
 
 
-## 手编关卡的地图快照（评分训练集用；与生成器 LevelSpec 字段对齐）
+## 当前关卡 LevelSpec 地图快照（评分训练集用；手编 / 生成共用同一份适配数据，schema 由 C# LevelSpec 发布）
 func build_spec_snapshot() -> Dictionary:
-	var mechanism_cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
-	var initial_max_len := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
-	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
-	_growth_interval = growth_interval
-	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
-	return _telemetry.build_spec_snapshot(level_id, level_name, grid, _spawn, _goal,
-			_initial_food_cells, _mechanisms, initial_max_len, food_len_gain, growth_interval, mechanism_cap)
+	if _level_spec == null or not _level_spec.is_valid():
+		push_error("Level: LevelSpec 尚未构建，无法生成地图快照")
+		return {}
+	return _telemetry.build_spec_snapshot(_level_spec)
 
 
 func _exit_tree() -> void:

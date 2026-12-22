@@ -82,7 +82,10 @@ public partial class RuleState : RefCounted
 
     public Cell Head => _trail.Count > 0 ? _trail[^1] : _spawn;
 
-    /// <summary>注入关卡静态数据；必须在 Start() 前调用一次。由 GDScript 适配层传入。</summary>
+    /// <summary>
+    /// 兼容入口（13 参数）：已无现役调用；保留签名并转由 LevelSpecOpsDocument 构造同一份 LevelSpec，
+    /// 不在此处另写字段搬运或第二套校验。新代码应通过 LevelSpecAdapter → SetupFromSpec。
+    /// </summary>
     public void Setup(
         Vector2I origin,
         Vector2I size,
@@ -98,43 +101,28 @@ public partial class RuleState : RefCounted
         int foodLenGain,
         int mechCap)
     {
-        var spec = new LevelSpec
+        var document = new LevelSpecOpsDocument();
+        string error = document.LoadFromScene(0, "", origin, size, floorCells, obstacleCells,
+            spawn, goal, foods, mechCenters, mechInitialLevels,
+            maxLen, growthInterval, foodLenGain, mechCap);
+        if (!string.IsNullOrEmpty(error))
         {
-            Origin = new Cell(origin.X, origin.Y),
-            Width = size.X,
-            Height = size.Y,
-            Spawn = new Cell(spawn.X, spawn.Y),
-            Goal = new Cell(goal.X, goal.Y),
-            InitialMaxLen = maxLen,
-            GrowthInterval = growthInterval,
-            FoodLenGain = foodLenGain,
-            MechanismCap = mechCap,
-        };
-        foreach (Variant v in floorCells)
-        {
-            Vector2I c = v.AsVector2I();
-            spec.Floor.Add(new Cell(c.X, c.Y));
+            GD.PushError("RuleState.Setup: " + error);
+            return;
         }
-        foreach (Variant v in obstacleCells)
+        Setup(document.Spec);
+    }
+
+    /// <summary>由 GDScript 唯一的 LevelSpec 适配文档初始化；规则只读其中的 LevelSpec 静态字段。</summary>
+    public bool SetupFromSpec(LevelSpecOpsDocument document)
+    {
+        if (document == null || !document.Loaded)
         {
-            Vector2I c = v.AsVector2I();
-            spec.Obstacles.Add(new Cell(c.X, c.Y));
+            // 可预期的边界拒绝：由调用方（LevelState.setup_from_spec）上报错误，这里只返回失败。
+            return false;
         }
-        foreach (Variant v in foods)
-        {
-            Vector2I c = v.AsVector2I();
-            spec.Foods.Add(new Cell(c.X, c.Y));
-        }
-        foreach (Variant v in mechCenters)
-        {
-            Vector2I c = v.AsVector2I();
-            spec.MechCenters.Add(new Cell(c.X, c.Y));
-        }
-        foreach (Variant v in mechInitialLevels)
-        {
-            spec.MechInitialLevels.Add(v.AsInt32());
-        }
-        Setup(spec);
+        Setup(document.Spec);
+        return true;
     }
 
     /// <summary>由 LevelSpec 注入静态数据（生成器 / 测试与 GDScript 适配层共用）。</summary>
@@ -240,6 +228,7 @@ public partial class RuleState : RefCounted
             { "max_len", _maxLen },
             { "steps", _steps },
             { "finished", _finished },
+            { "events", ToGodotEvents(outcome.Events) },
         };
         return res;
     }
@@ -249,78 +238,115 @@ public partial class RuleState : RefCounted
     /// <summary>纯 C# 单步结果；生成器 / 求解器 / 差分测试用，不分配 Godot 对象。</summary>
     internal struct StepOutcome
     {
-        public bool Accepted;
-        public bool Truncated;
-        public bool AteFood;
-        public Cell FoodCell;
-        public bool Grew;
-        public bool Won;
-        public string DeadlockMsg;
-        public List<Cell> AddedMechCells;
+        /// <summary>规范结果：按因果发生顺序排列的事件流（无效/已结束为空）。</summary>
+        public IReadOnlyList<RuleEvent> Events;
+
+        // ── 旧字段兼容：全部从 Events 派生，保持原有 C# 调用方与测试语义 ──
+        private bool Has(RuleEventKind kind)
+        {
+            if (Events == null) return false;
+            for (int i = 0; i < Events.Count; i++)
+            {
+                if (Events[i].Kind == kind) return true;
+            }
+            return false;
+        }
+
+        private bool TryGet(RuleEventKind kind, out RuleEvent found)
+        {
+            if (Events != null)
+            {
+                for (int i = 0; i < Events.Count; i++)
+                {
+                    RuleEvent ev = Events[i];
+                    if (ev.Kind == kind)
+                    {
+                        found = ev;
+                        return true;
+                    }
+                }
+            }
+            found = default;
+            return false;
+        }
+
+        public bool Accepted => Has(RuleEventKind.Moved) || Has(RuleEventKind.Truncated);
+        public bool Truncated => Has(RuleEventKind.Truncated);
+        public bool AteFood => Has(RuleEventKind.FoodEaten);
+        public Cell FoodCell => TryGet(RuleEventKind.FoodEaten, out RuleEvent food) ? food.Cell : Cell.Zero;
+        public bool Grew => Has(RuleEventKind.Grew);
+        public bool Won => Has(RuleEventKind.Won);
+        public string DeadlockMsg => TryGet(RuleEventKind.Deadlocked, out RuleEvent deadlock) ? deadlock.Message : "";
+        public List<Cell> AddedMechCells => TryGet(RuleEventKind.Grew, out RuleEvent grow) ? grow.AddedMechCells : null;
     }
 
-    /// <summary>纯 C# 单步；语义与旧 Step 完全一致（先移动、后生长、再胜负 / 死局）。</summary>
+    /// <summary>
+    /// 纯 C# 单步；语义与旧 Step 完全一致（先移动、后生长、再胜负 / 死局）。
+    /// 2026-12-23 StepResult 事件流重构：旧实现把 Accepted / Truncated / AteFood / Grew / Won /
+    /// DeadlockMsg / AddedMechCells 分别写在若干布尔分支里，Step 字典、LevelState 与表现层再逐字段读取，
+    /// 新增机制容易漏接且难以表达因果顺序。现在本方法只按顺序追加 RuleEvent：
+    ///   Moved 或 Truncated → FoodEaten(可选) → Grew(可选，新增格为空也发) → Won 或 Deadlocked(至多一个)。
+    /// StepOutcome 旧字段已改为从同一事件流派生的只读属性；未接受 / 已结束返回空事件。
+    /// </summary>
     internal StepOutcome StepCore(Cell dir)
     {
-        var outcome = new StepOutcome
-        {
-            FoodCell = Cell.Zero,
-            DeadlockMsg = "",
-            AddedMechCells = null,
-        };
         if (_finished)
         {
-            return outcome;
+            return new StepOutcome { Events = Array.Empty<RuleEvent>() };
         }
 
         Cell next = new Cell(Head.X + dir.X, Head.Y + dir.Y);
         MoveKind kind = ClassifyMove(next);
+        if (kind == MoveKind.Rejected)
+        {
+            return new StepOutcome { Events = Array.Empty<RuleEvent>() };
+        }
+
+        var events = new List<RuleEvent>(4);
         if (kind == MoveKind.Body)
         {
             // 情况 B：踏入自身身体 -> 截断到该格
             int bodyIdx = _trail.IndexOf(next);
             _trail.RemoveRange(bodyIdx + 1, _trail.Count - bodyIdx - 1);
             _steps += 1;
-            outcome.Accepted = true;
-            outcome.Truncated = true;
+            events.Add(RuleEvent.Truncated(next));
         }
-        else if (kind == MoveKind.Walk)
+        else
         {
             // 情况 A：可走格且身体未达硬上限
             _trail.Add(next);
+            events.Add(RuleEvent.Moved(next));
             if (_foods.Remove(next))
             {
                 _foodEaten += 1;
                 _maxLen = RuleKernel.MaxLenAfterFood(_maxLen, _foodLenGain);
-                outcome.AteFood = true;
-                outcome.FoodCell = next;
+                events.Add(RuleEvent.FoodEaten(next));
             }
             _steps += 1;
-            outcome.Accepted = true;
         }
 
-        if (outcome.Accepted)
+        if (RuleKernel.IsGrowthStep(_steps, _growthInterval))
         {
-            if (RuleKernel.IsGrowthStep(_steps, _growthInterval))
+            events.Add(RuleEvent.Grew(Grow()));
+        }
+        if (Head.Equals(_goal))
+        {
+            events.Add(RuleEvent.Won());
+            _finished = true;
+        }
+        else if (!SuppressDeadlockChecks)
+        {
+            string deadlock = CheckDeadlock();
+            if (deadlock.Length > 0)
             {
-                outcome.Grew = true;
-                outcome.AddedMechCells = Grow();
-            }
-            if (Head.Equals(_goal))
-            {
-                outcome.Won = true;
-                _finished = true;
-            }
-            else if (!SuppressDeadlockChecks)
-            {
-                outcome.DeadlockMsg = CheckDeadlock();
-                if (outcome.DeadlockMsg.Length > 0 && _endOnDeadlock)
+                events.Add(RuleEvent.Deadlocked(deadlock));
+                if (_endOnDeadlock)
                 {
                     _finished = true;
                 }
             }
         }
-        return outcome;
+        return new StepOutcome { Events = events };
     }
 
     internal enum MoveKind
@@ -683,6 +709,53 @@ public partial class RuleState : RefCounted
         return arr;
     }
 
+    /// <summary>GDScript 边界：每个事件一个 Dictionary；kind 使用稳定 snake_case，载荷只带该事件自己的数据。</summary>
+    private static Godot.Collections.Array ToGodotEvents(IReadOnlyList<RuleEvent> events)
+    {
+        var arr = new Godot.Collections.Array();
+        if (events == null)
+        {
+            return arr;
+        }
+        foreach (RuleEvent ev in events)
+        {
+            var item = new Godot.Collections.Dictionary
+            {
+                { "kind", RuleEventKindName(ev.Kind) },
+            };
+            switch (ev.Kind)
+            {
+                case RuleEventKind.Moved:
+                case RuleEventKind.Truncated:
+                case RuleEventKind.FoodEaten:
+                    item["cell"] = new Vector2I(ev.Cell.X, ev.Cell.Y);
+                    break;
+                case RuleEventKind.Grew:
+                    item["added_mech_cells"] = ToGodotArray(ev.AddedMechCells ?? EmptyCellList);
+                    break;
+                case RuleEventKind.Deadlocked:
+                    item["message"] = ev.Message ?? "";
+                    break;
+            }
+            arr.Add(item);
+        }
+        return arr;
+    }
+
+    private static string RuleEventKindName(RuleEventKind kind)
+    {
+        return kind switch
+        {
+            RuleEventKind.Moved => "moved",
+            RuleEventKind.Truncated => "truncated",
+            RuleEventKind.FoodEaten => "food_eaten",
+            RuleEventKind.Grew => "grew",
+            RuleEventKind.Won => "won",
+            RuleEventKind.Deadlocked => "deadlocked",
+            _ => "unknown",
+        };
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // 重构说明（2026-12-22 · 消除 RuleState 与 ExactBfsSolver 的基础规则重复）
     //
@@ -711,5 +784,93 @@ public partial class RuleState : RefCounted
     // RuleState 仍负责状态存储与 GDScript 可见结果（字典字段、文案、步数、生长/死局终结等不变）；
     // 求解器只保留自己的搜索表示与缓存，不再定义第二份规则。
     // 旧 GDScript 规则副本（如 GridSystem.gd 的历史判定）按用户要求原样保留、不接入现役流程。
+    // ══════════════════════════════════════════════════════════════════
+    //
+    // ══════════════════════════════════════════════════════════════════
+    // 重构说明（2026-12-23 · StepResult 从并行布尔字段改为有序规则事件流）
+    //
+    // 旧 StepOutcome 字段布局（已替换为 Events + 从事件流派生的只读属性）：
+    //   internal struct StepOutcome
+    //   {
+    //       public bool Accepted;
+    //       public bool Truncated;
+    //       public bool AteFood;
+    //       public Cell FoodCell;
+    //       public bool Grew;
+    //       public bool Won;
+    //       public string DeadlockMsg;
+    //       public List<Cell> AddedMechCells;
+    //   }
+    //
+    // 旧 StepCore 主体（行为存档；现役由 RuleStepEvent.cs 的 RuleEventKind / RuleEvent 与下方 StepCore 事件流取代）：
+    //   internal StepOutcome StepCore(Cell dir)
+    //   {
+    //       var outcome = new StepOutcome
+    //       {
+    //           FoodCell = Cell.Zero,
+    //           DeadlockMsg = "",
+    //           AddedMechCells = null,
+    //       };
+    //       if (_finished)
+    //       {
+    //           return outcome;
+    //       }
+    //       Cell next = new Cell(Head.X + dir.X, Head.Y + dir.Y);
+    //       MoveKind kind = ClassifyMove(next);
+    //       if (kind == MoveKind.Body)
+    //       {
+    //           // 情况 B：踏入自身身体 -> 截断到该格
+    //           int bodyIdx = _trail.IndexOf(next);
+    //           _trail.RemoveRange(bodyIdx + 1, _trail.Count - bodyIdx - 1);
+    //           _steps += 1;
+    //           outcome.Accepted = true;
+    //           outcome.Truncated = true;
+    //       }
+    //       else if (kind == MoveKind.Walk)
+    //       {
+    //           // 情况 A：可走格且身体未达硬上限
+    //           _trail.Add(next);
+    //           if (_foods.Remove(next))
+    //           {
+    //               _foodEaten += 1;
+    //               _maxLen = RuleKernel.MaxLenAfterFood(_maxLen, _foodLenGain);
+    //               outcome.AteFood = true;
+    //               outcome.FoodCell = next;
+    //           }
+    //           _steps += 1;
+    //           outcome.Accepted = true;
+    //       }
+    //       if (outcome.Accepted)
+    //       {
+    //           if (RuleKernel.IsGrowthStep(_steps, _growthInterval))
+    //           {
+    //               outcome.Grew = true;
+    //               outcome.AddedMechCells = Grow();
+    //           }
+    //           if (Head.Equals(_goal))
+    //           {
+    //               outcome.Won = true;
+    //               _finished = true;
+    //           }
+    //           else if (!SuppressDeadlockChecks)
+    //           {
+    //               outcome.DeadlockMsg = CheckDeadlock();
+    //               if (outcome.DeadlockMsg.Length > 0 && _endOnDeadlock)
+    //               {
+    //                   _finished = true;
+    //               }
+    //           }
+    //       }
+    //       return outcome;
+    //   }
+    //
+    // 为什么改为事件流：旧实现的 Accepted / Truncated / AteFood / Grew / Won / DeadlockMsg 是彼此独立的
+    // 布尔与字段，Step 字典、LevelState.StepResult 与 Level._step 又各自按这些字段分支；同一事实存在多处
+    // 真相，新增机制时需同时改 StepOutcome、StepCore、Step 字典、GDScript 适配与表现层，且无法表达
+    // 「先移动 → 吃食 → 生长 → 胜负判定」的因果顺序（旧 Level._step 的吃食信号甚至先于 player_moved）。
+    // 现役对应：RuleEventKind / RuleEvent（Scripts/Algorithms/RuleStepEvent.cs）定义事件与载荷；
+    // StepCore 只按顺序追加 Moved|Truncated → FoodEaten(可选) → Grew(可选，空新增格也发) → Won|Deadlocked(至多一个)；
+    // StepOutcome 旧字段保留为从 Events 派生的只读属性；RuleState.Step 的字典保留旧 12 字段并追加 events 数组，
+    // 由 LevelState 映射为具名 StepEvent 枚举，Level._step 只按事件顺序消费。未接受 / 已结束仍返回空事件。
     // ══════════════════════════════════════════════════════════════════
 }

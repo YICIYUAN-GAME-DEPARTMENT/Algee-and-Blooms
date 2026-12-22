@@ -19,13 +19,14 @@ var _rating_finalized := false
 var _rating_started_ms := 0
 ## 玩家实际走出的方向序列（A/D/W/S，仅 accepted 步；评分记录用）
 var _player_route := ""
-## 生成关 spec 解析缓存（build_generated_board 与 rating attempt 共用，避免重复 parse）
-var _generated_spec_snapshot: Dictionary = {}
+## 生成关 LevelSpec 适配对象（与 Level / LevelBoardBuilder / RuleState 同一份；由 Level 注入）
+var _generated_spec: LevelSpecAdapter = null
 
 
-## 生成关 build 成功后由 Level 注入同一份 spec 引用作解析缓存。
-func cache_generated_spec(spec: Dictionary) -> void:
-	_generated_spec_snapshot = spec
+## 生成关 build 成功后由 Level 注入同一份 LevelSpec 适配对象。
+## 遥测快照由其统一发布，不再手写字段清单或再次 parse 原始 JSON。
+func cache_generated_spec(spec: LevelSpecAdapter) -> void:
+	_generated_spec = spec
 
 
 func reset_route() -> void:
@@ -50,6 +51,7 @@ func begin_attempt(level_id: int, level_name: String, generated_active: bool) ->
 
 func _build_attempt_context(level_id: int, level_name: String, generated_active: bool) -> Dictionary:
 	var spec: Dictionary = {}
+	var spec_hash := ""
 	var canonical_route := ""
 	var route_status := "none"
 	var target_steps := 0
@@ -63,14 +65,15 @@ func _build_attempt_context(level_id: int, level_name: String, generated_active:
 	var certificate: Dictionary = {}
 	var scoring_version := 0
 	if generated_active:
-		if not _generated_spec_snapshot.is_empty():
-			spec = _generated_spec_snapshot
-		else:
-			var parsed: Variant = JSON.parse_string(GameManager.generated_spec_json)
-			if typeof(parsed) == TYPE_DICTIONARY:
-				spec = parsed
-				_generated_spec_snapshot = spec
-		target_steps = int(spec.get("target_steps", 0))
+		if _generated_spec == null or not _generated_spec.is_valid():
+			_generated_spec = LevelSpecAdapter.from_generated_json(GameManager.generated_spec_json)
+		if _generated_spec != null and _generated_spec.is_valid():
+			spec = _generated_spec.to_dictionary()
+			target_steps = _generated_spec.target_steps()
+			# 保持旧 spec_hash 的数值口径（解析后的 Godot JSON 数字为 float），语义仍是同一份 LevelSpec。
+			var parsed_for_hash: Variant = JSON.parse_string(_generated_spec.to_json())
+			if parsed_for_hash != null:
+				spec_hash = "sha256:" + JSON.stringify(parsed_for_hash).sha256_text()
 		canonical_route = GameManager.generated_route
 		route_status = GameManager.generated_route_status
 		algorithm_score = GameManager.generated_score
@@ -92,7 +95,7 @@ func _build_attempt_context(level_id: int, level_name: String, generated_active:
 		"template_id": template_id,
 		"requested_mode": requested_mode,
 		"scoring_version": scoring_version,
-		"spec_hash": ("sha256:" + JSON.stringify(spec).sha256_text()) if not spec.is_empty() else "",
+		"spec_hash": spec_hash,
 		"spec": spec,
 		"route": canonical_route,
 		"route_status": route_status,
@@ -152,48 +155,9 @@ func submit_rating(score: int, confidence: String, notes: String, result_if_open
 	return true
 
 
-## 手编关卡的地图快照（评分训练集用；与生成器 LevelSpec 字段对齐）。
-## 数值参数由 Level 按本关 override 解析后传入。
-func build_spec_snapshot(level_id: int, level_name: String, grid: GridSystem, spawn: PlayerSpawn,
-		goal: Goal, initial_food_cells: Array[Vector2i], mechanisms: Array,
-		initial_max_len: int, food_len_gain: int, growth_interval: int, mechanism_cap: int) -> Dictionary:
-	var floor_cells: Array = []
-	for raw in grid.floor_cells.keys():
-		var c: Vector2i = raw
-		floor_cells.append([c.x, c.y])
-	var obstacle_cells: Array = []
-	for raw in grid.obstacles.keys():
-		var c: Vector2i = raw
-		obstacle_cells.append([c.x, c.y])
-	var foods: Array = []
-	for c: Vector2i in initial_food_cells:
-		foods.append([c.x, c.y])
-	var centers: Array = []
-	var levels: Array = []
-	for m in mechanisms:
-		centers.append([m.cell.x, m.cell.y])
-		levels.append(m.initial_level)
-	return {
-		"schema_version": 2,
-		"generator_version": 0,
-		"seed": 0,
-		"level_id": level_id,
-		"name": level_name,
-		"tier": "handmade",
-		"origin": [grid.origin.x, grid.origin.y],
-		"width": grid.size.x,
-		"height": grid.size.y,
-		"floor": floor_cells,
-		"obstacles": obstacle_cells,
-		"spawn": [spawn.cell.x, spawn.cell.y] if spawn != null else [0, 0],
-		"goal": [goal.cell.x, goal.cell.y] if goal != null else [0, 0],
-		"foods": foods,
-		"mech_centers": centers,
-		"mech_initial_levels": levels,
-		"initial_max_len": initial_max_len,
-		"food_len_gain": food_len_gain,
-		"growth_interval": growth_interval,
-		"mechanism_cap": mechanism_cap,
-		"target_steps": 0,
-		"param_signature": "",
-	}
+## 关卡 LevelSpec 快照（手编 / 生成共用同一份适配对象；字段、默认值与 JSON 契约由 C# LevelSpec 定义）。
+func build_spec_snapshot(spec: LevelSpecAdapter) -> Dictionary:
+	if spec == null or not spec.is_valid():
+		push_error("LevelTelemetryRecorder: LevelSpec 无效，无法生成快照")
+		return {}
+	return spec.to_dictionary()

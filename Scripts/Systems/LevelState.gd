@@ -15,8 +15,28 @@ const EXACT_SOLVER_SCRIPT := "res://Scripts/Algorithms/Search/ExactBfsSolver.cs"
 const COUNTERFACTUAL_SCRIPT := "res://Scripts/Algorithms/Audit/CounterfactualRunner.cs"
 
 
-## 一次有效行动的规则结果；表现层据此播动画/发信号/弹结算
+## 一次有效行动中的规则事件；kind 决定读取哪个载荷（cell / added_mech_cells / message）。
+class StepEvent:
+	enum Kind {
+		MOVED,
+		TRUNCATED,
+		FOOD_EATEN,
+		GREW,
+		WON,
+		DEADLOCKED,
+	}
+
+	var kind: Kind
+	var cell := Vector2i.ZERO
+	var added_mech_cells: Array[Vector2i] = []
+	var message := ""
+
+
+## 一次有效行动的规则结果；表现层按 events 的因果顺序消费，旧字段保持兼容并由同一事件流派生
 class StepResult:
+	## 规范结果：Moved/Truncated → 可选 FoodEaten → 可选 Grew → 至多一个 Won/Deadlocked。
+	var events: Array[StepEvent] = []
+	## 兼容字段（由 events 填充；旧 C#/GDScript 调用方继续可用）。
 	var accepted := false
 	var truncated := false
 	var ate_food := false
@@ -47,18 +67,28 @@ func _ensure_core() -> void:
 		_core.call("SetEndOnDeadlock", false)
 
 
-## 注入关卡静态数据；必须在 start() 前调用一次
+## 用唯一一份 LevelSpec 初始化规则（Level 在 _place_player 构造/取得后传入；生成 / 手编同路径）
+func setup_from_spec(p_spec: LevelSpecAdapter) -> void:
+	_ensure_core()
+	if p_spec == null or not p_spec.is_valid():
+		push_error("LevelState: LevelSpec 无效，无法初始化规则状态")
+		return
+	spawn_cell = p_spec.spawn_cell()
+	goal_cell = p_spec.goal_cell()
+	if not bool(_core.call("SetupFromSpec", p_spec.document())):
+		push_error("LevelState: RuleState.SetupFromSpec 失败")
+		return
+	food_len_gain = int(_core.call("GetFoodLenGain"))
+
+
+## 兼容旧签名（已无现役调用）：转发到同一个 LevelSpec 适配入口，不再直接搬运 10 个位置参数。
 func setup(p_grid: GridSystem, p_spawn: Vector2i, p_goal: Vector2i,
 		foods: Array[Vector2i], mech_centers: Array[Vector2i], mech_initial_levels: Array[int],
 		p_max_len: int, p_growth_interval: int, p_food_len_gain: int, p_mech_cap: int) -> void:
-	_ensure_core()
-	spawn_cell = p_spawn
-	goal_cell = p_goal
-	_core.call("Setup", p_grid.origin, p_grid.size,
-			p_grid.floor_cells.keys(), p_grid.obstacles.keys(),
-			p_spawn, p_goal, foods, mech_centers, mech_initial_levels,
-			p_max_len, p_growth_interval, p_food_len_gain, p_mech_cap)
-	food_len_gain = int(_core.call("GetFoodLenGain"))
+	var spec := LevelSpecAdapter.from_handmade(0, "", p_grid, p_spawn, p_goal,
+			foods, mech_centers, mech_initial_levels, p_max_len, p_growth_interval,
+			p_food_len_gain, p_mech_cap)
+	setup_from_spec(spec)
 
 
 ## 重置到关卡开局（可重复调用）；返回初始占格（供表现层播"范围初建"动画）
@@ -76,22 +106,62 @@ var head: Vector2i:
 		return trail[-1] if not trail.is_empty() else spawn_cell
 
 
-## 一次方向输入；无效移动返回 accepted=false 且不计步
+## 一次方向输入；无效移动/已结束返回空 events（accepted=false）且不计步
 func step(dir: Vector2i) -> StepResult:
 	_ensure_core()
 	var res := StepResult.new()
 	var raw: Dictionary = _core.call("Step", dir)
 	_sync_from_core()
-	res.accepted = bool(raw.get("accepted", false))
-	res.truncated = bool(raw.get("truncated", false))
-	res.ate_food = bool(raw.get("ate_food", false))
-	res.food_cell = raw.get("food_cell", Vector2i.ZERO)
-	res.grew = bool(raw.get("grew", false))
-	res.won = bool(raw.get("won", false))
-	res.deadlock_msg = str(raw.get("deadlock_msg", ""))
-	var added: Array = raw.get("added_mech_cells", [])
-	res.added_mech_cells.assign(added)
+	# 这里是 snake_case kind → 具名 Kind 的唯一映射点；Level.gd 只按事件枚举消费。
+	var raw_events: Array = raw.get("events", [])
+	for raw_event: Dictionary in raw_events:
+		var event := _parse_step_event(raw_event)
+		if event == null:
+			continue
+		res.events.append(event)
+		match event.kind:
+			StepEvent.Kind.MOVED:
+				res.accepted = true
+			StepEvent.Kind.TRUNCATED:
+				res.accepted = true
+				res.truncated = true
+			StepEvent.Kind.FOOD_EATEN:
+				res.ate_food = true
+				res.food_cell = event.cell
+			StepEvent.Kind.GREW:
+				res.grew = true
+				res.added_mech_cells.assign(event.added_mech_cells)
+			StepEvent.Kind.WON:
+				res.won = true
+			StepEvent.Kind.DEADLOCKED:
+				res.deadlock_msg = event.message
 	return res
+
+
+func _parse_step_event(raw: Dictionary) -> StepEvent:
+	var kind_name := str(raw.get("kind", ""))
+	var event := StepEvent.new()
+	match kind_name:
+		"moved":
+			event.kind = StepEvent.Kind.MOVED
+		"truncated":
+			event.kind = StepEvent.Kind.TRUNCATED
+		"food_eaten":
+			event.kind = StepEvent.Kind.FOOD_EATEN
+		"grew":
+			event.kind = StepEvent.Kind.GREW
+		"won":
+			event.kind = StepEvent.Kind.WON
+		"deadlocked":
+			event.kind = StepEvent.Kind.DEADLOCKED
+		_:
+			push_warning("LevelState: 未知规则事件 kind=%s" % kind_name)
+			return null
+	event.cell = raw.get("cell", Vector2i.ZERO)
+	var added: Array = raw.get("added_mech_cells", [])
+	event.added_mech_cells.assign(added)
+	event.message = str(raw.get("message", ""))
+	return event
 
 
 ## 当前机关实际占格（= 已到覆盖阶段且未被身体挡住的地板格）

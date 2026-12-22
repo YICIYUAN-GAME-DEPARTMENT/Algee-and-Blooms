@@ -260,11 +260,11 @@ public partial class RuleKernelParityTests : Node
         string[] keys =
         {
             "accepted", "truncated", "ate_food", "food_cell", "grew", "won", "deadlock_msg",
-            "added_mech_cells", "trail", "max_len", "steps", "finished",
+            "added_mech_cells", "trail", "max_len", "steps", "finished", "events",
         };
         bool allKeys = r1.Count == keys.Length;
         foreach (string key in keys) allKeys &= r1.ContainsKey(key);
-        Check(allKeys, "结果字典: 12 个既有字段齐全（无多无缺）");
+        Check(allKeys, "结果字典: 旧 12 字段 + events 齐全（无多无缺）");
         Check(r1["accepted"].AsBool() && r1["ate_food"].AsBool()
               && r1["food_cell"].AsVector2I() == new Vector2I(1, 0), "结果字典: accepted / ate_food / food_cell");
         Check(r1["max_len"].AsInt32() == 4 && r1["steps"].AsInt32() == 1
