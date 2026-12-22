@@ -31,7 +31,7 @@
 | 引擎 / 语言 | Godot **4.7 stable**（.NET/mono，导出与 CI）+ **GDScript**（表现层）/ **C#**（规则与算法，单一权威，项目内 `Scripts/Algorithms/`）；不支持 Web 导出 |
 | 画面 / 平台 | 设计基准 1920×1080（窗口化启动 1280×720），`canvas_items` 拉伸，Forward+（Windows 渲染设备 d3d12）；目标 Windows 桌面 |
 | 架构 | 9 个 Autoload（BuildInfo / UserData / GameManager / EventManager / SaveManager / SettingsManager / Telemetry / ButtonAudio / SfxManager）+ `Level.gd`（表现）/ `LevelState.gd`（薄适配）/ `Scripts/Algorithms/`（C# 规则 + 搜索 + 生成，单一权威）/ `GridSystem`（场景网格数据）+ 实体预制 + 关卡场景直编 |
-| 测试 | 全部引擎内 headless：`tests/core/`（C# 断言场景）+ `tests/fixtures/`（黄金路线 / 锚点 / 基准快照） |
+| 测试 | 全部引擎内 headless：`tests/core/`（C# 断言场景 + GDScript 表现/整流程场景）+ `tests/fixtures/`（黄金路线 / 锚点 / 表现快照）+ `tools/RunRegression.ps1`（fast / full） |
 | 项目阶段 | GameJam 已完成，进入正式上线准备；已确认 GDScript 表现层 + C# 规则单一权威并同步权威文档；里程碑见 [正式上线待办](docs/planning/正式上线待办.md)（**规划稿，非权威**） |
 | 权威设计文档 | [docs/开发文档.md](docs/开发文档.md)（工程 / 架构 / 数据 / 命名，权威）<br>[docs/design/功能需求文档.md](docs/design/功能需求文档.md)（玩法 / 数值 / 验收，权威） |
 | 实现说明 | [docs/architecture/架构说明.md](docs/architecture/架构说明.md)（随代码同步的实现细节） |
@@ -66,7 +66,7 @@
 | 生成器 / Motif 结构验收、L1–L7 校准、跑批报告 | evolution 主线用 `tools/EvolutionBench.tscn`（见[现行手册](docs/planning/随机关卡算法-当前形态与使用指南.md)）；旧 Motif / 锚点用 `tools/AcceptancePanel.tscn`（F6 面板）或 `tools/GeneratorBench.tscn --mode=abstract` |
 | 跨模块 / 架构改动、不确定"该怎么做" | 技能 [architect](docs/agents/skills/architect.md) + [架构说明](docs/architecture/架构说明.md) + 开发文档 §2.3 扩展点 |
 | C# 规则 / 算法 / 求解器 / 生成器 / 评分 | [随机关卡算法：当前形态与使用指南](docs/planning/随机关卡算法-当前形态与使用指南.md) + [正式上线待办](docs/planning/正式上线待办.md) + [架构说明](docs/architecture/架构说明.md) §1.1 + [coding-rules.md](docs/agents/rules/coding-rules.md) |
-| PR 前回归 / 疑难 bug / 导出验证 | 功能需求 §8 验收（C-通用 / C-Lnn）+ 技能 [qa](docs/agents/skills/qa.md) |
+| PR 前回归 / 疑难 bug / 导出验证 | 功能需求 §8 验收（C-通用 / C-Lnn）+ 技能 [qa](docs/agents/skills/qa.md)；先跑 `tools/RunRegression.ps1 -Suite fast`（或提交前 `-Suite full`） |
 | 写提交信息 / 本地提交 | [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §2 + 开发文档 §7 |
 | 正式上线 / 生成器 / 求解器等规划 | [正式上线待办](docs/planning/正式上线待办.md) + [随机关卡算法：当前形态与使用指南](docs/planning/随机关卡算法-当前形态与使用指南.md)（规划稿；权威口径仍以两本主文档为准） |
 | 定位某条规则的设计原文 | 本文件 §4「文档索引映射」 |
@@ -152,6 +152,7 @@
 | [docs/planning/正式上线待办.md](docs/planning/正式上线待办.md) | 正式上线路线、算法核心与 P0/P1/P2 待办（**规划稿，非权威**；算法进度停留在 2026-11-27，见现行手册） |
 | [docs/planning/随机关卡算法-当前形态与使用指南.md](docs/planning/随机关卡算法-当前形态与使用指南.md) | 现行算法总览与工具手册：evolution 主线（骨架 / 定向变异 / 反事实 / 模拟退火）、验证器地图、EvolutionBench 等入口、已知边界（**现状说明，非权威**；取代 v4–v6.2） |
 | [docs/planning/章节演进与新机关扩展方案.md](docs/planning/章节演进与新机关扩展方案.md) | 章节循环、三步引导与三阶段路线：Phase 0 底座 + B/A1/C 全功能与精确求解器先行 → 手工关沉淀基元 → 逐个接入 evolution 主线（**规划稿，非权威**） |
+| [docs/planning/后续结构优化待办.md](docs/planning/后续结构优化待办.md) | 第 4 项二次拆分（GameManager / LevelHUD）与验证工具的文档提示（**规划稿，非权威，暂不实施**） |
 | [docs/planning/代码归档登记.md](docs/planning/代码归档登记.md) | 归档登记：现役 / 归档候选（只登记不删除）/ 共享暂留类型（**维护登记，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/README.md) | 归档索引：v3 及 v4–v6.2 算法规划旧稿、评分训练集、状态机等（**已过时，仅历史**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
@@ -165,7 +166,7 @@
 | 模块 | 位置 | 职责 |
 | ---- | ---- | ---- |
 | Autoload | `Scripts/Autoload/` + `Scenes/UI/ButtonAudio.tscn` / `Scenes/Audio/SfxManager.tscn` | 构建身份 / 用户目录迁移 / 顶层状态 / 信号总线 / 存档 / 设置与隐私同意 / 遥测 / 按钮音 / 玩法音效 |
-| 规则适配层 | `Scripts/Systems/LevelState.gd` | 转发 C# `RuleState` 并同步 trail / max_len / steps 等表现字段；规则唯一实现在 `Scripts/Algorithms/`，**改规则先改 C#** |
+| 规则适配层 | `Scripts/Systems/LevelState.gd` + `LevelSpecAdapter.gd` | 转发 C# `RuleState` 并同步 trail / max_len / steps 等表现字段；`StepResult.events` 是 StepEvent 规范列表；关卡数据经 `LevelSpecAdapter.gd` → C# `LevelSpecOpsDocument`（克隆/校验在 `LevelSpecOps.cs`），手编与生成关共用；规则唯一实现在 `Scripts/Algorithms/`，**改规则先改 C#** |
 | 表现层 | `Scripts/Systems/Level.gd` + `LevelBoardBuilder.gd` / `LevelActorView.gd` / `LevelFx.gd` / `LevelOverlayFlow.gd` / `LevelTelemetryRecorder.gd` | Level 只做流程编排与输入锁；helper 分司盘面/角色视图/特效/覆盖层/遥测，只做表现同步，不另写一套规则 |
 | 装饰表现 | `Scripts/Systems/LevelDecorator.gd` + `DecorPreset.gd` / `DecorGround.gd` / `DecorProps.gd` / `DecorAtmosphere.gd` / `DecorState.gd` / `DecorTextures.gd` | 入口保留公开 API 与快照字段；预设、地表、道具遮挡、氛围、纹理分别维护 |
 | 网格数据 | `Scripts/Systems/GridSystem.gd` | 只承载关卡场景网格数据（地板 / 障碍 / 占格字段）；不参与规则判定，旧 GDScript 判定方法仅作历史对照 |
@@ -175,12 +176,12 @@
 | 数据类 | `Scripts/Data/` | Balance / MechanicShapes / GridMetrics |
 | 资源 | `Resources/Config/` / `Resources/Dialogue/` | `Balance.tres`（唯一数值 .tres）/ 剧情 JSON |
 | 关卡 | `Scenes/Levels/Level_<nn>_<名>.tscn` | **每关一个场景，直编**；`LevelTemplate.tscn` 为模板 |
-| 工具 | `tools/` | headless 生成 / 迁移 / 校验 / 求解器（`LevelSolver`），不参与游戏运行 |
-| 算法与规则 | `Scripts/Algorithms/`（C#） | `RuleKernel` 为移动/生长/死局/BFS 共享纯规则内核，`RuleState` 持运行态与对外契约；`ExactBfsSolver` 按 `.Bfs/.AStar/.StateCache`、`GenerationService`、演化/拓扑大类按职责拆 partial；不访问节点 / 场景 / 信号 |
+| 工具 / 回归入口 | `tools/` | headless 生成 / 迁移 / 校验 / 求解器（`LevelSolver`），不参与游戏运行；统一回归 `tools/RunRegression.ps1 -Suite fast` / `-Suite full`（构建+导入+场景测试，临时 APPDATA，日志保留打印） |
+| 算法与规则 | `Scripts/Algorithms/`（C#） | `RuleKernel` 为移动/生长/死局/BFS 共享纯规则内核；`RuleState` 持运行态与 `StepOutcome.Events` 规范结果（`RuleStepEvent.cs`，旧字段为派生兼容属性）；`ExactBfsSolver` 按 `.Bfs/.AStar/.StateCache` 拆 partial；`GenerationJob` 门面经 `EvolutionGenerationJob` / `LegacyGenerationJob` 隔离两条路线，`GenerationDiagnostics` 默认只在 QA/editor 或显式开关时附加 V6/Interaction 诊断；`FlowerEvolutionGenerator` / `CompactTopologyBuilder` / `GenerationService` 按职责拆 partial；不访问节点 / 场景 / 信号 |
 | Motif 2.0 组合 | `Scripts/Algorithms/Generation/Motifs/` + `MotifComposer.cs` | 8 类结构 gadget、端口 / 前后置、ProtectedFill、FillValidator；hard / expert **当前临时**复用 L6 / L7 锚点（待参数化环岛 gadget 替换）；只产出舞台，节点仍由重放提取 |
 | 验收面板 | `tools/AcceptancePanel.tscn` + `AcceptanceRunner.cs` | 编辑器内 F6 可操作：Motif 跑批 / L1–L7 校准 / 报告保存 / 指定 seed 试玩 |
 | 算法分析（v6.2） | `Scripts/Algorithms/Analysis/` | 目的节点 DAG / 拓扑层 / 抽象多重解 / `SolutionAnalysis`；纯数据，不访问节点 |
-| 测试 | `tests/` | 引擎内 headless：`tests/core/CoreTests*.cs` 按主题 partial（入口 `CoreTests.tscn` 不变）+ `RuleKernelParityTests`（规则对拍）+ `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
+| 测试 | `tests/` | 引擎内 headless：`tests/core/CoreTests*.cs` 按主题 partial（入口 `CoreTests.tscn` 不变）+ `RuleKernelParityTests`（规则对拍）+ `LevelSpecContractTests`（关卡数据契约）+ `StepEventContractTests`（规则事件流/桥接）+ `PresentationSnapshotTests.gd`（7 个手工关 + 4 个装饰变体的永久表现快照）+ `LevelFlowTests.gd`（真实 Level._step 走 L1–L5 黄金路线、输入锁与解锁）；fixture 在 `tests/fixtures/`；入口 `tools/RunRegression.ps1` fast/full；未引入 GUT 等外部框架 |
 | 美术 / 音频 | `Art/` / `Audio/` / `UI/` | 正式资源 + 占位；登记见开发文档 §3.9 |
 
 ---
@@ -221,7 +222,7 @@
 ### 5.4 测试与验收
 
 - 回归依据功能需求 §8（C-通用 / C-Lnn）与 §7 数值；发布前跑 §6.3 关卡校验。
-- 自动化测试全部在引擎内 headless 运行：C# 规则 / 求解器 / 生成器用 `tests/core/` 断言场景（退出码判定），快照存 `tests/fixtures/`；当前未引入 GUT 等外部测试框架，也不使用离线差分工具。
+- 自动化测试全部在引擎内 headless 运行：C# 规则 / 求解器 / 生成器与 GDScript 表现/整流程均用 `tests/core/` 场景（退出码判定），快照存 `tests/fixtures/`；当前未引入 GUT 等外部测试框架，也不使用离线差分工具。统一用 `tools/RunRegression.ps1`（fast / full；脚本会构建、导入、隔离临时 APPDATA 并保留日志路径）。唯一豁免的退出期噪声是既有的 `ERROR: Lambda capture at index 0 was freed` 行，其余 ERROR / SCRIPT ERROR 都判失败。
 - 规则迁移 / 大改必须保留「迁移前黄金路线快照」：5 关 `status/steps/route` 一致才算通过。
 - 玩法 / 手感 / 关卡体验验收由用户完成；AGENT 可按 qa.md 做规范检查、启动冒烟与 headless 工具验证（`--import`、`--check-only`、`tools/LevelSolver.tscn`），但**不代替用户判定验收通过**。
 - Output 面板的 warning / error 必须为 0；关卡可解性 / 最短路线以 `tools/LevelSolver` 的 SOLVABLE / UNSOLVABLE / UNKNOWN 输出为准。
