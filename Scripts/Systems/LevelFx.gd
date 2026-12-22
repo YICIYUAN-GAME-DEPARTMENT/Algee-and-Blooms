@@ -18,16 +18,16 @@ const TILE_SOURCE := 0
 var _host: Node = null
 var _world: Node2D = null
 var _player_cells: TileMapLayer = null
-var _mech_cells: TileMapLayer = null
+var _mechanism_cells_layer: TileMapLayer = null
 var _ambient_spores: CPUParticles2D = null
 
 
 ## 注入 Level 节点引用（不改节点树结构；临时节点仍挂在既有 World 下）。
-func bind(host: Node, world: Node2D, player_cells: TileMapLayer, mech_cells: TileMapLayer) -> void:
+func bind(host: Node, world: Node2D, player_cells: TileMapLayer, mechanism_cells_layer: TileMapLayer) -> void:
 	_host = host
 	_world = world
 	_player_cells = player_cells
-	_mech_cells = mech_cells
+	_mechanism_cells_layer = mechanism_cells_layer
 
 
 func setup_ambient_spores(board_origin: Vector2i, board_size: Vector2i, reduced_motion: bool) -> void:
@@ -73,7 +73,7 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 	if cells.is_empty():
 		return
 	var dur: float = maxf(grow_anim_sec, 0.01)
-	var src := _mech_cells.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	var src := _mechanism_cells_layer.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
 	var reduced := reduced_motion
 	for i in cells.size():
 		var c: Vector2i = cells[i]
@@ -82,7 +82,7 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 		spawn_particle_burst(center, Color(0.93, 0.48, 0.56, 0.92), Color(0.98, 0.78, 0.84, 0.0), 7, 0.42, delay)
 		if reduced or src == null or src.texture == null:
 			continue
-		var atlas_coords := _mech_cells.get_cell_atlas_coords(c)
+		var atlas_coords := _mechanism_cells_layer.get_cell_atlas_coords(c)
 		if atlas_coords.x < 0:
 			continue
 		var pop := Sprite2D.new()
@@ -93,7 +93,7 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 		pop.scale = Vector2(0.35, 0.35)
 		pop.modulate = Color(1.25, 0.95, 1.0, 0.0)
 		_world.add_child(pop)
-		_world.move_child(pop, _mech_cells.get_index() + 1)
+		_world.move_child(pop, _mechanism_cells_layer.get_index() + 1)
 		var tw := pop.create_tween()
 		if delay > 0.0:
 			tw.tween_interval(delay)

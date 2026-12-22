@@ -59,18 +59,18 @@ const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
 var _world: Node2D = null
 var _ground: TileMapLayer = null
 var _obstacles: TileMapLayer = null
-var _mech_cells: TileMapLayer = null
+var _mechanism_cells_layer: TileMapLayer = null
 var _player_cells: TileMapLayer = null
 var _preview_clearer: Callable = Callable()
 
 
 ## 注入 Level 已缓存的场景节点引用（不新建节点）；preview_clearer 用于生成关重建时清空机关预览层。
-func bind(world: Node2D, ground: TileMapLayer, obstacles: TileMapLayer, mech_cells: TileMapLayer,
+func bind(world: Node2D, ground: TileMapLayer, obstacles: TileMapLayer, mechanism_cells_layer: TileMapLayer,
 		player_cells: TileMapLayer, preview_clearer: Callable) -> void:
 	_world = world
 	_ground = ground
 	_obstacles = obstacles
-	_mech_cells = mech_cells
+	_mechanism_cells_layer = mechanism_cells_layer
 	_player_cells = player_cells
 	_preview_clearer = preview_clearer
 
@@ -112,7 +112,7 @@ func build_generated_board(entity_root: Node2D, spec_json: String) -> Dictionary
 
 	_ground.clear()
 	_obstacles.clear()
-	_mech_cells.clear()
+	_mechanism_cells_layer.clear()
 	if _preview_clearer.is_valid():
 		_preview_clearer.call()
 	_player_cells.clear()

@@ -129,7 +129,7 @@ var _generated_route_pending := false
 
 @onready var _ground: TileMapLayer = $World/Ground
 @onready var _obstacles: TileMapLayer = $World/Obstacles
-@onready var _mech_cells: TileMapLayer = $World/MechanismCells
+@onready var _mechanism_cells_layer: TileMapLayer = $World/MechanismCells
 @onready var _player_cells: TileMapLayer = $World/PlayerCells
 @onready var _player_fx: Node2D = $World/PlayerFx
 @onready var _head_sprite: Sprite2D = $World/PlayerFx/Head
@@ -140,7 +140,7 @@ var _generated_route_pending := false
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
-	_board.bind($World as Node2D, _ground, _obstacles, _mech_cells, _player_cells,
+	_board.bind($World as Node2D, _ground, _obstacles, _mechanism_cells_layer, _player_cells,
 			_actor_view.clear_preview_layers)
 	generated_active = GameManager.generated_mode and not GameManager.generated_spec_json.is_empty()
 	if generated_active:
@@ -258,9 +258,9 @@ func _collect_entities() -> void:
 ## 把已缓存的节点引用交给各表现层 helper（实体收集后调用；不改变节点树与初始化次序）。
 func _bind_view_helpers() -> void:
 	var world := $World as Node2D
-	_actor_view.bind(self, _board, world, _ground, _obstacles, _mech_cells, _player_cells,
+	_actor_view.bind(self, _board, world, _ground, _obstacles, _mechanism_cells_layer, _player_cells,
 			_player_fx, _head_sprite, _tail_sprite, _mechanisms, _goal)
-	_fx.bind(self, world, _player_cells, _mech_cells)
+	_fx.bind(self, world, _player_cells, _mechanism_cells_layer)
 	_overlay.bind(self, world, _hud, _player_cells)
 
 
@@ -328,12 +328,12 @@ func _place_player() -> void:
 		centers.append(m.cell)
 		initial_levels.append(m.initial_level)
 
-	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
-	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
-	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
-	_growth_interval = interval
-	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
-	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, l0, interval, gain, cap)
+	var mechanism_cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
+	var initial_max_len := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
+	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = growth_interval
+	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
+	state.setup(grid, _spawn.cell, _goal.cell, foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap)
 	_telemetry.reset_route()
 	var added := state.start()
 	if not GameManager.automation_run:
@@ -590,13 +590,13 @@ func _route_for_hint() -> String:
 
 ## 手编关卡的地图快照（评分训练集用；与生成器 LevelSpec 字段对齐）
 func build_spec_snapshot() -> Dictionary:
-	var cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
-	var l0 := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
-	var interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
-	_growth_interval = interval
-	var gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
+	var mechanism_cap := _resolve(mechanism_max_level_override, GameManager.balance.mechanism_max_level)
+	var initial_max_len := _resolve(initial_max_len_override, GameManager.balance.initial_max_len)
+	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
+	_growth_interval = growth_interval
+	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	return _telemetry.build_spec_snapshot(level_id, level_name, grid, _spawn, _goal,
-			_initial_food_cells, _mechanisms, l0, gain, interval, cap)
+			_initial_food_cells, _mechanisms, initial_max_len, food_len_gain, growth_interval, mechanism_cap)
 
 
 func _exit_tree() -> void:

@@ -44,7 +44,7 @@ var _board: LevelBoardBuilder = null
 var _world: Node2D = null
 var _ground: TileMapLayer = null
 var _obstacles: TileMapLayer = null
-var _mech_cells: TileMapLayer = null
+var _mechanism_cells_layer: TileMapLayer = null
 var _player_cells: TileMapLayer = null
 var _player_fx: Node2D = null
 var _head_sprite: Sprite2D = null
@@ -74,7 +74,7 @@ var _hose_warn_tween: Tween = null
 
 ## 注入 Level 节点引用/数据（mechanisms 为 Level 收集后的同一数组引用）。
 func bind(host: Node, board: LevelBoardBuilder, world: Node2D, ground: TileMapLayer,
-		obstacles: TileMapLayer, mech_cells: TileMapLayer, player_cells: TileMapLayer,
+		obstacles: TileMapLayer, mechanism_cells_layer: TileMapLayer, player_cells: TileMapLayer,
 		player_fx: Node2D, head_sprite: Sprite2D, tail_sprite: Sprite2D,
 		mechanisms: Array, goal: Goal) -> void:
 	_host = host
@@ -82,7 +82,7 @@ func bind(host: Node, board: LevelBoardBuilder, world: Node2D, ground: TileMapLa
 	_world = world
 	_ground = ground
 	_obstacles = obstacles
-	_mech_cells = mech_cells
+	_mechanism_cells_layer = mechanism_cells_layer
 	_player_cells = player_cells
 	_player_fx = player_fx
 	_head_sprite = head_sprite
@@ -106,7 +106,7 @@ func ensure_mech_preview_layers() -> void:
 	if _mech_range_layer == null:
 		_mech_range_layer = TileMapLayer.new()
 		_mech_range_layer.name = "MechRangeLayer"
-		_mech_range_layer.tile_set = _mech_cells.tile_set
+		_mech_range_layer.tile_set = _mechanism_cells_layer.tile_set
 		_mech_range_layer.modulate = Color(1.0, 1.0, 1.0, 0.60)
 		world.add_child(_mech_range_layer)
 		world.move_child(_mech_range_layer, _ground.get_index() + 1)
@@ -117,7 +117,7 @@ func ensure_mech_preview_layers() -> void:
 	if _mech_next_layer == null:
 		_mech_next_layer = TileMapLayer.new()
 		_mech_next_layer.name = "MechNextLayer"
-		_mech_next_layer.tile_set = _mech_cells.tile_set
+		_mech_next_layer.tile_set = _mechanism_cells_layer.tile_set
 		world.add_child(_mech_next_layer)
 		world.move_child(_mech_next_layer, _mech_range_layer.get_index() + 1)
 	_mech_next_layer.modulate = Color(1.0, 1.0, 1.0, 0.80)
@@ -133,10 +133,10 @@ func setup_layers_and_shaders(reduced_motion: bool) -> void:
 	world.y_sort_enabled = true
 	_ground.z_index = -1
 	_obstacles.z_index = -1
-	_mech_cells.z_index = 0
-	_mech_cells.modulate = Color(1.0, 1.0, 1.0, 0.90)
-	_mech_cells.y_sort_enabled = true
-	_mech_cells.y_sort_origin = -18
+	_mechanism_cells_layer.z_index = 0
+	_mechanism_cells_layer.modulate = Color(1.0, 1.0, 1.0, 0.90)
+	_mechanism_cells_layer.y_sort_enabled = true
+	_mechanism_cells_layer.y_sort_origin = -18
 	_player_cells.z_index = 0
 	_player_cells.y_sort_enabled = true
 	_player_cells.y_sort_origin = -6
@@ -237,9 +237,9 @@ func sync_mech_urgency(is_urgent: bool, reduced_motion: bool) -> void:
 ## 生长体相邻角点不缺瓦；核心外观由 Core Sprite（z_index=1）浮在瓦片上层绘制。
 func _sync_mech_layer(claimed_cells: Array[Vector2i]) -> void:
 	if claimed_cells.is_empty():
-		_mech_cells.clear()
+		_mechanism_cells_layer.clear()
 		return
-	_board.paint_auto(_mech_cells, claimed_cells, MECH_FRAME_DONE)
+	_board.paint_auto(_mechanism_cells_layer, claimed_cells, MECH_FRAME_DONE)
 
 
 ## 同步机关核心颜色与多角度纯花纹理：负阶段染蓝（越负越深），≥0 保持原色；按当前格是否占格切换未长/盛放。

@@ -156,7 +156,7 @@ func submit_rating(score: int, confidence: String, notes: String, result_if_open
 ## 数值参数由 Level 按本关 override 解析后传入。
 func build_spec_snapshot(level_id: int, level_name: String, grid: GridSystem, spawn: PlayerSpawn,
 		goal: Goal, initial_food_cells: Array[Vector2i], mechanisms: Array,
-		l0: int, gain: int, interval: int, cap: int) -> Dictionary:
+		initial_max_len: int, food_len_gain: int, growth_interval: int, mechanism_cap: int) -> Dictionary:
 	var floor_cells: Array = []
 	for raw in grid.floor_cells.keys():
 		var c: Vector2i = raw
@@ -190,10 +190,10 @@ func build_spec_snapshot(level_id: int, level_name: String, grid: GridSystem, sp
 		"foods": foods,
 		"mech_centers": centers,
 		"mech_initial_levels": levels,
-		"initial_max_len": l0,
-		"food_len_gain": gain,
-		"growth_interval": interval,
-		"mechanism_cap": cap,
+		"initial_max_len": initial_max_len,
+		"food_len_gain": food_len_gain,
+		"growth_interval": growth_interval,
+		"mechanism_cap": mechanism_cap,
 		"target_steps": 0,
 		"param_signature": "",
 	}
