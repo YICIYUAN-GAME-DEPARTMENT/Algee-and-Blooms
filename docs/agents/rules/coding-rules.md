@@ -5,8 +5,10 @@
 
 ## 1. 文件与类
 - 脚本文件与 `class_name` 均用 **PascalCase**（`Balance.gd`、`GridSystem.gd`）；Autoload 脚本与其节点名一致（`GameManager.gd`）。
-- 文件顶部用 `##` 多行注释说明职责。
-- 单一职责：一个脚本只管一件事；超 300 行考虑拆分（System 拆到 `Scripts/Systems/`）。
+- 文件顶部用 `##` 多行注释说明**负责什么 / 不负责什么 / 对外入口**。
+- 单一职责：一个脚本只管一件事；以 300–600 行为目标，超 800 行必须拆分，**任何文件不得超过 1000 行**（测试脚本同样按主题拆）。
+- 拆文件只搬职责，不改行为：不调整初始化、RNG、节点创建和信号发射顺序。GDScript 用组合 helper（`Level` 仍是流程编排者）；C# 状态共享多的大类可用同 namespace 的 `主类名.职责.cs` partial 文件，外部签名不变。
+- 表现 helper 只同步已有节点/动画，不直接调用 C# 规则对象，也不自己判定可走、截断或死局；规则路径始终是 `Level → LevelState → C# RuleState`。
 
 ## 2. 命名
 | 类别 | 风格 | 示例 |
@@ -17,6 +19,12 @@
 | 常量 | SCREAMING_SNAKE | `DIRS_4` |
 | 枚举 | PascalCase 值 / snake_case 名 | `Dir.UP` |
 | 输入动作 | snake_case | `move_up`、`restart` |
+| 概念主名 | 跨语言只做大小写映射；同一概念不再造别名 | `trail/Trail`、`max_len/MaxLen`、`steps/Steps`、`mech_cells/MechCells` |
+| 坐标 | 格子用 `cell: Vector2i`；像素用 `position: Vector2` | `head_cell`、`world_position` |
+| 布尔 / 计数 / 单位 | 布尔用 `is_` / `has_` / `can_`；计数 `_count`；时间 `_sec` / `_ms`；像素 `_px` | `is_locked`、`step_count`、`grow_anim_sec` |
+
+> 统一的是概念与语义：`tail` 只表示尾端，不能混指最大身长或整条身体；公式符号 `L`、`g` 只按需求文档在推导/数学注释中使用，代码接口用完整主名。C# 成员按本节第 13 条转 PascalCase，JSON 字段仍用 `snake_case`。
+> **兼容外壳冻结**：已在 `.tscn` 使用的 `@export`、信号签名、存档键和 Autoload 公共接口不随改名变化；只改内部变量与私有实现名，逐文件核对，禁止全仓盲目替换。
 
 ## 3. 类型标注
 - 函数参数与返回值**必须**标类型（`func add(a: int) -> int:`）。
@@ -78,3 +86,4 @@
 - **数据契约**：统一 `System.Text.Json` + `SnakeCaseLower`，`Cell` 用 `[x, y]`；新增字段必须保证旧 JSON 可反序列化。
 - **降级**：算法异常 / 超预算必须降级（返回存档最优 / `UNKNOWN`），不得崩溃游戏；生成路线必须经 `RuleState` 重放校验。
 - **依赖**：不引入 NuGet 包；C# 提交根 `.csproj`，`bin/obj` 不入库。
+- **拆分**：状态共享多的大类用 `主类名.职责.cs` 的同 namespace partial 文件承载；不得借 partial 新增全局可变状态或改变调用顺序。
