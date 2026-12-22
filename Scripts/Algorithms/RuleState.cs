@@ -8,11 +8,11 @@ namespace Growth.Algorithms;
 /// 玩法规则唯一实现（由 GDScript LevelState 迁移）。
 /// 权威规则：docs/design/功能需求文档.md §4.1–4.5。
 /// 只做纯数据计算，不访问节点 / 场景 / 信号；GDScript 侧 LevelState.gd 仅作适配转发。
+/// 基础规则判定（移动/截断/吃食/生长/护盾/死局/连通性）统一委托共享内核 RuleKernel；
+/// 本类负责运行态存储、机关状态写入与 GDScript 既有返回契约（字段/步数/文案不变）。
 /// </summary>
 public partial class RuleState : RefCounted
 {
-    private const int INF = 1 << 30;
-
     private GridModel _grid = new(Cell.Zero, 1, 1);
     private Cell _spawn = Cell.Zero;
     private Cell _goal = Cell.Zero;
@@ -28,8 +28,8 @@ public partial class RuleState : RefCounted
     private readonly List<int> _mechInitialLevels = new();
     private readonly List<Cell> _trail = new();
 
-    /// <summary>从 S 出发的距离缓存；key = (生长次数 g, shielded 版本)。机关/挡格不变时可复用。</summary>
-    private readonly Dictionary<(int G, int ShieldVersion), Dictionary<Cell, int>> _distCache = new();
+    /// <summary>从 S 出发的距离缓存；key = MechanismState（生长次数 g + shield 版本，与求解器共用同一键类型）。机关/挡格不变时可复用。</summary>
+    private readonly Dictionary<MechanismState, Dictionary<Cell, int>> _distCache = new();
     private int _shieldVersion;
 
     private int _initialMaxLen = 3;
@@ -291,7 +291,7 @@ public partial class RuleState : RefCounted
             if (_foods.Remove(next))
             {
                 _foodEaten += 1;
-                _maxLen += _foodLenGain;
+                _maxLen = RuleKernel.MaxLenAfterFood(_maxLen, _foodLenGain);
                 outcome.AteFood = true;
                 outcome.FoodCell = next;
             }
@@ -301,7 +301,7 @@ public partial class RuleState : RefCounted
 
         if (outcome.Accepted)
         {
-            if (_steps > 0 && _steps % _growthInterval == 0)
+            if (RuleKernel.IsGrowthStep(_steps, _growthInterval))
             {
                 outcome.Grew = true;
                 outcome.AddedMechCells = Grow();
@@ -333,23 +333,15 @@ public partial class RuleState : RefCounted
     /// <summary>不改变状态地判定一步的结果类型（生成器随机行走使用）。</summary>
     internal MoveKind ClassifyMove(Cell next)
     {
-        if (!_grid.InBounds(next))
+        RuleKernel.RuleMoveKind kind = RuleKernel.ClassifyMove(_grid, next, _trail.Contains(next),
+            _trail.Count, _maxLen, _spawn, _goal, _coverStep, _g,
+            new RuleKernel.ShieldSetLookup(_shielded));
+        return kind switch
         {
-            return MoveKind.Rejected;
-        }
-        if (_trail.Contains(next))
-        {
-            return MoveKind.Body;
-        }
-        if (_grid.IsBlocked(next, _mechCells))
-        {
-            return MoveKind.Rejected;
-        }
-        if (_trail.Count >= _maxLen)
-        {
-            return MoveKind.Rejected;
-        }
-        return MoveKind.Walk;
+            RuleKernel.RuleMoveKind.Body => MoveKind.Body,
+            RuleKernel.RuleMoveKind.Walk => MoveKind.Walk,
+            _ => MoveKind.Rejected,
+        };
     }
 
     /// <summary>当前机关实际占格（= 已到覆盖阶段且未被身体挡住的地板格）。</summary>
@@ -401,37 +393,46 @@ public partial class RuleState : RefCounted
     /// <summary>死局检查；返回空串表示仍可继续（胜利由调用方优先处理）。</summary>
     public string CheckDeadlock()
     {
-        if (_finished || Head.Equals(_goal))
+        bool isFinished = _finished;
+        bool headIsGoal = Head.Equals(_goal);
+        bool hasPath = true;
+        bool goalWithinReach = false;
+        bool foodWithinReach = false;
+        if (!isFinished && !headIsGoal)
         {
-            return "";
-        }
-        if (!SuppressPathCheck && !_grid.HasPath(Head, _goal, _mechCells))
-        {
-            return "无路可走… 重开吧";
-        }
-        if (_trail.Count < _maxLen)
-        {
-            return "";
-        }
-        int reach = _maxLen - 1;
-        var distKey = (_g, _shieldVersion);
-        if (!_distCache.TryGetValue(distKey, out Dictionary<Cell, int> dist))
-        {
-            dist = _grid.BfsDistMap(_spawn, _mechCells);
-            _distCache[distKey] = dist;
-        }
-        if (dist.TryGetValue(_goal, out int goalDist) && goalDist <= reach)
-        {
-            return "";
-        }
-        foreach (Cell f in _foods)
-        {
-            if (dist.TryGetValue(f, out int foodDist) && foodDist <= reach)
+            if (!SuppressPathCheck)
             {
-                return "";
+                hasPath = RuleKernel.HasPath(_grid, Head, _goal, _spawn, _goal, _coverStep, _g,
+                    new RuleKernel.ShieldSetLookup(_shielded));
+            }
+            if (hasPath && _trail.Count >= _maxLen)
+            {
+                var distKey = new MechanismState(_g, _shieldVersion);
+                if (!_distCache.TryGetValue(distKey, out Dictionary<Cell, int> dist))
+                {
+                    dist = RuleKernel.BfsDistances(_grid, _spawn, _spawn, _goal, _coverStep, _g,
+                        new RuleKernel.ShieldSetLookup(_shielded));
+                    _distCache[distKey] = dist;
+                }
+                int reach = RuleKernel.ReachLimit(_maxLen);
+                goalWithinReach = RuleKernel.WithinReach(dist, _goal, reach);
+                if (!goalWithinReach)
+                {
+                    foreach (Cell f in _foods)
+                    {
+                        if (RuleKernel.WithinReach(dist, f, reach))
+                        {
+                            foodWithinReach = true;
+                            break;
+                        }
+                    }
+                }
             }
         }
-        return "管道不够长啊… 摘不到蓝花也捡不到花瓣";
+        RuleKernel.DeadlockKind kind = RuleKernel.EvaluateDeadlock(
+            isFinished, headIsGoal, !SuppressPathCheck, hasPath, _trail.Count, _maxLen,
+            goalWithinReach, foodWithinReach);
+        return RuleKernel.DeadlockMessage(kind);
     }
 
     public int GetRemainingSteps()
@@ -613,56 +614,8 @@ public partial class RuleState : RefCounted
     // ── 机关：覆盖时刻表 ─────────────────────────────────────────
     private void BuildCoverStep()
     {
-        _coverStep.Clear();
-        if (_mechCenters.Count == 0)
-        {
-            return;
-        }
-        int endX = _grid.Origin.X + _grid.Width;
-        int endY = _grid.Origin.Y + _grid.Height;
-        for (int y = _grid.Origin.Y; y < endY; y++)
-        {
-            for (int x = _grid.Origin.X; x < endX; x++)
-            {
-                Cell c = new(x, y);
-                if (c.Equals(_spawn) || c.Equals(_goal))
-                {
-                    continue;
-                }
-                if (!_grid.IsFloor(c))
-                {
-                    continue;
-                }
-                int best = INF;
-                for (int i = 0; i < _mechCenters.Count; i++)
-                {
-                    int cs = MechCoverStep(_mechCenters[i], _mechInitialLevels[i], c);
-                    if (cs < best)
-                    {
-                        best = cs;
-                    }
-                }
-                if (best <= _gMax)
-                {
-                    _coverStep[c] = best;
-                }
-            }
-        }
-    }
-
-    private int MechCoverStep(Cell center, int initialLevel, Cell c)
-    {
-        int lv = MechanicShapes.CoverLevel(c - center);
-        if (lv > _maxMechanismLevel)
-        {
-            return INF;
-        }
-        return Math.Max(0, lv - initialLevel);
-    }
-
-    private int GetCoverStep(Cell c)
-    {
-        return _coverStep.TryGetValue(c, out int v) ? v : INF;
+        RuleKernel.BuildCoverSchedule(_grid, _spawn, _goal, _mechCenters, _mechInitialLevels,
+            _maxMechanismLevel, _gMax, _coverStep);
     }
 
     private List<Cell> GetClaimedCellsInternal()
@@ -670,7 +623,7 @@ public partial class RuleState : RefCounted
         var outCells = new List<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value <= _g && !_shielded.Contains(kv.Key))
+            if (RuleKernel.IsCoveredAt(_coverStep, kv.Key, _g) && !_shielded.Contains(kv.Key))
             {
                 outCells.Add(kv.Key);
             }
@@ -682,14 +635,14 @@ public partial class RuleState : RefCounted
     private List<Cell> Grow()
     {
         var before = new HashSet<Cell>(GetClaimedCellsInternal());
-        _g = Math.Min(_g + 1, _gMax);
+        _g = RuleKernel.NextGrowth(_g, _gMax);
         _shieldVersion++;
         _shielded.Clear();
         if (EnableShield)
         {
             foreach (Cell c in _trail)
             {
-                if (GetCoverStep(c) <= _g)
+                if (RuleKernel.IsShieldedAfterGrowth(_coverStep, c, _g))
                 {
                     _shielded.Add(c);
                 }
@@ -729,4 +682,34 @@ public partial class RuleState : RefCounted
         }
         return arr;
     }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 重构说明（2026-12-22 · 消除 RuleState 与 ExactBfsSolver 的基础规则重复）
+    //
+    // 旧实现（已由共享内核 RuleKernel 取代，以下为口径存档，不再保留可执行副本）：
+    //   • ClassifyMove：内联「越界 → Rejected；_trail.Contains → Body；
+    //     _grid.IsBlocked(next, _mechCells) → Rejected；_trail.Count >= _maxLen → Rejected；否则 Walk」。
+    //   • StepCore：内联 _steps > 0 && _steps % _growthInterval == 0 触发 Grow()；
+    //     吃食 _maxLen += _foodLenGain。
+    //   • Grow() 护盾：foreach (Cell c in _trail) if (GetCoverStep(c) <= _g) _shielded.Add(c);
+    //     以及 _g = Math.Min(_g + 1, _gMax)；GetClaimedCellsInternal 用 kv.Value <= _g && !_shielded。
+    //   • BuildCoverStep / MechCoverStep：按 (y,x) 顺序遍历地板格，取各中心
+    //     Math.Max(0, MechanicShapes.CoverLevel(c - center) - initialLevel) 的最小值（≤ gMax 才记录）。
+    //   • CheckDeadlock：if (_finished || Head.Equals(_goal)) return "";
+    //     if (!SuppressPathCheck && !_grid.HasPath(Head, _goal, _mechCells)) return "无路可走… 重开吧";
+    //     if (_trail.Count < _maxLen) return ""; 否则以 (g, _shieldVersion) 缓存
+    //     _grid.BfsDistMap(_spawn, _mechCells)，判断 E / 任一食物距离 ≤ _maxLen - 1；
+    //     都不在则返回 "管道不够长啊… 摘不到蓝花也捡不到花瓣"。
+    //
+    // 为什么取代：RuleState 是玩法规则权威，但 ExactBfsSolver 曾逐条复制了同一套
+    // 移动/截断/吃食/生长/护盾/死局规则（Blocked、AliveAfterMove、BfsRegion、BfsDist 以及
+    // Solve() 内联的整段状态转移），两边各自演化出现过口径细微差别（头部被机关占用时的通路判断、
+    // shield 重算等）。现在统一调用 RuleKernel 的同一组纯函数：
+    //   RuleKernel.ClassifyMove / IsBlocked / MaxLenAfterFood / IsGrowthStep / NextGrowth /
+    //   IsShieldedAfterGrowth / EvaluateDeadlock / HasPath / BfsDistances / BfsRegion /
+    //   BuildCoverSchedule；缓存键统一为 MechanismState（g + shield 版本）。
+    // RuleState 仍负责状态存储与 GDScript 可见结果（字典字段、文案、步数、生长/死局终结等不变）；
+    // 求解器只保留自己的搜索表示与缓存，不再定义第二份规则。
+    // 旧 GDScript 规则副本（如 GridSystem.gd 的历史判定）按用户要求原样保留、不接入现役流程。
+    // ══════════════════════════════════════════════════════════════════
 }
