@@ -152,6 +152,7 @@
 | [docs/planning/正式上线待办.md](docs/planning/正式上线待办.md) | 正式上线路线、算法核心与 P0/P1/P2 待办（**规划稿，非权威**；算法进度停留在 2026-11-27，见现行手册） |
 | [docs/planning/随机关卡算法-当前形态与使用指南.md](docs/planning/随机关卡算法-当前形态与使用指南.md) | 现行算法总览与工具手册：evolution 主线（骨架 / 定向变异 / 反事实 / 模拟退火）、验证器地图、EvolutionBench 等入口、已知边界（**现状说明，非权威**；取代 v4–v6.2） |
 | [docs/planning/章节演进与新机关扩展方案.md](docs/planning/章节演进与新机关扩展方案.md) | 章节循环、三步引导与三阶段路线：Phase 0 底座 + B/A1/C 全功能与精确求解器先行 → 手工关沉淀基元 → 逐个接入 evolution 主线（**规划稿，非权威**） |
+| [docs/planning/代码归档登记.md](docs/planning/代码归档登记.md) | 归档登记：现役 / 归档候选（只登记不删除）/ 共享暂留类型（**维护登记，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/README.md) | 归档索引：v3 及 v4–v6.2 算法规划旧稿、评分训练集、状态机等（**已过时，仅历史**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
 | [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
@@ -166,7 +167,7 @@
 | Autoload | `Scripts/Autoload/` + `Scenes/UI/ButtonAudio.tscn` / `Scenes/Audio/SfxManager.tscn` | 构建身份 / 用户目录迁移 / 顶层状态 / 信号总线 / 存档 / 设置与隐私同意 / 遥测 / 按钮音 / 玩法音效 |
 | 规则适配层 | `Scripts/Systems/LevelState.gd` | 转发 C# `RuleState` 并同步 trail / max_len / steps 等表现字段；规则唯一实现在 `Scripts/Algorithms/`，**改规则先改 C#** |
 | 表现层 | `Scripts/Systems/Level.gd` | 场景节点 / 动画 / HUD / 剧情 / 输入；只做表现同步，不另写一套规则 |
-| 网格数据 | `Scripts/Systems/GridSystem.gd` | 可走判定 / BFS（无物理碰撞） |
+| 网格数据 | `Scripts/Systems/GridSystem.gd` | 只承载关卡场景网格数据（地板 / 障碍 / 占格字段）；不参与规则判定，旧 GDScript 判定方法仅作历史对照 |
 | 剧情层 | `Scripts/Systems/DialogueOverlay.gd` + `Scenes/Dialogue/` | AVG 覆盖层（运行时懒实例） |
 | 实体 | `Scripts/Entities/` + `Scenes/Entities/` | CellEntity 基类 + PlayerSpawn / Food / Goal / Mechanism |
 | 界面 | `Scripts/UI/` + `Scenes/UI/` | MainMenu / LevelSelect / LevelHUD / JuicyButton / ButtonAudio |

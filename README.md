@@ -30,7 +30,7 @@ Growth/
 │   └── Entities/            # PlayerSpawn / Food / Goal / Mechanism
 ├── Scripts/
 │   ├── Autoload/            # GameManager(balance) / EventManager / SaveManager / ButtonAudio / SfxManager
-│   ├── Systems/             # Level.gd（表现）/ LevelState（纯规则）/ GridSystem（网格+BFS）/ DialogueOverlay（剧情）
+│   ├── Systems/             # Level.gd（表现）/ LevelState（C# 规则适配）/ GridSystem（网格数据）/ DialogueOverlay（剧情）
 │   ├── Entities/            # CellEntity 基类 / PlayerSpawn / Food / Goal / Mechanism
 │   ├── UI/  Data/           # UI 逻辑 / 数据类（Balance/MechanicShapes/GridMetrics）
 ├── Resources/
@@ -66,7 +66,7 @@ Growth/
 - **数值集中**：初始 L / ΔL / 机关最高阶段 / 生长周期在 `Resources/Config/Balance.tres`（@export，Inspector 直接调）；单关可用 Level 根节点 `*_override` 覆盖；脚本禁硬编码。
 - **Autoload 单例**：`GameManager`（状态/场景/持有 Balance）、`EventManager`（信号总线）、`SaveManager`（每关最佳步数存档）、`ButtonAudio`（按钮音）、`SfxManager`（玩法/AVG 音效）。
 - **关卡=场景直编**：每关一个 `Scenes/Levels/Level_<nn>.tscn`，在编辑器里摆 PlayerSpawn/Goal/Food/Mechanism 实体；可走区=Ground 层实际涂格，障碍用 `Obstacles` TileMapLayer 涂格（非实体）。
-- **网格判定**：走格子 / 截断 / BFS 死局判定全部基于数据（LevelState + GridSystem），不使用物理碰撞。
+- **网格判定**：走格子 / 截断 / BFS 死局判定全部基于数据（C# RuleState，经 LevelState 适配），不使用物理碰撞；GridSystem 只承载场景网格数据。
 - **头/尾视觉**：身体中段=`PlayerCells` 管道瓦片自动拼直/弯；头=阿吉精灵表（4 方向 × 移动/停留帧）、尾=查理贴图固定在起点 S，二者为独立 Sprite（`PlayerFx`），运行期驱动。
 - **剧情演出**：部分关卡带 AVG 对话（进关 / 胜利 / 失败触发点可选挂剧情），数据在 `Resources/Dialogue/`，覆盖层运行时懒实例。
 
