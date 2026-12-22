@@ -166,7 +166,8 @@
 | ---- | ---- | ---- |
 | Autoload | `Scripts/Autoload/` + `Scenes/UI/ButtonAudio.tscn` / `Scenes/Audio/SfxManager.tscn` | 构建身份 / 用户目录迁移 / 顶层状态 / 信号总线 / 存档 / 设置与隐私同意 / 遥测 / 按钮音 / 玩法音效 |
 | 规则适配层 | `Scripts/Systems/LevelState.gd` | 转发 C# `RuleState` 并同步 trail / max_len / steps 等表现字段；规则唯一实现在 `Scripts/Algorithms/`，**改规则先改 C#** |
-| 表现层 | `Scripts/Systems/Level.gd` | 场景节点 / 动画 / HUD / 剧情 / 输入；只做表现同步，不另写一套规则 |
+| 表现层 | `Scripts/Systems/Level.gd` + `LevelBoardBuilder.gd` / `LevelActorView.gd` / `LevelFx.gd` / `LevelOverlayFlow.gd` / `LevelTelemetryRecorder.gd` | Level 只做流程编排与输入锁；helper 分司盘面/角色视图/特效/覆盖层/遥测，只做表现同步，不另写一套规则 |
+| 装饰表现 | `Scripts/Systems/LevelDecorator.gd` + `DecorPreset.gd` / `DecorGround.gd` / `DecorProps.gd` / `DecorAtmosphere.gd` / `DecorState.gd` / `DecorTextures.gd` | 入口保留公开 API 与快照字段；预设、地表、道具遮挡、氛围、纹理分别维护 |
 | 网格数据 | `Scripts/Systems/GridSystem.gd` | 只承载关卡场景网格数据（地板 / 障碍 / 占格字段）；不参与规则判定，旧 GDScript 判定方法仅作历史对照 |
 | 剧情层 | `Scripts/Systems/DialogueOverlay.gd` + `Scenes/Dialogue/` | AVG 覆盖层（运行时懒实例） |
 | 实体 | `Scripts/Entities/` + `Scenes/Entities/` | CellEntity 基类 + PlayerSpawn / Food / Goal / Mechanism |
@@ -175,11 +176,11 @@
 | 资源 | `Resources/Config/` / `Resources/Dialogue/` | `Balance.tres`（唯一数值 .tres）/ 剧情 JSON |
 | 关卡 | `Scenes/Levels/Level_<nn>_<名>.tscn` | **每关一个场景，直编**；`LevelTemplate.tscn` 为模板 |
 | 工具 | `tools/` | headless 生成 / 迁移 / 校验 / 求解器（`LevelSolver`），不参与游戏运行 |
-| 算法与规则 | `Scripts/Algorithms/`（C#） | 规则唯一实现 / 网格模型 / 搜索 / 生成 / 评分；不访问节点 / 场景 / 信号 |
+| 算法与规则 | `Scripts/Algorithms/`（C#） | `RuleKernel` 为移动/生长/死局/BFS 共享纯规则内核，`RuleState` 持运行态与对外契约；`ExactBfsSolver` 按 `.Bfs/.AStar/.StateCache`、`GenerationService`、演化/拓扑大类按职责拆 partial；不访问节点 / 场景 / 信号 |
 | Motif 2.0 组合 | `Scripts/Algorithms/Generation/Motifs/` + `MotifComposer.cs` | 8 类结构 gadget、端口 / 前后置、ProtectedFill、FillValidator；hard / expert **当前临时**复用 L6 / L7 锚点（待参数化环岛 gadget 替换）；只产出舞台，节点仍由重放提取 |
 | 验收面板 | `tools/AcceptancePanel.tscn` + `AcceptanceRunner.cs` | 编辑器内 F6 可操作：Motif 跑批 / L1–L7 校准 / 报告保存 / 指定 seed 试玩 |
 | 算法分析（v6.2） | `Scripts/Algorithms/Analysis/` | 目的节点 DAG / 拓扑层 / 抽象多重解 / `SolutionAnalysis`；纯数据，不访问节点 |
-| 测试 | `tests/` | 引擎内 headless：`tests/core/` C# 断言场景 + `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
+| 测试 | `tests/` | 引擎内 headless：`tests/core/CoreTests*.cs` 按主题 partial（入口 `CoreTests.tscn` 不变）+ `RuleKernelParityTests`（规则对拍）+ `tests/fixtures/` 快照；未引入 GUT 等外部框架 |
 | 美术 / 音频 | `Art/` / `Audio/` / `UI/` | 正式资源 + 占位；登记见开发文档 §3.9 |
 
 ---
