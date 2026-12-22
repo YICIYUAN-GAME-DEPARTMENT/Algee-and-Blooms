@@ -12,6 +12,9 @@
   - 资源导入（改动脚本/svg 后必跑，验证解析）：`godot --headless --path . --import`
   - 带参数：`godot --headless --path . res://tools/X.tscn -- --tres-only`
   - 关卡可解性/路线：`godot --headless --path . res://tools/LevelSolver.tscn`
+  - 统一回归（提交前优先）：`powershell -ExecutionPolicy Bypass -File tools/RunRegression.ps1 -Suite fast`（约 20 秒；5 个规则/契约/快照/整流程场景）或 `-Suite full`（追加 `CoreTests`、`EvolutionTests`，约 5–6 分钟）。脚本先构建 `Growth.csproj` 与 `--import`，用临时 `APPDATA` 隔离 `user://`，日志目录打印后保留。
+  - 表现快照：`PresentationSnapshotTests.tscn` 固定 `--fixed-fps 60`；只在有意改变表现并核对 diff 后用 `RunRegression.ps1 -Suite fast -UpdateSnapshots` 更新 `tests/fixtures/presentation_snapshots.json`，然后复查 fixture。`LevelFlowTests.tscn` 也需要 `--fixed-fps 60`，只在其测试进程内断开 `SfxManager` 的事件订阅以免退出期音频残留，勿改成生产行为。
+  - 回归脚本只豁免既有退出期精确误差行 `ERROR: Lambda capture at index 0 was freed. Passed "null" instead.`；其他任何 `ERROR` / `SCRIPT ERROR` 都判失败。测试日志与退出噪声不要用另写的清理脚本绕过（本机安全策略禁止在 cwd 外递归 `Remove-Item`）。
   - Motif / 环岛生成跑批：`godot --headless --path . res://tools/GeneratorBench.tscn -- --mode=abstract --generator=motif --seeds=100 --tiers=normal,hard,expert`（hard/expert 走 L6/L7 锚点，单 seed 约 2–3s）
   - 临时验证兜底：`--quit-after 120`
 - **长跑批防坑（300+ seeds）**：工具脚本会反复 `new RuleState()` / `new ExactBfsSolver()`；这两个 C# `RefCounted` 脚本必须在主线程先 `GD.Load` / `preload` 并保持引用，否则原生脚本缓存可能被回收，触发 `script.is_null()` 崩溃。`tools/GeneratorBench.cs` 与 `tools/AcceptancePanel.gd` 已内置；新工具照做。

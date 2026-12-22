@@ -84,6 +84,9 @@
 - **命名**：类 / 方法 / 公共成员 PascalCase，私有字段 `_camelCase`；文件与主类同名。
 - **热路径**：只用纯 C# 类型（`Cell` / `List<Cell>` / `Span`），结束才转 `Godot.Collections`；禁止在生成 / 求解热路径 `new Dictionary`。
 - **数据契约**：统一 `System.Text.Json` + `SnakeCaseLower`，`Cell` 用 `[x, y]`；新增字段必须保证旧 JSON 可反序列化。
+- **规则结果（2026-12-23）**：`RuleState.StepOutcome.Events` 是单步规范结果，顺序固定为 `Moved/Truncated → FoodEaten → Grew → Won/Deadlocked`；旧 `Accepted/...` 字段只能从事件列表派生，不得另设一套赋值真相。新增规则结果须同步 `RuleStepEvent.cs`、`RuleState.Step` 字典的 `events`、`LevelState._parse_step_event` 与 `Level._step` 消费者，并补契约测试；表现层按事件顺序编排，不在 GDScript 重新推理规则。
+- **关卡规格（2026-12-23）**：`LevelSpec` 字段变更必须同步 `LevelSpecOps.Clone/Normalize/Validate` 与 `LevelSpecOpsDocument`；现役 GDScript 关卡链路只经 `LevelSpecAdapter.gd` 读取/构造，禁止在各调用点手写字段克隆或默认值（归档旧模块除外）。`RuleState.SetupFromSpec` 是权威入口，旧 13 参 `Setup` 只作兼容包装。
+- **生成门面与诊断（2026-12-23）**：`GenerationJob` 是公开门面；演化主线走 `EvolutionGenerationJob`，旧模型兼容走 `LegacyGenerationJob`，不要在现役调用点直接拼装旧任务或直接调 `FlowerEvolutionGenerator.Generate` 绕过门面。V6 / Interaction 诊断只能经 `GenerationDiagnostics` / `GenerationService` 开关附加（默认仅 QA/editor），不得参与玩家可见分值；改诊断时保证关闭路径的 `spec` / `route` / 玩法指标不变。
 - **降级**：算法异常 / 超预算必须降级（返回存档最优 / `UNKNOWN`），不得崩溃游戏；生成路线必须经 `RuleState` 重放校验。
 - **依赖**：不引入 NuGet 包；C# 提交根 `.csproj`，`bin/obj` 不入库。
 - **拆分**：状态共享多的大类用 `主类名.职责.cs` 的同 namespace partial 文件承载；不得借 partial 新增全局可变状态或改变调用顺序。
