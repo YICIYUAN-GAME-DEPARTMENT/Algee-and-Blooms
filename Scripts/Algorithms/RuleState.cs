@@ -407,13 +407,13 @@ public partial class RuleState : RefCounted
         return ToGodotArray(GetClaimedCellsInternal());
     }
 
-    /// <summary>未来还将覆盖但暂未轮到下次生长的地板格（coverStep > _g + 1，排除已占格）。</summary>
+    /// <summary>未来还将覆盖但暂未轮到下次生长的地板格（coverStep > _g + 1，或被未凋谢花丛压住的覆盖格，排除已占格）。</summary>
     public Godot.Collections.Array GetFutureRangeCells()
     {
         var outCells = new List<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value > _g + 1 && !_mechCells.Contains(kv.Key))
+            if (!_mechCells.Contains(kv.Key) && (kv.Value > _g + 1 || IsUnwiltedBloom(kv.Key)))
             {
                 outCells.Add(kv.Key);
             }

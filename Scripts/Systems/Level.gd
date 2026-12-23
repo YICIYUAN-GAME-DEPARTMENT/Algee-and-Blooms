@@ -403,9 +403,10 @@ func _sync_wilting_blooms() -> void:
 	_board.paint_wilting_layers(_initial_wilting_cells, state.get_wilted_cells())
 
 
-## 响应单格凋谢事件（重涂双层瓦片并播放枯叶粒子反馈，不判定规则）。
+## 响应单格凋谢事件（重涂双层瓦片、刷新机关预警层并播放枯叶粒子反馈，不判定规则）。
 func _apply_wilted_fx(cell: Vector2i) -> void:
 	_sync_wilting_blooms()
+	_sync_all_mech_layers()
 	_fx.play_wilt_fx(cell, _is_reduced_motion())
 
 

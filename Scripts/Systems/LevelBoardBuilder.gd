@@ -121,6 +121,7 @@ func ensure_wilting_layers() -> void:
 			_world.move_child(_wilting_blooms_layer, _obstacles.get_index() + 1)
 	if _wilting_blooms_layer.tile_set == null:
 		_wilting_blooms_layer.tile_set = TERRAIN_WILTING
+	_wilting_blooms_layer.z_index = -1
 	if _wilting_wilted_layer == null:
 		_wilting_wilted_layer = _world.get_node_or_null("WiltingWiltedLayer") as TileMapLayer
 	if _wilting_wilted_layer == null:
@@ -128,7 +129,13 @@ func ensure_wilting_layers() -> void:
 		_wilting_wilted_layer.name = "WiltingWiltedLayer"
 		_world.add_child(_wilting_wilted_layer)
 	_wilting_wilted_layer.tile_set = _wilting_blooms_layer.tile_set
-	_world.move_child(_wilting_wilted_layer, _wilting_blooms_layer.get_index())
+	_wilting_wilted_layer.z_index = -1
+	var mech_next := _world.get_node_or_null("MechNextLayer")
+	var target_idx := mech_next.get_index() if mech_next != null else _wilting_blooms_layer.get_index()
+	if _wilting_wilted_layer.get_index() < target_idx:
+		target_idx -= 1
+	if _wilting_wilted_layer.get_index() != target_idx:
+		_world.move_child(_wilting_wilted_layer, target_idx)
 
 
 ## 同步凋谢花丛双层表现：完好格画在 WiltingBlooms（row 0），已凋谢格画在 WiltingWiltedLayer（row 1）。
