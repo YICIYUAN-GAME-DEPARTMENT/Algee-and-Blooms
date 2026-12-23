@@ -15,7 +15,7 @@
 3. **目录职责：** 按 [开发文档](../../开发文档.md) §3.4 放置（`Resources/Config/`、`Art/*`、`Audio/*`），禁止散落根目录。
 4. **命名：** [开发文档](../../开发文档.md) §3.3 统一前缀（`CHR`/`TILE`/`UI`/`SFX`/`MUS`）+ 名称 + 序号。
 5. **数值调整：** 打开 `Resources/Config/Balance.tres` 在 Inspector 修改；初始 L / ΔL / 生长步数必须与功能需求文档 §7 一致，改后需走变更流程（同步文档）。
-6. **Git LFS：** 大资源（png/wav/ogg 等）走 LFS（§3.8，`.gitattributes` 已按扩展名追踪）。提交用 `asset` 前缀并注明 A-xx；文本类永不入 LFS。
+6. **Git LFS：** 大资源（png/wav/ogg 等）走 LFS（§3.8，`.gitattributes` 已按扩展名追踪）。AGENT 只在用户指定的本任务分支 `git add -- <file>` 并提交（`asset` 前缀 + A-xx）；文本类永不入 LFS。不执行 `git lfs install/pull/track/migrate`，不 push、不创建或合并 PR；只读核对 `git lfs ls-files` 可做。完整边界见 [collaboration-rules §0](../rules/collaboration-rules.md) 与 §4。
 7. **资产登记：** 美术/音频新资源登记到 [开发文档](../../开发文档.md) §3.9 资产清单，避免重复。
 8. **占位资源：** 美术未定稿时使用纯色贴图/单贴图占位；贴图就绪后替换。
 

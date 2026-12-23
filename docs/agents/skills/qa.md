@@ -18,6 +18,7 @@
    - 项目能 F5 启动到 `MainMenu.tscn` 无报错
    - 9 个 Autoload（BuildInfo / UserData / GameManager / EventManager / SaveManager / SettingsManager / Telemetry / ButtonAudio / SfxManager）加载成功
    - 自动化回归：先跑 `powershell -ExecutionPolicy Bypass -File tools/RunRegression.ps1 -Suite fast`；改动规则 / 求解器 / 生成链 / 场景表现或提交前跑 `-Suite full`。通过标准是脚本退出码 0（唯一既有 Lambda 退出噪声由脚本精确豁免），细则见 [开发文档 §5.7](../../开发文档.md#57-自动化回归与-headless-入口2026-12-23)。
+   - **Git 边界（强制）：** QA 只做只读检查与测试报告；修复只可在本任务指定分支提交。发现回归或环境问题只提醒用户处理，不自行切/建/删分支、pull/merge/rebase/reset/revert、push、创建或合并 PR（见 [collaboration-rules §0](../rules/collaboration-rules.md)）。
    - 改动的场景能正常打开（无 `.tscn` 解析错误）
 3. **功能回归：** 逐条对照 [功能需求文档.md](../../design/功能需求文档.md) §8 验收标准（C-01..C-19 + C-Lnn，含剧情 C-15..C-19）跑关卡；数值对照 §7。
 4. **死局/BFS 专项：** 构造死局场景（无通路）确认自动判负；构造占格冲突场景确认"跳过但 lv+1、后续再占"（C-08）；确认动画锁输入（C-09）；可用 `tools/LevelSolver.tscn` 对关卡做可解性 / 最短路线交叉验证。
