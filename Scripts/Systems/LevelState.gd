@@ -21,6 +21,7 @@ class StepEvent:
 		MOVED,
 		TRUNCATED,
 		FOOD_EATEN,
+		WILTED,
 		GREW,
 		WON,
 		DEADLOCKED,
@@ -148,6 +149,8 @@ func _parse_step_event(raw: Dictionary) -> StepEvent:
 			event.kind = StepEvent.Kind.TRUNCATED
 		"food_eaten":
 			event.kind = StepEvent.Kind.FOOD_EATEN
+		"wilted":
+			event.kind = StepEvent.Kind.WILTED
 		"grew":
 			event.kind = StepEvent.Kind.GREW
 		"won":
@@ -186,6 +189,15 @@ func get_future_range_cells() -> Array[Vector2i]:
 func get_next_growth_cells() -> Array[Vector2i]:
 	_ensure_core()
 	var cells: Array = _core.call("GetNextGrowthCells")
+	var out: Array[Vector2i] = []
+	out.assign(cells)
+	return out
+
+
+## 当前已凋谢的 B 格（供表现层开局同步 / 测试核对）
+func get_wilted_cells() -> Array[Vector2i]:
+	_ensure_core()
+	var cells: Array = _core.call("GetWiltedCells")
 	var out: Array[Vector2i] = []
 	out.assign(cells)
 	return out

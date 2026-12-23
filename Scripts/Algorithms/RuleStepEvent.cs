@@ -11,6 +11,7 @@ internal enum RuleEventKind
     Moved,
     Truncated,
     FoodEaten,
+    Wilted,
     Grew,
     Won,
     Deadlocked,
@@ -44,6 +45,8 @@ internal readonly struct RuleEvent
     public static RuleEvent Truncated(Cell cell) => new(RuleEventKind.Truncated, cell, null, "");
 
     public static RuleEvent FoodEaten(Cell cell) => new(RuleEventKind.FoodEaten, cell, null, "");
+
+    public static RuleEvent Wilted(Cell cell) => new(RuleEventKind.Wilted, cell, null, "");
 
     public static RuleEvent Grew(List<Cell> addedMechCells) =>
         new(RuleEventKind.Grew, Cell.Zero, addedMechCells, "");

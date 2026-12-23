@@ -20,6 +20,7 @@ public partial class ExactBfsSolver : RefCounted
     {
         public int TrailId;
         public int FoodMask;
+        public int WiltedMask;
         public ulong ShieldedMask;
         public MechanismState Mechanism;
         public int Phase;
@@ -38,13 +39,15 @@ public partial class ExactBfsSolver : RefCounted
     {
         private readonly int _trailId;
         private readonly int _foodMask;
+        private readonly int _wiltedMask;
         private readonly MechanismState _mechanism;
         private readonly int _phase;
 
-        public StateKey(int trailId, int foodMask, MechanismState mechanism, int phase)
+        public StateKey(int trailId, int foodMask, int wiltedMask, MechanismState mechanism, int phase)
         {
             _trailId = trailId;
             _foodMask = foodMask;
+            _wiltedMask = wiltedMask;
             _mechanism = mechanism;
             _phase = phase;
         }
@@ -53,6 +56,7 @@ public partial class ExactBfsSolver : RefCounted
         {
             return _trailId == other._trailId
                 && _foodMask == other._foodMask
+                && _wiltedMask == other._wiltedMask
                 && _mechanism.Equals(other._mechanism)
                 && _phase == other._phase;
         }
@@ -66,6 +70,7 @@ public partial class ExactBfsSolver : RefCounted
                 int h = (int)2166136261;
                 h = (h ^ _trailId) * 16777619;
                 h = (h ^ _foodMask) * 16777619;
+                h = (h ^ _wiltedMask) * 16777619;
                 h = (h ^ _mechanism.Growth) * 16777619;
                 h = (h ^ _mechanism.ShieldVersion) * 16777619;
                 h = (h ^ _phase) * 16777619;
@@ -82,6 +87,10 @@ public partial class ExactBfsSolver : RefCounted
     private readonly Dictionary<Cell, int> _coverIndex = new();
     private readonly List<Cell> _foodCells = new();
     private readonly Dictionary<Cell, int> _foodIndex = new();
+    private readonly List<Cell> _wiltingCells = new();
+    private readonly Dictionary<Cell, int> _wiltingIndex = new();
+    private readonly HashSet<Cell> _allWiltingCells = new();
+    private ulong _initialShieldMask;
     private int _initialMaxLen = 3;
     private int _foodLenGain = 2;
     private int _interval = 6;
@@ -133,6 +142,25 @@ public partial class ExactBfsSolver : RefCounted
         {
             _foodIndex[f] = _foodCells.Count;
             _foodCells.Add(f);
+        }
+
+        // 只为落在机关覆盖范围内（且非障碍）的有效 B 格分配 WiltedMask bit。
+        _wiltingCells.Clear();
+        _wiltingIndex.Clear();
+        _allWiltingCells.Clear();
+        _initialShieldMask = 0UL;
+        foreach (Cell b in state.InitialWiltingList)
+        {
+            _allWiltingCells.Add(b);
+            if (_coverIndex.TryGetValue(b, out int ci))
+            {
+                _wiltingIndex[b] = _wiltingCells.Count;
+                _wiltingCells.Add(b);
+                if (RuleKernel.IsShieldedAfterGrowth(_coverStep, b, 0))
+                {
+                    _initialShieldMask |= 1UL << ci;
+                }
+            }
         }
 
         _connCache.Clear();
@@ -276,7 +304,7 @@ public partial class ExactBfsSolver : RefCounted
         var blocked = new HashSet<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value <= 0)
+            if (kv.Value <= 0 && !_allWiltingCells.Contains(kv.Key))
             {
                 blocked.Add(kv.Key);
             }
@@ -305,6 +333,6 @@ public partial class ExactBfsSolver : RefCounted
     // ── 结果 ──────────────────────────────────────────────────
     private StateKey Key(SearchState s)
     {
-        return new StateKey(s.TrailId, s.FoodMask, s.Mechanism, s.Phase);
+        return new StateKey(s.TrailId, s.FoodMask, s.WiltedMask, s.Mechanism, s.Phase);
     }
 }

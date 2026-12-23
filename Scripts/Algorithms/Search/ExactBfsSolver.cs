@@ -40,16 +40,26 @@ public partial class ExactBfsSolver : RefCounted
         {
             return Result("UNKNOWN", 0, "机关覆盖格超过 63，当前位图模型不支持");
         }
+        if (_wiltingCells.Count > 8)
+        {
+            return Result("UNKNOWN", 0, "有效凋谢花丛超过 8 个，当前位图模型不支持");
+        }
         if (!NecessaryPass())
         {
             return Result("UNSOLVABLE", 0, "静态闭包失败");
         }
 
         int root = InitTrail(_spawn);
-        var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
+        var start = new SearchState
+        {
+            TrailId = root,
+            MaxLen = _initialMaxLen,
+            ShieldedMask = _initialShieldMask,
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+        };
 
         // 开局死局检查（与游戏 _ready 末尾一致）
-        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
+        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, _initialShieldMask))
         {
             return Result("UNSOLVABLE", 0, "开局死局");
         }
@@ -143,6 +153,11 @@ public partial class ExactBfsSolver : RefCounted
             result.Reason = "机关覆盖格超过 63，当前位图模型不支持";
             return FinishExistence(result, t0);
         }
+        if (_wiltingCells.Count > 8)
+        {
+            result.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            return FinishExistence(result, t0);
+        }
         if (_spawn.Equals(_goal))
         {
             result.Status = ExistenceResult.Solvable;
@@ -166,7 +181,7 @@ public partial class ExactBfsSolver : RefCounted
         }
 
         int root = InitTrail(_spawn);
-        if (!AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
+        if (!AliveAfterMove(root, 0, _initialMaxLen, 0, _initialShieldMask))
         {
             result.Status = ExistenceResult.Unsolvable;
             result.States = 1;
@@ -174,7 +189,13 @@ public partial class ExactBfsSolver : RefCounted
             return FinishExistence(result, t0);
         }
 
-        var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
+        var start = new SearchState
+        {
+            TrailId = root,
+            MaxLen = _initialMaxLen,
+            ShieldedMask = _initialShieldMask,
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+        };
         var states = new List<SearchState> { start };
         var costs = new List<int> { 0 };
         var keys = new List<StateKey> { Key(start) };
@@ -329,6 +350,12 @@ public partial class ExactBfsSolver : RefCounted
             report.Reason = "机关覆盖格超过 63，当前位图模型不支持";
             return Finish(report, t0);
         }
+        if (_wiltingCells.Count > 8)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            return Finish(report, t0);
+        }
         if (!NecessaryPass())
         {
             report.Status = "UNSOLVABLE";
@@ -349,10 +376,16 @@ public partial class ExactBfsSolver : RefCounted
         }
 
         int root = InitTrail(_spawn);
-        var start = new SearchState { TrailId = root, MaxLen = _initialMaxLen };
+        var start = new SearchState
+        {
+            TrailId = root,
+            MaxLen = _initialMaxLen,
+            ShieldedMask = _initialShieldMask,
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+        };
         StateKey startKey = Key(start);
 
-        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, 0UL))
+        if (!_spawn.Equals(_goal) && !AliveAfterMove(root, 0, _initialMaxLen, 0, _initialShieldMask))
         {
             report.Status = "UNSOLVABLE";
             report.Exhaustive = true;

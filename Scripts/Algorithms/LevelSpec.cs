@@ -30,6 +30,8 @@ public sealed class LevelSpec
     public List<Cell> Foods { get; set; } = new();
     public List<Cell> MechCenters { get; set; } = new();
     public List<int> MechInitialLevels { get; set; } = new();
+    /// <summary>机关 B：凋谢阻挡花丛（单格独立；可选，默认空列表以兼容旧 JSON）。</summary>
+    public List<Cell> WiltingCells { get; set; } = new();
     public int InitialMaxLen { get; set; } = 3;
     public int FoodLenGain { get; set; } = 2;
     public int GrowthInterval { get; set; } = 6;

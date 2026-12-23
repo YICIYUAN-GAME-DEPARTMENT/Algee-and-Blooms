@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://buqsecenef4xu" path="res://Art/Backdrops/BG.png" id="2_mm6ix"]
 [ext_resource type="TileSet" uid="uid://dbo1r0lej0lvf" path="res://Art/Tiles/TerrainWall.tres" id="3_asxnk"]
 [ext_resource type="PackedScene" uid="uid://brrve022q1vwa" path="res://Scenes/UI/LevelHUD.tscn" id="3_hud"]
+[ext_resource type="TileSet" path="res://Art/Tiles/TerrainWilting.tres" id="3_wilting"]
 [ext_resource type="TileSet" uid="uid://dt67is7gr5ute" path="res://Art/Tiles/TerrainMech.tres" id="4_mm6ix"]
 [ext_resource type="TileSet" uid="uid://p6tsn13h62ix" path="res://Art/Tiles/PlayerSnek.tres" id="5_n4ce2"]
 [ext_resource type="PackedScene" uid="uid://h0x68v0j1hvl" path="res://Scenes/Entities/PlayerSpawn.tscn" id="5_pj3xo"]
@@ -27,6 +28,9 @@ tile_set = ExtResource("2_floor")
 
 [node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1559005235]
 tile_set = ExtResource("3_asxnk")
+
+[node name="WiltingBlooms" type="TileMapLayer" parent="World"]
+tile_set = ExtResource("3_wilting")
 
 [node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
 

@@ -35,6 +35,7 @@ public static class LevelSpecOps
             Foods = CopyList(source.Foods),
             MechCenters = CopyList(source.MechCenters),
             MechInitialLevels = source.MechInitialLevels == null ? new List<int>() : new List<int>(source.MechInitialLevels),
+            WiltingCells = CopyList(source.WiltingCells),
             InitialMaxLen = source.InitialMaxLen,
             FoodLenGain = source.FoodLenGain,
             GrowthInterval = source.GrowthInterval,
@@ -66,6 +67,7 @@ public static class LevelSpecOps
         spec.Foods ??= new List<Cell>();
         spec.MechCenters ??= new List<Cell>();
         spec.MechInitialLevels ??= new List<int>();
+        spec.WiltingCells ??= new List<Cell>();
         spec.Tags ??= new List<string>();
         spec.TagEvidence ??= new Dictionary<string, string>();
         return spec;
@@ -101,6 +103,7 @@ public static class LevelSpecOps
         RequireNonNull(errors, spec.Foods, "foods");
         RequireNonNull(errors, spec.MechCenters, "mech_centers");
         RequireNonNull(errors, spec.MechInitialLevels, "mech_initial_levels");
+        RequireNonNull(errors, spec.WiltingCells, "wilting_cells");
         RequireNonNull(errors, spec.Tags, "tags");
         RequireNonNull(errors, spec.TagEvidence, "tag_evidence");
         return errors.ToArray();

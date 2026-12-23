@@ -234,6 +234,13 @@ func play_win_fx(goal: Goal, reduced_motion: bool) -> void:
 			tw.parallel().tween_property(goal_sp, "modulate", Color.WHITE, 0.24)
 
 
+## 凋谢花丛被踩踏时的枯叶/孢子轻爆散反馈（TileMapLayer 切帧的瞬时手感补充）。
+func play_wilt_fx(cell: Vector2i, reduced_motion: bool) -> void:
+	if reduced_motion:
+		return
+	spawn_particle_burst(GridMetrics.cell_center(cell), Color(0.56, 0.72, 0.54, 0.9), Color(0.62, 0.54, 0.44, 0.0), 8, 0.34, 0.0)
+
+
 ## 与 LevelActorView._endpoint_col 同口径的端点列（6=E 7=W 8=S 9=N），供软管延伸临时贴图选片。
 func _endpoint_col(d: Vector2i) -> Vector2i:
 	match d:

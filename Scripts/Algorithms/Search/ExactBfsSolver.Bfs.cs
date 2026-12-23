@@ -34,6 +34,7 @@ public partial class ExactBfsSolver : RefCounted
 
         int nt;
         int foodMask = s.FoodMask;
+        int wiltedMask = s.WiltedMask;
         int ml = s.MaxLen;
 
         if (kind == RuleKernel.RuleMoveKind.Body)
@@ -59,6 +60,10 @@ public partial class ExactBfsSolver : RefCounted
                     foodMask |= bit;
                     ml = RuleKernel.MaxLenAfterFood(ml, _foodLenGain);
                 }
+            }
+            if (_wiltingIndex.TryGetValue(next, out int wi))
+            {
+                wiltedMask |= 1 << wi;
             }
         }
 
@@ -86,6 +91,19 @@ public partial class ExactBfsSolver : RefCounted
                     cur = _tnParent[cur];
                 }
             }
+            for (int wi = 0; wi < _wiltingCells.Count; wi++)
+            {
+                if ((wiltedMask & (1 << wi)) != 0)
+                {
+                    continue;
+                }
+                Cell b = _wiltingCells[wi];
+                if (_coverIndex.TryGetValue(b, out int ci)
+                    && RuleKernel.IsShieldedAfterGrowth(_coverStep, b, ng))
+                {
+                    nShield |= 1UL << ci;
+                }
+            }
             nVersion = ShieldVersionOf(nShield);
         }
 
@@ -100,6 +118,7 @@ public partial class ExactBfsSolver : RefCounted
         {
             TrailId = nt,
             FoodMask = foodMask,
+            WiltedMask = wiltedMask,
             ShieldedMask = nShield,
             Mechanism = new MechanismState(ng, nVersion),
             Phase = phase,

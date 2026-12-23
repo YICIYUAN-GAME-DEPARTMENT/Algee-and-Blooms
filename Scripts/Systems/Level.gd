@@ -67,6 +67,8 @@ var _board_origin := Vector2i.ZERO
 var _board_size := Vector2i.ZERO
 
 var _mechanisms: Array = []
+## 关卡开局凋谢花丛格（手编关取自 WiltingBlooms 图层 / 随机关取自 LevelSpec）
+var _initial_wilting_cells: Array[Vector2i] = []
 var _foods: Array = []
 ## 关卡开局食物格（快照用；_foods 会被吃食物移除，不能当初始数据）
 var _initial_food_cells: Array[Vector2i] = []
@@ -131,6 +133,7 @@ var _generated_route_pending := false
 
 @onready var _ground: TileMapLayer = $World/Ground
 @onready var _obstacles: TileMapLayer = $World/Obstacles
+@onready var _wilting_blooms_layer: TileMapLayer = get_node_or_null("World/WiltingBlooms") as TileMapLayer
 @onready var _mechanism_cells_layer: TileMapLayer = $World/MechanismCells
 @onready var _player_cells: TileMapLayer = $World/PlayerCells
 @onready var _player_fx: Node2D = $World/PlayerFx
@@ -143,7 +146,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	_board.bind($World as Node2D, _ground, _obstacles, _mechanism_cells_layer, _player_cells,
-			_actor_view.clear_preview_layers)
+			_actor_view.clear_preview_layers, _wilting_blooms_layer)
 	generated_active = GameManager.generated_mode and not GameManager.generated_spec_json.is_empty()
 	if generated_active:
 		_build_generated_board()
@@ -290,7 +293,7 @@ func _build_generated_board() -> void:
 	story_fail = ""
 
 
-## 自动地图范围 = Ground/Obstacles 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
+## 自动地图范围 = Ground/Obstacles/WiltingBlooms 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
 ## 完全空白时退回 map_size 默认区（0,0 起）。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func _compute_board_rect() -> void:
@@ -339,15 +342,24 @@ func _place_player() -> void:
 	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
 	_growth_interval = growth_interval
 	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
+	var wilting_cells: Array[Vector2i] = []
 	if not generated_active:
+		if _wilting_blooms_layer != null:
+			for c: Vector2i in _wilting_blooms_layer.get_used_cells():
+				wilting_cells.append(c)
+		_initial_wilting_cells = wilting_cells.duplicate()
 		_level_spec = LevelSpecAdapter.from_handmade(level_id, level_name, grid, _spawn.cell, _goal.cell,
-				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap)
+				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap,
+				wilting_cells)
+	else:
+		_initial_wilting_cells = _level_spec.wilting_cells() if _level_spec != null else []
 	if _level_spec == null or not _level_spec.is_valid():
 		push_error("Level: 关卡 LevelSpec 校验失败：%s" % ("未构建" if _level_spec == null else _level_spec.error))
 		return
 	state.setup_from_spec(_level_spec)
 	_telemetry.reset_route()
 	var added := state.start()
+	_sync_wilting_blooms()
 	if not GameManager.automation_run:
 		_telemetry.begin_attempt(level_id, level_name, generated_active)
 	_hud.set_growth_visible(state.has_mechanisms())
@@ -382,6 +394,19 @@ func _sync_mech_levels() -> void:
 	if _mechanisms.is_empty():
 		return
 	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_claimed_cells())
+
+
+## 同步凋谢花丛双层瓦片表现（完好层 + 枯萎底痕层）。
+func _sync_wilting_blooms() -> void:
+	if _initial_wilting_cells.is_empty():
+		return
+	_board.paint_wilting_layers(_initial_wilting_cells, state.get_wilted_cells())
+
+
+## 响应单格凋谢事件（重涂双层瓦片并播放枯叶粒子反馈，不判定规则）。
+func _apply_wilted_fx(cell: Vector2i) -> void:
+	_sync_wilting_blooms()
+	_fx.play_wilt_fx(cell, _is_reduced_motion())
 
 
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
@@ -500,6 +525,8 @@ func _step(dir: Vector2i) -> void:
 				_update_hud()
 				hud_updated = true
 				_hud.pulse_length_gain()
+			LevelState.StepEvent.Kind.WILTED:
+				_apply_wilted_fx(event.cell)
 			LevelState.StepEvent.Kind.GREW:
 				if not hud_updated:
 					_update_hud()

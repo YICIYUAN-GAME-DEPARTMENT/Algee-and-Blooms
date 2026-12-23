@@ -1,0 +1,13 @@
+[gd_resource type="TileSet" format=3 uid="uid://di2vrm86682md"]
+
+[ext_resource type="Texture2D" uid="uid://doynp3d4861lj" path="res://Art/Tiles/terrain_wilting.svg" id="1_wilting"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_wilting"]
+texture = ExtResource("1_wilting")
+texture_region_size = Vector2i(96, 96)
+0:0/0 = 0
+0:1/0 = 0
+
+[resource]
+tile_size = Vector2i(96, 96)
+sources/0 = SubResource("TileSetAtlasSource_wilting")

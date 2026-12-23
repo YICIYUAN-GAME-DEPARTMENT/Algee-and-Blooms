@@ -63,7 +63,8 @@ public partial class LevelSpecOpsDocument : RefCounted
         int initialMaxLen,
         int growthInterval,
         int foodLenGain,
-        int mechanismCap)
+        int mechanismCap,
+        Godot.Collections.Array wiltingCells = null)
     {
         Loaded = false;
         try
@@ -95,6 +96,7 @@ public partial class LevelSpecOpsDocument : RefCounted
             CopyCells(foods, spec.Foods);
             CopyCells(mechCenters, spec.MechCenters);
             CopyInts(mechInitialLevels, spec.MechInitialLevels);
+            CopyCells(wiltingCells, spec.WiltingCells);
             LevelSpecOps.Normalize(spec);
             string[] errors = LevelSpecOps.Validate(spec);
             if (errors.Length > 0)
@@ -131,6 +133,7 @@ public partial class LevelSpecOpsDocument : RefCounted
     public Godot.Collections.Array GetFoodCells() => ToVectorArray(Spec.Foods);
     public Godot.Collections.Array GetMechCenters() => ToVectorArray(Spec.MechCenters);
     public Godot.Collections.Array GetMechInitialLevels() => ToIntArray(Spec.MechInitialLevels);
+    public Godot.Collections.Array GetWiltingCells() => ToVectorArray(Spec.WiltingCells);
 
     /// <summary>规范 LevelSpec JSON（字段名 = snake_case，与 LevelSpec.ToJson 完全一致）。</summary>
     public string ToJson() => Spec.ToJson();
@@ -161,6 +164,7 @@ public partial class LevelSpecOpsDocument : RefCounted
             { "foods", ToCellPairs(spec.Foods) },
             { "mech_centers", ToCellPairs(spec.MechCenters) },
             { "mech_initial_levels", ToIntArray(spec.MechInitialLevels) },
+            { "wilting_cells", ToCellPairs(spec.WiltingCells) },
             { "initial_max_len", spec.InitialMaxLen },
             { "food_len_gain", spec.FoodLenGain },
             { "growth_interval", spec.GrowthInterval },

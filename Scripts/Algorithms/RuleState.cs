@@ -20,6 +20,9 @@ public partial class RuleState : RefCounted
     private readonly HashSet<Cell> _initialFoods = new();
     private readonly List<Cell> _initialFoodList = new();
     private readonly HashSet<Cell> _foods = new();
+    private readonly HashSet<Cell> _initialWiltingCells = new();
+    private readonly List<Cell> _initialWiltingList = new();
+    private readonly HashSet<Cell> _wiltedCells = new();
     private readonly HashSet<Cell> _mechCells = new();
     private readonly HashSet<Cell> _shielded = new();
     private readonly Dictionary<Cell, int> _coverStep = new();
@@ -72,6 +75,9 @@ public partial class RuleState : RefCounted
     internal Cell Goal => _goal;
     internal IReadOnlyList<Cell> InitialFoodList => _initialFoodList;
     internal IReadOnlyCollection<Cell> InitialFoods => _initialFoods;
+    internal IReadOnlyList<Cell> InitialWiltingList => _initialWiltingList;
+    internal IReadOnlyCollection<Cell> InitialWiltingCells => _initialWiltingCells;
+    internal IReadOnlyCollection<Cell> WiltedCells => _wiltedCells;
     internal IReadOnlyDictionary<Cell, int> CoverSteps => _coverStep;
     internal int InitialMaxLen => _initialMaxLen;
     internal int FoodLenGain => _foodLenGain;
@@ -154,6 +160,19 @@ public partial class RuleState : RefCounted
             _initialFoodList.Add(c);
         }
 
+        _initialWiltingCells.Clear();
+        _initialWiltingList.Clear();
+        if (spec.WiltingCells != null)
+        {
+            foreach (Cell c in spec.WiltingCells)
+            {
+                if (_initialWiltingCells.Add(c))
+                {
+                    _initialWiltingList.Add(c);
+                }
+            }
+        }
+
         _initialMaxLen = Math.Max(spec.InitialMaxLen, 1);
         _growthInterval = Math.Max(spec.GrowthInterval, 1);
         _foodLenGain = spec.FoodLenGain;
@@ -191,6 +210,7 @@ public partial class RuleState : RefCounted
         _foodEaten = 0;
         _g = 0;
         _shielded.Clear();
+        _wiltedCells.Clear();
         _distCache.Clear();
         _shieldVersion = 0;
         _finished = false;
@@ -198,6 +218,13 @@ public partial class RuleState : RefCounted
         foreach (Cell f in _initialFoods)
         {
             _foods.Add(f);
+        }
+        foreach (Cell b in _initialWiltingCells)
+        {
+            if (RuleKernel.IsShieldedAfterGrowth(_coverStep, b, _g))
+            {
+                _shielded.Add(b);
+            }
         }
         RefreshMechCells();
         return ToGodotArray(GetClaimedCellsInternal());
@@ -322,6 +349,10 @@ public partial class RuleState : RefCounted
                 _maxLen = RuleKernel.MaxLenAfterFood(_maxLen, _foodLenGain);
                 events.Add(RuleEvent.FoodEaten(next));
             }
+            if (_initialWiltingCells.Contains(next) && _wiltedCells.Add(next))
+            {
+                events.Add(RuleEvent.Wilted(next));
+            }
             _steps += 1;
         }
 
@@ -396,14 +427,14 @@ public partial class RuleState : RefCounted
         var outSet = new HashSet<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value == _g + 1 && !_mechCells.Contains(kv.Key))
+            if (kv.Value == _g + 1 && !_mechCells.Contains(kv.Key) && !IsUnwiltedBloom(kv.Key))
             {
                 outSet.Add(kv.Key);
             }
         }
         foreach (Cell c in _shielded)
         {
-            if (!_mechCells.Contains(c))
+            if (!_mechCells.Contains(c) && !IsUnwiltedBloom(c))
             {
                 outSet.Add(c);
             }
@@ -571,6 +602,7 @@ public partial class RuleState : RefCounted
         spec.Foods.AddRange(_initialFoodList);
         spec.MechCenters.AddRange(_mechCenters);
         spec.MechInitialLevels.AddRange(_mechInitialLevels);
+        spec.WiltingCells.AddRange(_initialWiltingList);
         return spec;
     }
 
@@ -582,6 +614,7 @@ public partial class RuleState : RefCounted
     {
         internal List<Cell> Trail;
         internal HashSet<Cell> Foods;
+        internal HashSet<Cell> WiltedCells;
         internal HashSet<Cell> Shielded;
         internal HashSet<Cell> MechCells;
         internal int ShieldVersion;
@@ -598,6 +631,7 @@ public partial class RuleState : RefCounted
         {
             Trail = new List<Cell>(_trail),
             Foods = new HashSet<Cell>(_foods),
+            WiltedCells = new HashSet<Cell>(_wiltedCells),
             Shielded = new HashSet<Cell>(_shielded),
             MechCells = new HashSet<Cell>(_mechCells),
             ShieldVersion = _shieldVersion,
@@ -617,6 +651,14 @@ public partial class RuleState : RefCounted
         foreach (Cell c in snapshot.Foods)
         {
             _foods.Add(c);
+        }
+        _wiltedCells.Clear();
+        if (snapshot.WiltedCells != null)
+        {
+            foreach (Cell c in snapshot.WiltedCells)
+            {
+                _wiltedCells.Add(c);
+            }
         }
         _shielded.Clear();
         foreach (Cell c in snapshot.Shielded)
@@ -674,6 +716,13 @@ public partial class RuleState : RefCounted
                 }
             }
         }
+        foreach (Cell b in _initialWiltingCells)
+        {
+            if (!_wiltedCells.Contains(b) && RuleKernel.IsShieldedAfterGrowth(_coverStep, b, _g))
+            {
+                _shielded.Add(b);
+            }
+        }
         RefreshMechCells();
 
         var added = new List<Cell>();
@@ -728,6 +777,7 @@ public partial class RuleState : RefCounted
                 case RuleEventKind.Moved:
                 case RuleEventKind.Truncated:
                 case RuleEventKind.FoodEaten:
+                case RuleEventKind.Wilted:
                     item["cell"] = new Vector2I(ev.Cell.X, ev.Cell.Y);
                     break;
                 case RuleEventKind.Grew:
@@ -742,6 +792,17 @@ public partial class RuleState : RefCounted
         return arr;
     }
 
+    private bool IsUnwiltedBloom(Cell cell)
+    {
+        return _initialWiltingCells.Contains(cell) && !_wiltedCells.Contains(cell);
+    }
+
+    /// <summary>已凋谢的 B 格列表（供表现层同步或测试读取）。</summary>
+    public Godot.Collections.Array GetWiltedCells()
+    {
+        return ToGodotArray(_wiltedCells);
+    }
+
     private static string RuleEventKindName(RuleEventKind kind)
     {
         return kind switch
@@ -749,6 +810,7 @@ public partial class RuleState : RefCounted
             RuleEventKind.Moved => "moved",
             RuleEventKind.Truncated => "truncated",
             RuleEventKind.FoodEaten => "food_eaten",
+            RuleEventKind.Wilted => "wilted",
             RuleEventKind.Grew => "grew",
             RuleEventKind.Won => "won",
             RuleEventKind.Deadlocked => "deadlocked",
