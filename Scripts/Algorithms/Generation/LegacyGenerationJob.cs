@@ -21,6 +21,7 @@ internal sealed class LegacyGenerationJob : IGenerationJob
     private readonly int _targetSteps;
     private readonly MapElitesArchive _archive;
     private readonly System.Collections.Generic.Dictionary<string, int> _reasonCounts = new();
+    private readonly Func<bool> _cancelled;
     private readonly bool _diagnostics;
 
     private int _cand;
@@ -41,10 +42,12 @@ internal sealed class LegacyGenerationJob : IGenerationJob
     private int _staleCandidates;
     private bool _stoppedEarly;
 
-    public LegacyGenerationJob(GeneratorConfig cfg, GenerationBudget budget, bool diagnosticsEnabled)
+    public LegacyGenerationJob(GeneratorConfig cfg, GenerationBudget budget,
+        Func<bool> cancelled, bool diagnosticsEnabled)
     {
         _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
         _budget = budget ?? GenerationBudget.Unlimited();
+        _cancelled = cancelled;
         _diagnostics = diagnosticsEnabled;
         // 直接调用方（工具 / 测试）也可能传 Portfolio：先按 seed + 关卡序号解析成具体引擎，
         // 与 GenerationService 的解析结果保持一致。
@@ -118,6 +121,11 @@ internal sealed class LegacyGenerationJob : IGenerationJob
         }
     }
 
+    private bool IsCancelled()
+    {
+        return _cancelled != null ? _cancelled() : GenerationTrace.Cancelled;
+    }
+
     /// <summary>推进生成，直到本帧预算耗尽或任务完成；返回本次消耗的毫秒数。</summary>
     public double Advance(double frameBudgetMs)
     {
@@ -125,44 +133,74 @@ internal sealed class LegacyGenerationJob : IGenerationJob
         {
             return 0;
         }
-        double start = NowMs();
-        double used = 0;
-        // 分帧模式每次只推进一次尝试，确保两次尝试之间一定有渲染机会；
-        // 超大预算（同步 GenerateNow / 工具）仍一次跑完。
-        int attemptLimit = frameBudgetMs >= 1000.0 ? int.MaxValue : 1;
-        int ran = 0;
-        while (!_done && ran < attemptLimit)
+        bool isolated = _cancelled != null;
+        if (isolated)
         {
-            StepAttempt();
-            ran++;
-            used = NowMs() - start;
-            if (used >= frameBudgetMs)
+            GenerationTrace.BindThreadContext(_cancelled, true);
+        }
+        try
+        {
+            double start = NowMs();
+            double used = 0;
+            // 分帧模式每次只推进一次尝试，确保两次尝试之间一定有渲染机会；
+            // 超大预算（同步 GenerateNow / 工具）仍一次跑完。
+            int attemptLimit = frameBudgetMs >= 1000.0 ? int.MaxValue : 1;
+            int ran = 0;
+            while (!_done && ran < attemptLimit)
             {
-                break;
+                StepAttempt();
+                ran++;
+                used = NowMs() - start;
+                if (used >= frameBudgetMs)
+                {
+                    break;
+                }
+            }
+            _workMs += used;
+            CheckBreakers();
+            return used;
+        }
+        finally
+        {
+            if (isolated)
+            {
+                GenerationTrace.ClearThreadContext();
             }
         }
-        _workMs += used;
-        CheckBreakers();
-        return used;
     }
 
     /// <summary>同步跑完（工具 / 测试 / 首关兜底；后台线程也走这条）。</summary>
     public GenerationResult RunToCompletion()
     {
-        while (!_done)
+        bool isolated = _cancelled != null;
+        if (isolated)
         {
-            if (GenerationTrace.Cancelled)
-            {
-                _done = true;
-                _aborted = true;
-                return _result;
-            }
-            double t0 = NowMs();
-            StepAttempt();
-            _workMs += NowMs() - t0;
-            CheckBreakers();
+            GenerationTrace.BindThreadContext(_cancelled, true);
         }
-        return _result;
+        try
+        {
+            while (!_done)
+            {
+                if (IsCancelled())
+                {
+                    _done = true;
+                    _aborted = true;
+                    return _result;
+                }
+                double t0 = NowMs();
+                StepAttempt();
+                _workMs += NowMs() - t0;
+                CheckBreakers();
+            }
+            return _result;
+        }
+        finally
+        {
+            if (isolated)
+            {
+                GenerationTrace.ClearThreadContext();
+            }
+        }
     }
 
     private void StepAttempt()

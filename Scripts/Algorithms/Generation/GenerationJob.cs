@@ -23,7 +23,8 @@ public sealed class GenerationJob
     }
 
     /// <summary>
-    /// 构造生成任务。evolutionMode / cancelled 仅对现役 evolution 路径生效；
+    /// 构造生成任务。evolutionMode 仅对现役 evolution 路径生效；cancelled 同时透传给新旧路径，
+    /// 非空时表示独立取消上下文（如后台预取），不清空全局前台 GenerationTrace。
     /// diagnosticsEnabled 为 null 时按 QA/dev 环境默认（production 正式包关闭）。
     /// </summary>
     public GenerationJob(GeneratorConfig cfg, GenerationBudget budget,
@@ -35,11 +36,14 @@ public sealed class GenerationJob
         {
             throw new ArgumentNullException(nameof(cfg));
         }
-        GenerationTrace.Clear();
+        if (cancelled == null)
+        {
+            GenerationTrace.Clear();
+        }
         bool diagnostics = GenerationDiagnostics.Resolve(diagnosticsEnabled);
         _inner = cfg.GeneratorModel == GeneratorModel.FlowerEvolution
             ? new EvolutionGenerationJob(cfg, budget, evolutionMode, cancelled, diagnostics)
-            : new LegacyGenerationJob(cfg, budget, diagnostics);
+            : new LegacyGenerationJob(cfg, budget, cancelled, diagnostics);
     }
 
     public bool Done => _inner.Done;
@@ -69,27 +73,46 @@ public sealed class GenerationJob
 
 /// <summary>
 /// 生成阶段的轻量上报（生成器 → 加载屏）。
-/// 生成在后台线程执行，阶段字符串用 volatile 静态字段共享（同一时刻只跑一个任务），
-/// 截止时间与取消标记由生成线程自己维护，主线程只读阶段。
+/// 前台生成用 volatile 静态字段共享阶段与取消标记；后台预取等带独立取消谓词的任务通过
+/// [ThreadStatic] 绑定本线程的取消谓词并抑制写全局阶段，避免与前台任务跨线程串扰。
 /// </summary>
 internal static class GenerationTrace
 {
     private static volatile string _phase;
     private static volatile bool _cancelled;
     [ThreadStatic] private static long _deadlineTicks;
+    [ThreadStatic] private static Func<bool> _threadCancelled;
+    [ThreadStatic] private static bool _suppressGlobalPhase;
 
     public static string PhaseOnly => string.IsNullOrEmpty(_phase) ? "生成候选" : _phase;
 
-    /// <summary>任务是否已被取消（离开加载屏 / 被新任务取代）。</summary>
-    public static bool Cancelled => _cancelled;
+    /// <summary>任务是否已被取消（独立上下文优先检查线程局部谓词，否则检查全局前台标记）。</summary>
+    public static bool Cancelled => _threadCancelled != null ? _threadCancelled() : _cancelled;
 
     /// <summary>当前尝试是否已超出单次时间片（由生成器在安全点协作检查）。</summary>
     public static bool Expired =>
-        _cancelled || (_deadlineTicks > 0 && Stopwatch.GetTimestamp() >= _deadlineTicks);
+        Cancelled || (_deadlineTicks > 0 && Stopwatch.GetTimestamp() >= _deadlineTicks);
 
     public static void Report(string phase)
     {
-        _phase = phase;
+        if (!_suppressGlobalPhase)
+        {
+            _phase = phase;
+        }
+    }
+
+    /// <summary>为后台预取等独立任务绑定线程局部取消谓词，并可选抑制写全局加载屏阶段。</summary>
+    public static void BindThreadContext(Func<bool> cancelled, bool suppressGlobalPhase)
+    {
+        _threadCancelled = cancelled;
+        _suppressGlobalPhase = suppressGlobalPhase;
+    }
+
+    public static void ClearThreadContext()
+    {
+        _threadCancelled = null;
+        _suppressGlobalPhase = false;
+        _deadlineTicks = 0;
     }
 
     /// <summary>开始一次尝试；milliseconds ≤ 0 表示不限制。</summary>
@@ -111,5 +134,7 @@ internal static class GenerationTrace
         _phase = null;
         _deadlineTicks = 0;
         _cancelled = false;
+        _threadCancelled = null;
+        _suppressGlobalPhase = false;
     }
 }

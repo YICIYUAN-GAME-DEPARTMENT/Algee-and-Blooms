@@ -506,6 +506,8 @@ func _step(dir: Vector2i) -> void:
 					hud_updated = true
 				saw_growth = true
 				await _growth_sequence(event.added_mech_cells)
+				if not is_inside_tree():
+					return
 			LevelState.StepEvent.Kind.WON:
 				if not hud_updated:
 					_update_hud()
@@ -562,6 +564,8 @@ func _growth_sequence(added_mech_cells: Array[Vector2i]) -> void:
 		_hud.pulse_growth_trigger()
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
 	await get_tree().create_timer(dur).timeout
+	if not is_inside_tree():
+		return
 	input_locked = false
 	EventManager.input_locked.emit(false)
 
