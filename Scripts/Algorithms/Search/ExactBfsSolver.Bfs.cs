@@ -26,7 +26,8 @@ public partial class ExactBfsSolver : RefCounted
         int body = FindInTrail(s.TrailId, next);
         RuleKernel.RuleMoveKind kind = RuleKernel.ClassifyMove(_grid, next, body >= 0,
             _tnDepth[s.TrailId], s.MaxLen, _spawn, _goal, _coverStep, s.Mechanism.Growth,
-            new RuleKernel.ShieldMaskLookup(_coverIndex, s.ShieldedMask));
+            new RuleKernel.ShieldMaskLookup(_coverIndex, s.ShieldedMask),
+            new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, s.TriggeredCellsMask));
         if (kind == RuleKernel.RuleMoveKind.Rejected)
         {
             return false;
@@ -35,6 +36,8 @@ public partial class ExactBfsSolver : RefCounted
         int nt;
         int foodMask = s.FoodMask;
         int wiltedMask = s.WiltedMask;
+        int triggeredMask = s.TriggeredMask;
+        ulong triggeredCellsMask = s.TriggeredCellsMask;
         int ml = s.MaxLen;
 
         if (kind == RuleKernel.RuleMoveKind.Body)
@@ -65,6 +68,8 @@ public partial class ExactBfsSolver : RefCounted
             {
                 wiltedMask |= 1 << wi;
             }
+            ExpandTriggeredFromCell(next, nt, wiltedMask, s.Mechanism.Growth, s.ShieldedMask,
+                ref triggeredMask, ref triggeredCellsMask);
         }
 
         int nextStep = s.Phase + 1;
@@ -75,6 +80,8 @@ public partial class ExactBfsSolver : RefCounted
         ulong nShield = s.ShieldedMask;
         if (grows)
         {
+            int prevG = ng;
+            ulong prevShield = nShield;
             ng = RuleKernel.NextGrowth(ng, _gMax);
             nShield = 0UL;
             if (_enableShield)
@@ -104,12 +111,18 @@ public partial class ExactBfsSolver : RefCounted
                     nShield |= 1UL << ci;
                 }
             }
-            nVersion = ShieldVersionOf(nShield);
+            ExpandTriggeredFromRegularGrowth(prevG, prevShield, ng, nShield, nt, wiltedMask,
+                ref triggeredMask, ref triggeredCellsMask);
+            nVersion = ShieldVersionOf(nShield, triggeredCellsMask);
+        }
+        else if (triggeredCellsMask != s.TriggeredCellsMask)
+        {
+            nVersion = ShieldVersionOf(nShield, triggeredCellsMask);
         }
 
         Cell nHead = _tnCell[nt];
         bool isWin = nHead.Equals(_goal);
-        if (!isWin && !AliveAfterMove(nt, foodMask, ml, ng, nShield))
+        if (!isWin && !AliveAfterMove(nt, foodMask, ml, ng, nShield, triggeredCellsMask))
         {
             return false;
         }
@@ -119,7 +132,9 @@ public partial class ExactBfsSolver : RefCounted
             TrailId = nt,
             FoodMask = foodMask,
             WiltedMask = wiltedMask,
+            TriggeredMask = triggeredMask,
             ShieldedMask = nShield,
+            TriggeredCellsMask = triggeredCellsMask,
             Mechanism = new MechanismState(ng, nVersion),
             Phase = phase,
             MaxLen = ml,
@@ -127,6 +142,121 @@ public partial class ExactBfsSolver : RefCounted
             DirIndex = di,
         };
         return true;
+    }
+
+    private void ExpandTriggeredFromCell(Cell seedCell, int trailId, int wiltedMask, int curG, ulong curShield,
+        ref int triggeredMask, ref ulong triggeredCellsMask)
+    {
+        if (!_triggeredPadIndex.TryGetValue(seedCell, out List<int> padIndices))
+        {
+            return;
+        }
+        Span<int> pending = stackalloc int[8];
+        int head = 0;
+        int tail = 0;
+        for (int pi = 0; pi < padIndices.Count; pi++)
+        {
+            int idx = padIndices[pi];
+            int bit = 1 << idx;
+            if ((triggeredMask & bit) == 0)
+            {
+                triggeredMask |= bit;
+                pending[tail++] = idx;
+            }
+        }
+        if (tail > 0)
+        {
+            ExpandTriggeredQueue(pending, ref head, ref tail, trailId, wiltedMask, curG, curShield,
+                ref triggeredMask, ref triggeredCellsMask);
+        }
+    }
+
+    private void ExpandTriggeredFromRegularGrowth(int prevG, ulong prevShield, int curG, ulong curShield,
+        int trailId, int wiltedMask, ref int triggeredMask, ref ulong triggeredCellsMask)
+    {
+        if (_triggeredSpecs.Count == 0)
+        {
+            return;
+        }
+        Span<int> pending = stackalloc int[8];
+        int head = 0;
+        int tail = 0;
+        for (int i = 0; i < _triggeredSpecs.Count; i++)
+        {
+            int bit = 1 << i;
+            if ((triggeredMask & bit) != 0)
+            {
+                continue;
+            }
+            Cell pad = _triggeredSpecs[i].Trigger;
+            if (!_coverIndex.TryGetValue(pad, out int padCi))
+            {
+                continue;
+            }
+            bool wasRegular = RuleKernel.IsCoveredAt(_coverStep, pad, prevG) && (prevShield & (1UL << padCi)) == 0;
+            bool nowRegular = RuleKernel.IsCoveredAt(_coverStep, pad, curG) && (curShield & (1UL << padCi)) == 0;
+            if (!wasRegular && nowRegular)
+            {
+                triggeredMask |= bit;
+                pending[tail++] = i;
+            }
+        }
+        if (tail > 0)
+        {
+            ExpandTriggeredQueue(pending, ref head, ref tail, trailId, wiltedMask, curG, curShield,
+                ref triggeredMask, ref triggeredCellsMask);
+        }
+    }
+
+    private void ExpandTriggeredQueue(Span<int> pending, ref int head, ref int tail, int trailId, int wiltedMask,
+        int curG, ulong curShield, ref int triggeredMask, ref ulong triggeredCellsMask)
+    {
+        while (head < tail)
+        {
+            int idx = pending[head++];
+            List<Cell> targets = _triggeredTargets[idx];
+            for (int ti = 0; ti < targets.Count; ti++)
+            {
+                Cell tc = targets[ti];
+                if (_coverIndex.TryGetValue(tc, out int rci)
+                    && RuleKernel.IsCoveredAt(_coverStep, tc, curG)
+                    && (curShield & (1UL << rci)) == 0)
+                {
+                    continue;
+                }
+                if (!_triggeredCellIndex.TryGetValue(tc, out int tci))
+                {
+                    continue;
+                }
+                ulong tcBit = 1UL << tci;
+                if ((triggeredCellsMask & tcBit) != 0)
+                {
+                    continue;
+                }
+                if (_enableShield && FindInTrail(trailId, tc) >= 0)
+                {
+                    continue;
+                }
+                if (_wiltingIndex.TryGetValue(tc, out int bIdx) && (wiltedMask & (1 << bIdx)) == 0)
+                {
+                    continue;
+                }
+                triggeredCellsMask |= tcBit;
+                if (_triggeredPadIndex.TryGetValue(tc, out List<int> chained))
+                {
+                    for (int ci = 0; ci < chained.Count; ci++)
+                    {
+                        int cIdx = chained[ci];
+                        int cBit = 1 << cIdx;
+                        if ((triggeredMask & cBit) == 0)
+                        {
+                            triggeredMask |= cBit;
+                            pending[tail++] = cIdx;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private Godot.Collections.Dictionary MakeResult(List<SearchState> queue, int idx)

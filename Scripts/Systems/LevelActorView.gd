@@ -23,6 +23,7 @@ const MECH_FRAME_DONE := 2
 const HOSE_PULSE_SHADER := preload("res://Resources/Shaders/HosePulse.gdshader")
 const CHARLIE_GLOW_SHADER := preload("res://Resources/Shaders/CharlieGlow.gdshader")
 const FLORA_SWAY_SHADER := preload("res://Resources/Shaders/FloraSway.gdshader")
+const TERRAIN_TRIGGERED_BLOOM := preload("res://Art/Tiles/TerrainTriggeredBloom.tres")
 const WALK_TWEEN_SEC := 0.11
 const BUMP_TWEEN_SEC := 0.12
 ## 头部动画规格（Algee-all.png 4 行方向 × 3 列帧，场景 hframes=3 / vframes=4）
@@ -52,9 +53,10 @@ var _tail_sprite: Sprite2D = null
 var _mechanisms: Array = []
 var _goal: Goal = null
 
-## 花丛 3 阶段持续表现层与着色器材质
+## 花丛 3 阶段持续表现层、机关 A1 独立花层与着色器材质
 var _mech_range_layer: TileMapLayer = null
 var _mech_next_layer: TileMapLayer = null
+var _triggered_bloom_cells_layer: TileMapLayer = null
 var _mech_next_mat: ShaderMaterial = null
 var _hose_pulse_mat: ShaderMaterial = null
 var _charlie_glow_mat: ShaderMaterial = null
@@ -91,12 +93,18 @@ func bind(host: Node, board: LevelBoardBuilder, world: Node2D, ground: TileMapLa
 	_goal = goal
 
 
-## 生成关重建时清空机关预览层（层尚未创建时为空操作）。
+func triggered_bloom_cells_layer() -> TileMapLayer:
+	return _triggered_bloom_cells_layer
+
+
+## 生成关重建时清空机关预览层与 A1 独立花层（层尚未创建时为空操作）。
 func clear_preview_layers() -> void:
 	if _mech_range_layer != null:
 		_mech_range_layer.clear()
 	if _mech_next_layer != null:
 		_mech_next_layer.clear()
+	if _triggered_bloom_cells_layer != null:
+		_triggered_bloom_cells_layer.clear()
 
 
 func ensure_mech_preview_layers() -> void:
@@ -122,6 +130,16 @@ func ensure_mech_preview_layers() -> void:
 		world.move_child(_mech_next_layer, _mech_range_layer.get_index() + 1)
 	_mech_next_layer.modulate = Color(1.0, 1.0, 1.0, 0.80)
 	_mech_next_layer.z_index = -1
+	if _triggered_bloom_cells_layer == null:
+		_triggered_bloom_cells_layer = world.get_node_or_null("TriggeredBloomCells") as TileMapLayer
+	if _triggered_bloom_cells_layer == null:
+		_triggered_bloom_cells_layer = TileMapLayer.new()
+		_triggered_bloom_cells_layer.name = "TriggeredBloomCells"
+		_triggered_bloom_cells_layer.tile_set = TERRAIN_TRIGGERED_BLOOM
+		world.add_child(_triggered_bloom_cells_layer)
+		world.move_child(_triggered_bloom_cells_layer, _mechanism_cells_layer.get_index() + 1)
+	if _triggered_bloom_cells_layer.tile_set == null:
+		_triggered_bloom_cells_layer.tile_set = TERRAIN_TRIGGERED_BLOOM
 
 
 ## 统一 2.5D 接地 Y-Sort + 各层着色器材质安装（环境孢子由 LevelFx 随后装配）。
@@ -137,6 +155,11 @@ func setup_layers_and_shaders(reduced_motion: bool) -> void:
 	_mechanism_cells_layer.modulate = Color(1.0, 1.0, 1.0, 0.90)
 	_mechanism_cells_layer.y_sort_enabled = true
 	_mechanism_cells_layer.y_sort_origin = -18
+	if _triggered_bloom_cells_layer != null:
+		_triggered_bloom_cells_layer.z_index = 0
+		_triggered_bloom_cells_layer.modulate = Color(1.0, 0.74, 0.52, 0.94)
+		_triggered_bloom_cells_layer.y_sort_enabled = true
+		_triggered_bloom_cells_layer.y_sort_origin = -18
 	_player_cells.z_index = 0
 	_player_cells.y_sort_enabled = true
 	_player_cells.y_sort_origin = -6
@@ -202,9 +225,11 @@ func setup_layers_and_shaders(reduced_motion: bool) -> void:
 ## 同步花丛 3 阶段持续表现层：
 ##   · row 0 (MechRangeLayer) = 最终覆盖范围（始终微弱常显）
 ##   · row 1 (MechNextLayer)  = 下次生长预警（含 vacated shielded 格）
-##   · row 2 (MechanismCells) = 已占格盛放
+##   · row 2 (MechanismCells)      = 常规周期花已占格盛放
+##   · TriggeredBloomCells         = 机关 A1 独立纹理绽放花层
 func sync_all_mech_layers(future_cells: Array[Vector2i], next_cells: Array[Vector2i],
-		claimed_cells: Array[Vector2i], is_urgent: bool, reduced_motion: bool) -> void:
+		claimed_cells: Array[Vector2i], is_urgent: bool, reduced_motion: bool,
+		triggered_claimed_cells: Array[Vector2i] = []) -> void:
 	if _mech_range_layer != null:
 		if future_cells.is_empty():
 			_mech_range_layer.clear()
@@ -217,6 +242,11 @@ func sync_all_mech_layers(future_cells: Array[Vector2i], next_cells: Array[Vecto
 			_board.paint_auto(_mech_next_layer, next_cells, MECH_FRAME_NEXT)
 		sync_mech_urgency(is_urgent, reduced_motion)
 	_sync_mech_layer(claimed_cells)
+	if _triggered_bloom_cells_layer != null:
+		if triggered_claimed_cells.is_empty():
+			_triggered_bloom_cells_layer.clear()
+		else:
+			_board.paint_auto(_triggered_bloom_cells_layer, triggered_claimed_cells, MECH_FRAME_DONE)
 
 
 ## 仅刷新预告层倒计时脉冲与休眠花核临醒动效参数，不清空或重绘未发生生长的花丛瓦片动画。

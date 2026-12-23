@@ -21,7 +21,9 @@ public partial class ExactBfsSolver : RefCounted
         public int TrailId;
         public int FoodMask;
         public int WiltedMask;
+        public int TriggeredMask;
         public ulong ShieldedMask;
+        public ulong TriggeredCellsMask;
         public MechanismState Mechanism;
         public int Phase;
         public int MaxLen = 3;
@@ -35,19 +37,44 @@ public partial class ExactBfsSolver : RefCounted
         public Dictionary<Cell, int> DistS = new();
     }
 
+    private readonly struct BlockedMasksKey : IEquatable<BlockedMasksKey>
+    {
+        private readonly ulong _shielded;
+        private readonly ulong _triggered;
+
+        public BlockedMasksKey(ulong shielded, ulong triggered)
+        {
+            _shielded = shielded;
+            _triggered = triggered;
+        }
+
+        public bool Equals(BlockedMasksKey other) => _shielded == other._shielded && _triggered == other._triggered;
+        public override bool Equals(object obj) => obj is BlockedMasksKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                return (_shielded.GetHashCode() * 397) ^ _triggered.GetHashCode();
+            }
+        }
+    }
+
     private readonly struct StateKey : IEquatable<StateKey>
     {
         private readonly int _trailId;
         private readonly int _foodMask;
         private readonly int _wiltedMask;
+        private readonly int _triggeredMask;
         private readonly MechanismState _mechanism;
         private readonly int _phase;
 
-        public StateKey(int trailId, int foodMask, int wiltedMask, MechanismState mechanism, int phase)
+        public StateKey(int trailId, int foodMask, int wiltedMask, int triggeredMask, MechanismState mechanism, int phase)
         {
             _trailId = trailId;
             _foodMask = foodMask;
             _wiltedMask = wiltedMask;
+            _triggeredMask = triggeredMask;
             _mechanism = mechanism;
             _phase = phase;
         }
@@ -57,6 +84,7 @@ public partial class ExactBfsSolver : RefCounted
             return _trailId == other._trailId
                 && _foodMask == other._foodMask
                 && _wiltedMask == other._wiltedMask
+                && _triggeredMask == other._triggeredMask
                 && _mechanism.Equals(other._mechanism)
                 && _phase == other._phase;
         }
@@ -71,6 +99,7 @@ public partial class ExactBfsSolver : RefCounted
                 h = (h ^ _trailId) * 16777619;
                 h = (h ^ _foodMask) * 16777619;
                 h = (h ^ _wiltedMask) * 16777619;
+                h = (h ^ _triggeredMask) * 16777619;
                 h = (h ^ _mechanism.Growth) * 16777619;
                 h = (h ^ _mechanism.ShieldVersion) * 16777619;
                 h = (h ^ _phase) * 16777619;
@@ -90,6 +119,11 @@ public partial class ExactBfsSolver : RefCounted
     private readonly List<Cell> _wiltingCells = new();
     private readonly Dictionary<Cell, int> _wiltingIndex = new();
     private readonly HashSet<Cell> _allWiltingCells = new();
+    private readonly List<TriggeredBloomSpec> _triggeredSpecs = new();
+    private readonly List<List<Cell>> _triggeredTargets = new();
+    private readonly Dictionary<Cell, List<int>> _triggeredPadIndex = new();
+    private readonly List<Cell> _triggeredCells = new();
+    private readonly Dictionary<Cell, int> _triggeredCellIndex = new();
     private ulong _initialShieldMask;
     private int _initialMaxLen = 3;
     private int _foodLenGain = 2;
@@ -105,8 +139,8 @@ public partial class ExactBfsSolver : RefCounted
     private readonly Dictionary<long, int> _tnMap = new();
 
     private readonly Dictionary<MechanismState, Connectivity> _connCache = new();
-    /// <summary>shield 位图 → 版本号（同一轮搜索内双射；供 StateKey / _connCache 复用 MechanismState 键）。</summary>
-    private readonly Dictionary<ulong, int> _shieldVersions = new();
+    /// <summary>(shield 位图, A1 触发占格位图) → 版本号（同一轮搜索内双射；供 StateKey / _connCache 复用 MechanismState 键）。</summary>
+    private readonly Dictionary<BlockedMasksKey, int> _shieldVersions = new();
     private int _nextShieldVersion;
 
     // ── 初始化 ────────────────────────────────────────────────
@@ -144,7 +178,35 @@ public partial class ExactBfsSolver : RefCounted
             _foodCells.Add(f);
         }
 
-        // 只为落在机关覆盖范围内（且非障碍）的有效 B 格分配 WiltedMask bit。
+        // 构建机关 A1 踏板索引与目标格位图索引（独立于 _coverIndex，不挤占常规 63 格配额）。
+        _triggeredSpecs.Clear();
+        _triggeredTargets.Clear();
+        _triggeredPadIndex.Clear();
+        _triggeredCells.Clear();
+        _triggeredCellIndex.Clear();
+        for (int i = 0; i < state.TriggeredSpecs.Count; i++)
+        {
+            TriggeredBloomSpec tb = state.TriggeredSpecs[i];
+            _triggeredSpecs.Add(tb);
+            List<Cell> targets = state.TriggeredTargets[i];
+            _triggeredTargets.Add(targets);
+            if (!_triggeredPadIndex.TryGetValue(tb.Trigger, out List<int> list))
+            {
+                list = new List<int>();
+                _triggeredPadIndex[tb.Trigger] = list;
+            }
+            list.Add(i);
+            foreach (Cell tc in targets)
+            {
+                if (!_triggeredCellIndex.ContainsKey(tc))
+                {
+                    _triggeredCellIndex[tc] = _triggeredCells.Count;
+                    _triggeredCells.Add(tc);
+                }
+            }
+        }
+
+        // 只为落在常规花丛覆盖范围 或 A1 触发目标范围内（且非障碍）的有效 B 格分配 WiltedMask bit。
         _wiltingCells.Clear();
         _wiltingIndex.Clear();
         _allWiltingCells.Clear();
@@ -152,11 +214,13 @@ public partial class ExactBfsSolver : RefCounted
         foreach (Cell b in state.InitialWiltingList)
         {
             _allWiltingCells.Add(b);
-            if (_coverIndex.TryGetValue(b, out int ci))
+            bool inRegular = _coverIndex.TryGetValue(b, out int ci);
+            bool inTriggered = _triggeredCellIndex.ContainsKey(b);
+            if (inRegular || inTriggered)
             {
                 _wiltingIndex[b] = _wiltingCells.Count;
                 _wiltingCells.Add(b);
-                if (RuleKernel.IsShieldedAfterGrowth(_coverStep, b, 0))
+                if (inRegular && RuleKernel.IsShieldedAfterGrowth(_coverStep, b, 0))
                 {
                     _initialShieldMask |= 1UL << ci;
                 }
@@ -165,7 +229,7 @@ public partial class ExactBfsSolver : RefCounted
 
         _connCache.Clear();
         _shieldVersions.Clear();
-        _shieldVersions[0] = 0;
+        _shieldVersions[new BlockedMasksKey(0UL, 0UL)] = 0;
         _nextShieldVersion = 1;
     }
 
@@ -218,9 +282,9 @@ public partial class ExactBfsSolver : RefCounted
 
     // ── 死局（规则判定委托共享内核 RuleKernel；本类只保留搜索表示与缓存） ──
     /// <summary>与 RuleState.CheckDeadlock 同口径（共享 RuleKernel.EvaluateDeadlock），但用搜索态自己的连通性缓存。</summary>
-    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, ulong shieldedMask)
+    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, ulong shieldedMask, ulong triggeredCellsMask = 0UL)
     {
-        Connectivity conn = EnsureConnectivity(g, shieldedMask);
+        Connectivity conn = EnsureConnectivity(g, shieldedMask, triggeredCellsMask);
         Cell h = _tnCell[trailId];
         // 与 RuleState.CheckDeadlock 对齐：头部自身可能被机关占用（shield_off 审计），
         // 但只要存在一个可走邻格能到终点，仍不算死局（RuleKernel.HasPath 同口径）。
@@ -264,33 +328,35 @@ public partial class ExactBfsSolver : RefCounted
         return false;
     }
 
-    /// <summary>缓存每个 MechanismState（g + shield 版本）的：能到 E 的格集合、从 S 出发的距离。</summary>
-    private Connectivity EnsureConnectivity(int g, ulong shieldedMask)
+    /// <summary>缓存每个 MechanismState（g + shield/A1占格版本）的：能到 E 的格集合、从 S 出发的距离。</summary>
+    private Connectivity EnsureConnectivity(int g, ulong shieldedMask, ulong triggeredCellsMask)
     {
-        var key = new MechanismState(g, ShieldVersionOf(shieldedMask));
+        var key = new MechanismState(g, ShieldVersionOf(shieldedMask, triggeredCellsMask));
         if (_connCache.TryGetValue(key, out Connectivity cached))
         {
             return cached;
         }
         var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
+        var extra = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
         var rec = new Connectivity
         {
-            ReachGoal = RuleKernel.BfsRegion(_grid, _goal, _spawn, _goal, _coverStep, g, shield),
-            DistS = RuleKernel.BfsDistances(_grid, _spawn, _spawn, _goal, _coverStep, g, shield),
+            ReachGoal = RuleKernel.BfsRegion(_grid, _goal, _spawn, _goal, _coverStep, g, shield, extra),
+            DistS = RuleKernel.BfsDistances(_grid, _spawn, _spawn, _goal, _coverStep, g, shield, extra),
         };
         _connCache[key] = rec;
         return rec;
     }
 
-    /// <summary>同一轮搜索内 shield 位图与版本号的双射（新位图分配新版本，旧位图复用旧版本）。</summary>
-    private int ShieldVersionOf(ulong shieldedMask)
+    /// <summary>同一轮搜索内 (shield 位图, A1 占格位图) 与版本号的双射（新组合分配新版本，旧组合复用旧版本）。</summary>
+    private int ShieldVersionOf(ulong shieldedMask, ulong triggeredCellsMask = 0UL)
     {
-        if (_shieldVersions.TryGetValue(shieldedMask, out int version))
+        var key = new BlockedMasksKey(shieldedMask, triggeredCellsMask);
+        if (_shieldVersions.TryGetValue(key, out int version))
         {
             return version;
         }
         version = _nextShieldVersion++;
-        _shieldVersions[shieldedMask] = version;
+        _shieldVersions[key] = version;
         return version;
     }
 
@@ -333,6 +399,6 @@ public partial class ExactBfsSolver : RefCounted
     // ── 结果 ──────────────────────────────────────────────────
     private StateKey Key(SearchState s)
     {
-        return new StateKey(s.TrailId, s.FoodMask, s.WiltedMask, s.Mechanism, s.Phase);
+        return new StateKey(s.TrailId, s.FoodMask, s.WiltedMask, s.TriggeredMask, s.Mechanism, s.Phase);
     }
 }

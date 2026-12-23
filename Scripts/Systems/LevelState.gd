@@ -22,6 +22,7 @@ class StepEvent:
 		TRUNCATED,
 		FOOD_EATEN,
 		WILTED,
+		TRIGGERED_BLOOM,
 		GREW,
 		WON,
 		DEADLOCKED,
@@ -35,7 +36,7 @@ class StepEvent:
 
 ## 一次有效行动的规则结果；表现层按 events 的因果顺序消费，旧字段保持兼容并由同一事件流派生
 class StepResult:
-	## 规范结果：Moved/Truncated → 可选 FoodEaten → 可选 Grew → 至多一个 Won/Deadlocked。
+	## 规范结果：Moved/Truncated → 可选 FoodEaten/Wilted/TriggeredBloom → 可选 Grew → 至多一个 Won/Deadlocked。
 	var events: Array[StepEvent] = []
 	## 兼容字段（由 events 填充；旧 C#/GDScript 调用方继续可用）。
 	var accepted := false
@@ -151,6 +152,8 @@ func _parse_step_event(raw: Dictionary) -> StepEvent:
 			event.kind = StepEvent.Kind.FOOD_EATEN
 		"wilted":
 			event.kind = StepEvent.Kind.WILTED
+		"triggered_bloom":
+			event.kind = StepEvent.Kind.TRIGGERED_BLOOM
 		"grew":
 			event.kind = StepEvent.Kind.GREW
 		"won":
@@ -167,10 +170,28 @@ func _parse_step_event(raw: Dictionary) -> StepEvent:
 	return event
 
 
-## 当前机关实际占格（= 已到覆盖阶段且未被身体挡住的地板格）
+## 当前机关实际占格（= 常规周期生长花占格 ∪ 已触发 A1 占格）
 func get_claimed_cells() -> Array[Vector2i]:
 	_ensure_core()
 	var claimed: Array = _core.call("GetClaimedCells")
+	var out: Array[Vector2i] = []
+	out.assign(claimed)
+	return out
+
+
+## 当前常规周期生长花的实际占格（供 MechanismCells 层独立绘制）
+func get_regular_claimed_cells() -> Array[Vector2i]:
+	_ensure_core()
+	var claimed: Array = _core.call("GetRegularClaimedCells")
+	var out: Array[Vector2i] = []
+	out.assign(claimed)
+	return out
+
+
+## 当前已触发的机关 A1 实际占格（供 TriggeredBloomCells 层独立绘制）
+func get_triggered_claimed_cells() -> Array[Vector2i]:
+	_ensure_core()
+	var claimed: Array = _core.call("GetTriggeredClaimedCells")
 	var out: Array[Vector2i] = []
 	out.assign(claimed)
 	return out
@@ -198,6 +219,21 @@ func get_next_growth_cells() -> Array[Vector2i]:
 func get_wilted_cells() -> Array[Vector2i]:
 	_ensure_core()
 	var cells: Array = _core.call("GetWiltedCells")
+	var out: Array[Vector2i] = []
+	out.assign(cells)
+	return out
+
+
+## 已触发的 A1 组位掩码（bit i = 第 i 组已触发）
+func get_triggered_mask() -> int:
+	_ensure_core()
+	return int(_core.call("GetTriggeredMask"))
+
+
+## 第 index 组 A1 的有效绽放预览格（地板内且非障碍/S/E）
+func get_triggered_preview_cells(index: int) -> Array[Vector2i]:
+	_ensure_core()
+	var cells: Array = _core.call("GetTriggeredPreviewCells", index)
 	var out: Array[Vector2i] = []
 	out.assign(cells)
 	return out

@@ -67,6 +67,7 @@ var _board_origin := Vector2i.ZERO
 var _board_size := Vector2i.ZERO
 
 var _mechanisms: Array = []
+var _triggered_bloom_pairs: Array = []
 ## 关卡开局凋谢花丛格（手编关取自 WiltingBlooms 图层 / 随机关取自 LevelSpec）
 var _initial_wilting_cells: Array[Vector2i] = []
 var _foods: Array = []
@@ -258,6 +259,7 @@ func _collect_entities() -> void:
 	_goal = found["goal"]
 	_spawn = found["spawn"]
 	_mechanisms = found["mechanisms"]
+	_triggered_bloom_pairs = found["triggered_blooms"]
 
 
 ## 把已缓存的节点引用交给各表现层 helper（实体收集后调用；不改变节点树与初始化次序）。
@@ -297,7 +299,7 @@ func _build_generated_board() -> void:
 ## 完全空白时退回 map_size 默认区（0,0 起）。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func _compute_board_rect() -> void:
-	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size)
+	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size, _triggered_bloom_pairs)
 	_board_origin = rect[0]
 	_board_size = rect[1]
 
@@ -343,14 +345,17 @@ func _place_player() -> void:
 	_growth_interval = growth_interval
 	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	var wilting_cells: Array[Vector2i] = []
+	var triggered_blooms: Array = []
 	if not generated_active:
 		if _wilting_blooms_layer != null:
 			for c: Vector2i in _wilting_blooms_layer.get_used_cells():
 				wilting_cells.append(c)
 		_initial_wilting_cells = wilting_cells.duplicate()
+		for tb: TriggeredBloomPair in _triggered_bloom_pairs:
+			triggered_blooms.append(tb.to_spec_dict())
 		_level_spec = LevelSpecAdapter.from_handmade(level_id, level_name, grid, _spawn.cell, _goal.cell,
 				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap,
-				wilting_cells)
+				wilting_cells, triggered_blooms)
 	else:
 		_initial_wilting_cells = _level_spec.wilting_cells() if _level_spec != null else []
 	if _level_spec == null or not _level_spec.is_valid():
@@ -360,6 +365,7 @@ func _place_player() -> void:
 	_telemetry.reset_route()
 	var added := state.start()
 	_sync_wilting_blooms()
+	_sync_triggered_blooms(true)
 	if not GameManager.automation_run:
 		_telemetry.begin_attempt(level_id, level_name, generated_active)
 	_hud.set_growth_visible(state.has_mechanisms())
@@ -379,10 +385,11 @@ func _is_mech_urgent() -> bool:
 	return state.has_mechanisms() and state.get_growth_countdown() == 1
 
 
-## 花丛三阶段图层同步入口：Level 读 LevelState 派生格集 → LevelActorView 只负责贴边表现。
+## 花丛三阶段图层与机关 A1 独立花层同步入口：Level 读 LevelState 派生格集 → LevelActorView 只负责贴边表现。
 func _sync_all_mech_layers() -> void:
 	_actor_view.sync_all_mech_layers(state.get_future_range_cells(), state.get_next_growth_cells(),
-			state.get_claimed_cells(), _is_mech_urgent(), _is_reduced_motion())
+			state.get_regular_claimed_cells(), _is_mech_urgent(), _is_reduced_motion(),
+			state.get_triggered_claimed_cells())
 
 
 func _sync_mech_urgency() -> void:
@@ -393,7 +400,7 @@ func _sync_mech_urgency() -> void:
 func _sync_mech_levels() -> void:
 	if _mechanisms.is_empty():
 		return
-	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_claimed_cells())
+	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_regular_claimed_cells())
 
 
 ## 同步凋谢花丛双层瓦片表现（完好层 + 枯萎底痕层）。
@@ -410,6 +417,18 @@ func _apply_wilted_fx(cell: Vector2i) -> void:
 	_fx.play_wilt_fx(cell, _is_reduced_motion())
 
 
+## 同步一次性触发绽放花（机关 A1）的已触发态与运行时范围预览。
+func _sync_triggered_blooms(update_previews: bool = false) -> void:
+	if _triggered_bloom_pairs.is_empty():
+		return
+	var mask := state.get_triggered_mask()
+	for i in _triggered_bloom_pairs.size():
+		var pair: TriggeredBloomPair = _triggered_bloom_pairs[i]
+		if update_previews:
+			pair.set_runtime_preview_cells(state.get_triggered_preview_cells(i))
+		pair.set_triggered((mask & (1 << i)) != 0)
+
+
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
 func _sync_player_layer(animate_head: bool = true) -> void:
 	_actor_view.sync_player_layer(trail, animate_head, _is_reduced_motion())
@@ -424,6 +443,12 @@ func _setup_fx_layers_and_shaders() -> void:
 
 func _pop_mech_cells(cells: Array) -> void:
 	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion())
+
+
+func _pop_triggered_cells(cells: Array) -> void:
+	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion(),
+			_actor_view.triggered_bloom_cells_layer(),
+			Color(0.98, 0.60, 0.34, 0.94), Color(1.0, 0.85, 0.64, 0.0), Color(1.25, 0.92, 0.74, 0.0))
 
 
 func _advance_head_walk() -> void:
@@ -528,6 +553,10 @@ func _step(dir: Vector2i) -> void:
 				_hud.pulse_length_gain()
 			LevelState.StepEvent.Kind.WILTED:
 				_apply_wilted_fx(event.cell)
+			LevelState.StepEvent.Kind.TRIGGERED_BLOOM:
+				_sync_triggered_blooms()
+				_sync_all_mech_layers()
+				_pop_triggered_cells(event.added_mech_cells)
 			LevelState.StepEvent.Kind.GREW:
 				if not hud_updated:
 					_update_hud()

@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Entities/TriggeredBloomPair.gd" id="1_pair"]
+
+[node name="TriggeredBloomPair" type="Node2D"]
+script = ExtResource("1_pair")
+
+[node name="Pad" type="Node2D" parent="."]
+position = Vector2(48, 48)
+
+[node name="Sprite2D" type="Sprite2D" parent="Pad"]
+
+[node name="Target" type="Node2D" parent="."]
+position = Vector2(336, 48)
+
+[node name="Sprite2D" type="Sprite2D" parent="Target"]

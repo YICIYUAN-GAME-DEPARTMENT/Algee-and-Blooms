@@ -68,21 +68,28 @@ func setup_ambient_spores(board_origin: Vector2i, board_size: Vector2i, reduced_
 	_ambient_spores.emitting = true
 
 
-## 盛放反馈：MechanismCells 直接停在 frame=2，为新增占格错峰播放弹出缩放与珊瑚粉孢子粒子。
-func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) -> void:
+## 盛放反馈：花丛层直接停在 frame=2，为新增占格错峰播放弹出缩放与孢子粒子（支持常规层与 A1 独立层）。
+func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool,
+		source_layer: TileMapLayer = null,
+		particle_start: Color = Color(0.93, 0.48, 0.56, 0.92),
+		particle_end: Color = Color(0.98, 0.78, 0.84, 0.0),
+		pop_tint: Color = Color(1.25, 0.95, 1.0, 0.0)) -> void:
 	if cells.is_empty():
 		return
+	var target_layer: TileMapLayer = source_layer if source_layer != null else _mechanism_cells_layer
+	if target_layer == null or target_layer.tile_set == null:
+		return
 	var dur: float = maxf(grow_anim_sec, 0.01)
-	var src := _mechanism_cells_layer.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	var src := target_layer.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
 	var reduced := reduced_motion
 	for i in cells.size():
 		var c: Vector2i = cells[i]
 		var delay := minf(float(i) * 0.02, 0.14)
 		var center := GridMetrics.cell_center(c)
-		spawn_particle_burst(center, Color(0.93, 0.48, 0.56, 0.92), Color(0.98, 0.78, 0.84, 0.0), 7, 0.42, delay)
+		spawn_particle_burst(center, particle_start, particle_end, 7, 0.42, delay)
 		if reduced or src == null or src.texture == null:
 			continue
-		var atlas_coords := _mechanism_cells_layer.get_cell_atlas_coords(c)
+		var atlas_coords := target_layer.get_cell_atlas_coords(c)
 		if atlas_coords.x < 0:
 			continue
 		var pop := Sprite2D.new()
@@ -91,9 +98,9 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 		pop.region_rect = Rect2(src.get_tile_texture_region(atlas_coords))
 		pop.position = center
 		pop.scale = Vector2(0.35, 0.35)
-		pop.modulate = Color(1.25, 0.95, 1.0, 0.0)
+		pop.modulate = pop_tint
 		_world.add_child(pop)
-		_world.move_child(pop, _mechanism_cells_layer.get_index() + 1)
+		_world.move_child(pop, target_layer.get_index() + 1)
 		var tw := pop.create_tween()
 		if delay > 0.0:
 			tw.tween_interval(delay)

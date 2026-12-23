@@ -55,6 +55,7 @@ const PLAYER_SPAWN_SCENE := preload("res://Scenes/Entities/PlayerSpawn.tscn")
 const GOAL_SCENE := preload("res://Scenes/Entities/Goal.tscn")
 const FOOD_SCENE := preload("res://Scenes/Entities/Food.tscn")
 const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
+const TRIGGERED_BLOOM_PAIR_SCENE := preload("res://Scenes/Entities/TriggeredBloomPair.tscn")
 const TERRAIN_WILTING := preload("res://Art/Tiles/TerrainWilting.tres")
 
 var _world: Node2D = null
@@ -87,6 +88,7 @@ func collect_entities(root: Node) -> Dictionary:
 		"goal": null,
 		"spawn": null,
 		"mechanisms": [],
+		"triggered_blooms": [],
 	}
 	_scan(root, found)
 	return found
@@ -102,6 +104,8 @@ func _scan(node: Node, found: Dictionary) -> void:
 			found["spawn"] = child as PlayerSpawn
 		elif child is Mechanism:
 			(found["mechanisms"] as Array).append(child as Mechanism)
+		elif child is TriggeredBloomPair:
+			(found["triggered_blooms"] as Array).append(child as TriggeredBloomPair)
 		else:
 			_scan(child, found)
 
@@ -220,6 +224,13 @@ func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
 		var level := mech_levels[mech_index] if mech_index < mech_levels.size() else 0
 		mech.set("initial_level", level)
 		mech_index += 1
+	for item in spec.triggered_blooms():
+		if item is Dictionary:
+			var pair := TRIGGERED_BLOOM_PAIR_SCENE.instantiate() as TriggeredBloomPair
+			pair.pad_cell = item.get("trigger", Vector2i.ZERO)
+			pair.target_cell = item.get("center", Vector2i.ZERO)
+			pair.bloom_level = int(item.get("level", 1))
+			entity_root.add_child(pair)
 	return true
 
 
@@ -269,11 +280,11 @@ func fit_camera_to_board(level_root: Node, board_origin: Vector2i, board_size: V
 		bg.position = world.to_local(cam.position)
 
 
-## 自动地图范围 = Ground/Obstacles 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
+## 自动地图范围 = Ground/Obstacles/WiltingBlooms 涂格 + 实体格（Spawn/Goal/Food/Mechanism/TriggeredBloomPair）的外接矩形。
 ## 完全空白时退回 map_size 默认区（0,0 起）。返回 [origin, size] 由 Level 持有。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms: Array,
-		map_size: Vector2i) -> Array[Vector2i]:
+		map_size: Vector2i, triggered_blooms: Array = []) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for c in _ground.get_used_cells():
 		cells.append(c)
@@ -290,6 +301,9 @@ func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms
 		cells.append(f.cell)
 	for m: Mechanism in mechanisms:
 		cells.append(m.cell)
+	for tb: TriggeredBloomPair in triggered_blooms:
+		cells.append(tb.pad_cell)
+		cells.append(tb.target_cell)
 	if cells.is_empty():
 		return [Vector2i.ZERO, map_size]
 	var min_c := cells[0]

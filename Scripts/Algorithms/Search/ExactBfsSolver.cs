@@ -44,6 +44,14 @@ public partial class ExactBfsSolver : RefCounted
         {
             return Result("UNKNOWN", 0, "有效凋谢花丛超过 8 个，当前位图模型不支持");
         }
+        if (_triggeredSpecs.Count > 4)
+        {
+            return Result("UNKNOWN", 0, "触发绽放花超过 4 组，当前位图模型不支持");
+        }
+        if (_triggeredCells.Count > 63)
+        {
+            return Result("UNKNOWN", 0, "触发绽放花覆盖格超过 63，当前位图模型不支持");
+        }
         if (!NecessaryPass())
         {
             return Result("UNSOLVABLE", 0, "静态闭包失败");
@@ -156,6 +164,16 @@ public partial class ExactBfsSolver : RefCounted
         if (_wiltingCells.Count > 8)
         {
             result.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            return FinishExistence(result, t0);
+        }
+        if (_triggeredSpecs.Count > 4)
+        {
+            result.Reason = "触发绽放花超过 4 组，当前位图模型不支持";
+            return FinishExistence(result, t0);
+        }
+        if (_triggeredCells.Count > 63)
+        {
+            result.Reason = "触发绽放花覆盖格超过 63，当前位图模型不支持";
             return FinishExistence(result, t0);
         }
         if (_spawn.Equals(_goal))
@@ -354,6 +372,18 @@ public partial class ExactBfsSolver : RefCounted
         {
             report.Status = "UNKNOWN";
             report.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            return Finish(report, t0);
+        }
+        if (_triggeredSpecs.Count > 4)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "触发绽放花超过 4 组，当前位图模型不支持";
+            return Finish(report, t0);
+        }
+        if (_triggeredCells.Count > 63)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "触发绽放花覆盖格超过 63，当前位图模型不支持";
             return Finish(report, t0);
         }
         if (!NecessaryPass())

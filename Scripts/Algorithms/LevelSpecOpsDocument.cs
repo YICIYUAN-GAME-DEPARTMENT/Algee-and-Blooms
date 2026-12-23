@@ -64,7 +64,8 @@ public partial class LevelSpecOpsDocument : RefCounted
         int growthInterval,
         int foodLenGain,
         int mechanismCap,
-        Godot.Collections.Array wiltingCells = null)
+        Godot.Collections.Array wiltingCells = null,
+        Godot.Collections.Array triggeredBlooms = null)
     {
         Loaded = false;
         try
@@ -97,6 +98,7 @@ public partial class LevelSpecOpsDocument : RefCounted
             CopyCells(mechCenters, spec.MechCenters);
             CopyInts(mechInitialLevels, spec.MechInitialLevels);
             CopyCells(wiltingCells, spec.WiltingCells);
+            CopyTriggeredBlooms(triggeredBlooms, spec.TriggeredBlooms);
             LevelSpecOps.Normalize(spec);
             string[] errors = LevelSpecOps.Validate(spec);
             if (errors.Length > 0)
@@ -134,6 +136,7 @@ public partial class LevelSpecOpsDocument : RefCounted
     public Godot.Collections.Array GetMechCenters() => ToVectorArray(Spec.MechCenters);
     public Godot.Collections.Array GetMechInitialLevels() => ToIntArray(Spec.MechInitialLevels);
     public Godot.Collections.Array GetWiltingCells() => ToVectorArray(Spec.WiltingCells);
+    public Godot.Collections.Array GetTriggeredBlooms() => ToTriggeredBloomGodotArray(Spec.TriggeredBlooms);
 
     /// <summary>规范 LevelSpec JSON（字段名 = snake_case，与 LevelSpec.ToJson 完全一致）。</summary>
     public string ToJson() => Spec.ToJson();
@@ -165,6 +168,7 @@ public partial class LevelSpecOpsDocument : RefCounted
             { "mech_centers", ToCellPairs(spec.MechCenters) },
             { "mech_initial_levels", ToIntArray(spec.MechInitialLevels) },
             { "wilting_cells", ToCellPairs(spec.WiltingCells) },
+            { "triggered_blooms", ToTriggeredBloomDictArray(spec.TriggeredBlooms) },
             { "initial_max_len", spec.InitialMaxLen },
             { "food_len_gain", spec.FoodLenGain },
             { "growth_interval", spec.GrowthInterval },
@@ -176,6 +180,57 @@ public partial class LevelSpecOpsDocument : RefCounted
             { "budget_units", spec.BudgetUnits },
             { "param_signature", spec.ParamSignature },
         };
+    }
+
+    private static void CopyTriggeredBlooms(Godot.Collections.Array raw, List<TriggeredBloomSpec> target)
+    {
+        if (raw == null)
+        {
+            return;
+        }
+        foreach (Variant v in raw)
+        {
+            Godot.Collections.Dictionary d = v.AsGodotDictionary();
+            Vector2I trig = d.ContainsKey("trigger") ? d["trigger"].AsVector2I() : Vector2I.Zero;
+            Vector2I ctr = d.ContainsKey("center") ? d["center"].AsVector2I() : Vector2I.Zero;
+            int lv = d.ContainsKey("level") ? d["level"].AsInt32() : 1;
+            target.Add(new TriggeredBloomSpec
+            {
+                Trigger = new Cell(trig.X, trig.Y),
+                Center = new Cell(ctr.X, ctr.Y),
+                Level = lv,
+            });
+        }
+    }
+
+    private static Godot.Collections.Array ToTriggeredBloomGodotArray(IEnumerable<TriggeredBloomSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (TriggeredBloomSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "trigger", new Vector2I(item.Trigger.X, item.Trigger.Y) },
+                { "center", new Vector2I(item.Center.X, item.Center.Y) },
+                { "level", item.Level },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array ToTriggeredBloomDictArray(IEnumerable<TriggeredBloomSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (TriggeredBloomSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "trigger", ToPoint(item.Trigger) },
+                { "center", ToPoint(item.Center) },
+                { "level", item.Level },
+            });
+        }
+        return arr;
     }
 
     private static void CopyCells(Godot.Collections.Array raw, List<Cell> target)

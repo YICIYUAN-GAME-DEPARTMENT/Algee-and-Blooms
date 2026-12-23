@@ -30,13 +30,15 @@ static func from_handmade(level_id: int, level_name: String, grid: GridSystem,
 		food_cells: Array[Vector2i], mech_centers: Array[Vector2i],
 		mech_initial_levels: Array[int], initial_max_len: int,
 		growth_interval: int, food_len_gain: int, mechanism_cap: int,
-		wilting_cells: Array[Vector2i] = []) -> LevelSpecAdapter:
+		wilting_cells: Array[Vector2i] = [],
+		triggered_blooms: Array = []) -> LevelSpecAdapter:
 	var adapter := LevelSpecAdapter.new()
 	adapter.error = str(adapter._document.call("LoadFromScene",
 			level_id, level_name, grid.origin, grid.size,
 			grid.floor_cells.keys(), grid.obstacles.keys(),
 			spawn_cell, goal_cell, food_cells, mech_centers, mech_initial_levels,
-			initial_max_len, growth_interval, food_len_gain, mechanism_cap, wilting_cells))
+			initial_max_len, growth_interval, food_len_gain, mechanism_cap,
+			wilting_cells, triggered_blooms))
 	adapter._loaded = adapter.error.is_empty()
 	return adapter
 
@@ -138,6 +140,11 @@ func mech_initial_levels() -> Array[int]:
 func wilting_cells() -> Array[Vector2i]:
 	var raw: Array = _document.call("GetWiltingCells")
 	return _cells_from(raw)
+
+
+func triggered_blooms() -> Array:
+	var raw: Array = _document.call("GetTriggeredBlooms")
+	return raw.duplicate(true)
 
 
 ## 完整 LevelSpec 快照字典（snake_case 字段由 C# LevelSpecOpsDocument 统一发布）。

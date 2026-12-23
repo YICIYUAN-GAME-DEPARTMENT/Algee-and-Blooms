@@ -32,6 +32,8 @@ public sealed class LevelSpec
     public List<int> MechInitialLevels { get; set; } = new();
     /// <summary>机关 B：凋谢阻挡花丛（单格独立；可选，默认空列表以兼容旧 JSON）。</summary>
     public List<Cell> WiltingCells { get; set; } = new();
+    /// <summary>机关 A1：一次性触发绽放花（踏板 + 目标中心 + 固定绽放等级；可选，默认空列表）。</summary>
+    public List<TriggeredBloomSpec> TriggeredBlooms { get; set; } = new();
     public int InitialMaxLen { get; set; } = 3;
     public int FoodLenGain { get; set; } = 2;
     public int GrowthInterval { get; set; } = 6;
@@ -100,4 +102,12 @@ public sealed class CellJsonConverter : JsonConverter<Cell>
         writer.WriteNumberValue(value.Y);
         writer.WriteEndArray();
     }
+}
+
+/// <summary>机关 A1（一次性触发绽放花）的静态配置项：踩中 Trigger 后，在 Center 按固定 Level 一次性绽放。</summary>
+public sealed class TriggeredBloomSpec
+{
+    public Cell Trigger { get; set; }
+    public Cell Center { get; set; }
+    public int Level { get; set; } = 1;
 }

@@ -36,6 +36,7 @@ public static class LevelSpecOps
             MechCenters = CopyList(source.MechCenters),
             MechInitialLevels = source.MechInitialLevels == null ? new List<int>() : new List<int>(source.MechInitialLevels),
             WiltingCells = CopyList(source.WiltingCells),
+            TriggeredBlooms = CopyTriggeredBlooms(source.TriggeredBlooms),
             InitialMaxLen = source.InitialMaxLen,
             FoodLenGain = source.FoodLenGain,
             GrowthInterval = source.GrowthInterval,
@@ -68,6 +69,7 @@ public static class LevelSpecOps
         spec.MechCenters ??= new List<Cell>();
         spec.MechInitialLevels ??= new List<int>();
         spec.WiltingCells ??= new List<Cell>();
+        spec.TriggeredBlooms ??= new List<TriggeredBloomSpec>();
         spec.Tags ??= new List<string>();
         spec.TagEvidence ??= new Dictionary<string, string>();
         return spec;
@@ -104,6 +106,7 @@ public static class LevelSpecOps
         RequireNonNull(errors, spec.MechCenters, "mech_centers");
         RequireNonNull(errors, spec.MechInitialLevels, "mech_initial_levels");
         RequireNonNull(errors, spec.WiltingCells, "wilting_cells");
+        RequireNonNull(errors, spec.TriggeredBlooms, "triggered_blooms");
         RequireNonNull(errors, spec.Tags, "tags");
         RequireNonNull(errors, spec.TagEvidence, "tag_evidence");
         return errors.ToArray();
@@ -112,6 +115,29 @@ public static class LevelSpecOps
     private static List<Cell> CopyList(List<Cell> source)
     {
         return source == null ? new List<Cell>() : new List<Cell>(source);
+    }
+
+    private static List<TriggeredBloomSpec> CopyTriggeredBlooms(List<TriggeredBloomSpec> source)
+    {
+        var copy = new List<TriggeredBloomSpec>();
+        if (source == null)
+        {
+            return copy;
+        }
+        foreach (TriggeredBloomSpec item in source)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+            copy.Add(new TriggeredBloomSpec
+            {
+                Trigger = item.Trigger,
+                Center = item.Center,
+                Level = item.Level,
+            });
+        }
+        return copy;
     }
 
     private static void RequireText(List<string> errors, string value, string name)
