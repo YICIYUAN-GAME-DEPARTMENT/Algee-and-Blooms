@@ -18,7 +18,8 @@
 
 [node name="Level" type="Node2D" unique_id=1958937689]
 script = ExtResource("1_wpku7")
-level_name = "新关卡"
+level_id = 10
+level_name = "门？"
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
 

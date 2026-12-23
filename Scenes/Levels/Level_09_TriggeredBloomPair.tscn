@@ -17,7 +17,8 @@
 
 [node name="Level" type="Node2D" unique_id=1958937689]
 script = ExtResource("1_chbhe")
-level_name = "新关卡"
+level_id = 9
+level_name = "陷阱机关！"
 growth_step_interval_override = 2
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
