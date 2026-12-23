@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Godot;
 
 namespace Growth.Algorithms.Search;
@@ -22,6 +23,7 @@ public partial class ExactBfsSolver : RefCounted
         public int FoodMask;
         public int WiltedMask;
         public int TriggeredMask;
+        public ulong KeyMask;
         public ulong ShieldedMask;
         public ulong TriggeredCellsMask;
         public MechanismState Mechanism;
@@ -41,21 +43,27 @@ public partial class ExactBfsSolver : RefCounted
     {
         private readonly ulong _shielded;
         private readonly ulong _triggered;
+        private readonly ulong _lockedDoors;
 
-        public BlockedMasksKey(ulong shielded, ulong triggered)
+        public BlockedMasksKey(ulong shielded, ulong triggered, ulong lockedDoors)
         {
             _shielded = shielded;
             _triggered = triggered;
+            _lockedDoors = lockedDoors;
         }
 
-        public bool Equals(BlockedMasksKey other) => _shielded == other._shielded && _triggered == other._triggered;
+        public bool Equals(BlockedMasksKey other) =>
+            _shielded == other._shielded && _triggered == other._triggered && _lockedDoors == other._lockedDoors;
         public override bool Equals(object obj) => obj is BlockedMasksKey other && Equals(other);
 
         public override int GetHashCode()
         {
             unchecked
             {
-                return (_shielded.GetHashCode() * 397) ^ _triggered.GetHashCode();
+                int h = _shielded.GetHashCode();
+                h = (h * 397) ^ _triggered.GetHashCode();
+                h = (h * 397) ^ _lockedDoors.GetHashCode();
+                return h;
             }
         }
     }
@@ -66,15 +74,17 @@ public partial class ExactBfsSolver : RefCounted
         private readonly int _foodMask;
         private readonly int _wiltedMask;
         private readonly int _triggeredMask;
+        private readonly ulong _keyMask;
         private readonly MechanismState _mechanism;
         private readonly int _phase;
 
-        public StateKey(int trailId, int foodMask, int wiltedMask, int triggeredMask, MechanismState mechanism, int phase)
+        public StateKey(int trailId, int foodMask, int wiltedMask, int triggeredMask, ulong keyMask, MechanismState mechanism, int phase)
         {
             _trailId = trailId;
             _foodMask = foodMask;
             _wiltedMask = wiltedMask;
             _triggeredMask = triggeredMask;
+            _keyMask = keyMask;
             _mechanism = mechanism;
             _phase = phase;
         }
@@ -85,6 +95,7 @@ public partial class ExactBfsSolver : RefCounted
                 && _foodMask == other._foodMask
                 && _wiltedMask == other._wiltedMask
                 && _triggeredMask == other._triggeredMask
+                && _keyMask == other._keyMask
                 && _mechanism.Equals(other._mechanism)
                 && _phase == other._phase;
         }
@@ -100,6 +111,7 @@ public partial class ExactBfsSolver : RefCounted
                 h = (h ^ _foodMask) * 16777619;
                 h = (h ^ _wiltedMask) * 16777619;
                 h = (h ^ _triggeredMask) * 16777619;
+                h = (h ^ _keyMask.GetHashCode()) * 16777619;
                 h = (h ^ _mechanism.Growth) * 16777619;
                 h = (h ^ _mechanism.ShieldVersion) * 16777619;
                 h = (h ^ _phase) * 16777619;
@@ -124,7 +136,14 @@ public partial class ExactBfsSolver : RefCounted
     private readonly Dictionary<Cell, List<int>> _triggeredPadIndex = new();
     private readonly List<Cell> _triggeredCells = new();
     private readonly Dictionary<Cell, int> _triggeredCellIndex = new();
+    private readonly List<KeySpec> _keySpecs = new();
+    private readonly Dictionary<Cell, int> _keyCellIndex = new();
+    private readonly Dictionary<int, ulong> _keyGroupMasks = new();
+    private readonly List<DoorSpec> _doors = new();
+    private readonly Dictionary<Cell, int> _doorCellIndex = new();
+    private readonly HashSet<Cell> _allDoorCells = new();
     private ulong _initialShieldMask;
+    private ulong _initialLockedDoorsMask;
     private int _initialMaxLen = 3;
     private int _foodLenGain = 2;
     private int _interval = 6;
@@ -227,9 +246,40 @@ public partial class ExactBfsSolver : RefCounted
             }
         }
 
+        // 构建机关 C 钥匙与门索引（最多 63 把钥匙 / 63 扇门；超限时 Solve* 返回 UNKNOWN，不影响游玩层）。
+        _keySpecs.Clear();
+        _keyCellIndex.Clear();
+        _keyGroupMasks.Clear();
+        for (int i = 0; i < state.InitialKeyList.Count; i++)
+        {
+            KeySpec k = state.InitialKeyList[i];
+            _keySpecs.Add(k);
+            _keyCellIndex[k.Cell] = i;
+            if (i < 63)
+            {
+                ulong gm = _keyGroupMasks.TryGetValue(k.KeyId, out ulong cur) ? cur : 0UL;
+                _keyGroupMasks[k.KeyId] = gm | (1UL << i);
+            }
+        }
+        _doors.Clear();
+        _doorCellIndex.Clear();
+        _allDoorCells.Clear();
+        for (int i = 0; i < state.DoorList.Count; i++)
+        {
+            DoorSpec d = state.DoorList[i];
+            _doors.Add(d);
+            _doorCellIndex[d.Cell] = i;
+            _allDoorCells.Add(d.Cell);
+            if (_coverIndex.TryGetValue(d.Cell, out int ci) && RuleKernel.IsShieldedAfterGrowth(_coverStep, d.Cell, 0))
+            {
+                _initialShieldMask |= 1UL << ci;
+            }
+        }
+        _initialLockedDoorsMask = ComputeLockedDoorsMask(0UL);
+
         _connCache.Clear();
         _shieldVersions.Clear();
-        _shieldVersions[new BlockedMasksKey(0UL, 0UL)] = 0;
+        _shieldVersions[new BlockedMasksKey(0UL, 0UL, 0UL)] = 0;
         _nextShieldVersion = 1;
     }
 
@@ -281,35 +331,95 @@ public partial class ExactBfsSolver : RefCounted
     }
 
     // ── 死局（规则判定委托共享内核 RuleKernel；本类只保留搜索表示与缓存） ──
-    /// <summary>与 RuleState.CheckDeadlock 同口径（共享 RuleKernel.EvaluateDeadlock），但用搜索态自己的连通性缓存。</summary>
-    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, ulong shieldedMask, ulong triggeredCellsMask = 0UL)
+    /// <summary>按当前已拾取钥匙掩码计算仍处于锁定状态的门位图（单条 PopCount 指令 O(1) 判定）。</summary>
+    private ulong ComputeLockedDoorsMask(ulong keyMask)
     {
-        Connectivity conn = EnsureConnectivity(g, shieldedMask, triggeredCellsMask);
+        if (_doors.Count == 0)
+        {
+            return 0UL;
+        }
+        ulong locked = 0UL;
+        for (int i = 0; i < _doors.Count && i < 63; i++)
+        {
+            DoorSpec d = _doors[i];
+            ulong gm = _keyGroupMasks.TryGetValue(d.KeyId, out ulong mask) ? mask : 0UL;
+            int have = BitOperations.PopCount(keyMask & gm);
+            if (have < d.RequiredCount)
+            {
+                locked |= 1UL << i;
+            }
+        }
+        return locked;
+    }
+
+    /// <summary>与 RuleState.CheckDeadlock 同口径（共享 RuleKernel.EvaluateDeadlock 与钥匙门迭代闭包）。</summary>
+    private bool AliveAfterMove(int trailId, int foodMask, int ml, int g, ulong shieldedMask,
+        ulong triggeredCellsMask = 0UL, ulong keyMask = 0UL)
+    {
         Cell h = _tnCell[trailId];
-        // 与 RuleState.CheckDeadlock 对齐：头部自身可能被机关占用（shield_off 审计），
-        // 但只要存在一个可走邻格能到终点，仍不算死局（RuleKernel.HasPath 同口径）。
-        bool hasPath = conn.ReachGoal.Contains(h) || HasReachableNeighbor(h, conn.ReachGoal);
         int trailLength = _tnDepth[trailId];
+        bool hasPath;
         bool goalWithinReach = false;
         bool foodWithinReach = false;
-        if (hasPath && trailLength >= ml)
+        if (_doors.Count == 0)
         {
-            int limit = RuleKernel.ReachLimit(ml);
-            goalWithinReach = RuleKernel.WithinReach(conn.DistS, _goal, limit);
-            if (!goalWithinReach)
+            Connectivity conn = EnsureConnectivity(g, shieldedMask, triggeredCellsMask);
+            // 与 RuleState.CheckDeadlock 对齐：头部自身可能被机关占用（shield_off 审计），
+            // 但只要存在一个可走邻格能到终点，仍不算死局（RuleKernel.HasPath 同口径）。
+            hasPath = conn.ReachGoal.Contains(h) || HasReachableNeighbor(h, conn.ReachGoal);
+            if (hasPath && trailLength >= ml)
             {
-                for (int i = 0; i < _foodCells.Count; i++)
+                int limit = RuleKernel.ReachLimit(ml);
+                goalWithinReach = RuleKernel.WithinReach(conn.DistS, _goal, limit);
+                if (!goalWithinReach)
                 {
-                    if ((foodMask & (1 << i)) != 0)
+                    for (int i = 0; i < _foodCells.Count; i++)
                     {
-                        continue;
-                    }
-                    if (RuleKernel.WithinReach(conn.DistS, _foodCells[i], limit))
-                    {
-                        foodWithinReach = true;
-                        break;
+                        if ((foodMask & (1 << i)) != 0)
+                        {
+                            continue;
+                        }
+                        if (RuleKernel.WithinReach(conn.DistS, _foodCells[i], limit))
+                        {
+                            foodWithinReach = true;
+                            break;
+                        }
                     }
                 }
+            }
+        }
+        else
+        {
+            var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
+            var triggered = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
+            var remainingKeys = new List<KeySpec>();
+            var collectedCounts = new Dictionary<int, int>();
+            for (int i = 0; i < _keySpecs.Count; i++)
+            {
+                KeySpec k = _keySpecs[i];
+                if ((keyMask & (1UL << i)) != 0UL)
+                {
+                    collectedCounts[k.KeyId] = (collectedCounts.TryGetValue(k.KeyId, out int c) ? c : 0) + 1;
+                }
+                else
+                {
+                    remainingKeys.Add(k);
+                }
+            }
+            hasPath = RuleKernel.HasPathWithKeyClosure(_grid, h, _goal, _spawn, _goal, _coverStep, g,
+                shield, triggered, remainingKeys, _doors, collectedCounts);
+            if (hasPath && trailLength >= ml)
+            {
+                var remainingFoods = new List<Cell>();
+                for (int i = 0; i < _foodCells.Count; i++)
+                {
+                    if ((foodMask & (1 << i)) == 0)
+                    {
+                        remainingFoods.Add(_foodCells[i]);
+                    }
+                }
+                goalWithinReach = RuleKernel.CanReachGoalOrFoodWithKeyClosure(_grid, _spawn, _goal, _coverStep, g,
+                    shield, triggered, ml, remainingFoods, remainingKeys, _doors, collectedCounts);
             }
         }
         return RuleKernel.EvaluateDeadlock(false, false, true, hasPath, trailLength, ml,
@@ -328,16 +438,18 @@ public partial class ExactBfsSolver : RefCounted
         return false;
     }
 
-    /// <summary>缓存每个 MechanismState（g + shield/A1占格版本）的：能到 E 的格集合、从 S 出发的距离。</summary>
-    private Connectivity EnsureConnectivity(int g, ulong shieldedMask, ulong triggeredCellsMask)
+    /// <summary>缓存每个 MechanismState（g + shield/A1/锁门版本）的：能到 E 的格集合、从 S 出发的距离。</summary>
+    private Connectivity EnsureConnectivity(int g, ulong shieldedMask, ulong triggeredCellsMask, ulong lockedDoorsMask = 0UL)
     {
-        var key = new MechanismState(g, ShieldVersionOf(shieldedMask, triggeredCellsMask));
+        var key = new MechanismState(g, ShieldVersionOf(shieldedMask, triggeredCellsMask, lockedDoorsMask));
         if (_connCache.TryGetValue(key, out Connectivity cached))
         {
             return cached;
         }
         var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
-        var extra = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
+        var extra = new RuleKernel.CombinedExtraBlockedLookup<RuleKernel.ExtraBlockedMaskLookup, RuleKernel.ExtraBlockedMaskLookup>(
+            new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask),
+            new RuleKernel.ExtraBlockedMaskLookup(_doorCellIndex, lockedDoorsMask));
         var rec = new Connectivity
         {
             ReachGoal = RuleKernel.BfsRegion(_grid, _goal, _spawn, _goal, _coverStep, g, shield, extra),
@@ -347,10 +459,10 @@ public partial class ExactBfsSolver : RefCounted
         return rec;
     }
 
-    /// <summary>同一轮搜索内 (shield 位图, A1 占格位图) 与版本号的双射（新组合分配新版本，旧组合复用旧版本）。</summary>
-    private int ShieldVersionOf(ulong shieldedMask, ulong triggeredCellsMask = 0UL)
+    /// <summary>同一轮搜索内 (shield 位图, A1 占格位图, 锁门位图) 与版本号的双射。</summary>
+    private int ShieldVersionOf(ulong shieldedMask, ulong triggeredCellsMask = 0UL, ulong lockedDoorsMask = 0UL)
     {
-        var key = new BlockedMasksKey(shieldedMask, triggeredCellsMask);
+        var key = new BlockedMasksKey(shieldedMask, triggeredCellsMask, lockedDoorsMask);
         if (_shieldVersions.TryGetValue(key, out int version))
         {
             return version;
@@ -370,7 +482,7 @@ public partial class ExactBfsSolver : RefCounted
         var blocked = new HashSet<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value <= 0 && !_allWiltingCells.Contains(kv.Key))
+            if (kv.Value <= 0 && !_allWiltingCells.Contains(kv.Key) && !_allDoorCells.Contains(kv.Key))
             {
                 blocked.Add(kv.Key);
             }
@@ -399,6 +511,6 @@ public partial class ExactBfsSolver : RefCounted
     // ── 结果 ──────────────────────────────────────────────────
     private StateKey Key(SearchState s)
     {
-        return new StateKey(s.TrailId, s.FoodMask, s.WiltedMask, s.TriggeredMask, s.Mechanism, s.Phase);
+        return new StateKey(s.TrailId, s.FoodMask, s.WiltedMask, s.TriggeredMask, s.KeyMask, s.Mechanism, s.Phase);
     }
 }

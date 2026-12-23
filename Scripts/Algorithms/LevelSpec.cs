@@ -34,6 +34,10 @@ public sealed class LevelSpec
     public List<Cell> WiltingCells { get; set; } = new();
     /// <summary>机关 A1：一次性触发绽放花（踏板 + 目标中心 + 固定绽放等级；可选，默认空列表）。</summary>
     public List<TriggeredBloomSpec> TriggeredBlooms { get; set; } = new();
+    /// <summary>机关 C：钥匙列表（按 KeyId 分组计数，无数量上限；可选，默认空列表）。</summary>
+    public List<KeySpec> Keys { get; set; } = new();
+    /// <summary>机关 C：门列表（按 KeyId 与 RequiredCount 判定解锁；RequiredCount=0 表示需集齐该组全部钥匙）。</summary>
+    public List<DoorSpec> Doors { get; set; } = new();
     public int InitialMaxLen { get; set; } = 3;
     public int FoodLenGain { get; set; } = 2;
     public int GrowthInterval { get; set; } = 6;
@@ -110,4 +114,19 @@ public sealed class TriggeredBloomSpec
     public Cell Trigger { get; set; }
     public Cell Center { get; set; }
     public int Level { get; set; } = 1;
+}
+
+/// <summary>机关 C（钥匙）的静态配置项：踏入 Cell 拾取并使 KeyId 对应计数 +1。</summary>
+public sealed class KeySpec
+{
+    public Cell Cell { get; set; }
+    public int KeyId { get; set; } = 0;
+}
+
+/// <summary>机关 C（门）的静态配置项：当 KeyId 已拾取数 >= RequiredCount 时永久解锁（RequiredCount <= 0 自动取本关该组钥匙总数，至少为 1）。</summary>
+public sealed class DoorSpec
+{
+    public Cell Cell { get; set; }
+    public int KeyId { get; set; } = 0;
+    public int RequiredCount { get; set; } = 1;
 }

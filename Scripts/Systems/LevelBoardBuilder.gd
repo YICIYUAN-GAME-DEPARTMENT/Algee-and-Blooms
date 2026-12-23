@@ -56,6 +56,8 @@ const GOAL_SCENE := preload("res://Scenes/Entities/Goal.tscn")
 const FOOD_SCENE := preload("res://Scenes/Entities/Food.tscn")
 const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
 const TRIGGERED_BLOOM_PAIR_SCENE := preload("res://Scenes/Entities/TriggeredBloomPair.tscn")
+const KEY_SCENE := preload("res://Scenes/Entities/Key.tscn")
+const DOOR_SCENE := preload("res://Scenes/Entities/Door.tscn")
 const TERRAIN_WILTING := preload("res://Art/Tiles/TerrainWilting.tres")
 
 var _world: Node2D = null
@@ -89,6 +91,8 @@ func collect_entities(root: Node) -> Dictionary:
 		"spawn": null,
 		"mechanisms": [],
 		"triggered_blooms": [],
+		"keys": [],
+		"doors": [],
 	}
 	_scan(root, found)
 	return found
@@ -106,6 +110,10 @@ func _scan(node: Node, found: Dictionary) -> void:
 			(found["mechanisms"] as Array).append(child as Mechanism)
 		elif child is TriggeredBloomPair:
 			(found["triggered_blooms"] as Array).append(child as TriggeredBloomPair)
+		elif child is KeyEntity:
+			(found["keys"] as Array).append(child as KeyEntity)
+		elif child is DoorEntity:
+			(found["doors"] as Array).append(child as DoorEntity)
 		else:
 			_scan(child, found)
 
@@ -231,6 +239,19 @@ func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
 			pair.target_cell = item.get("center", Vector2i.ZERO)
 			pair.bloom_level = int(item.get("level", 1))
 			entity_root.add_child(pair)
+	for item in spec.keys():
+		if item is Dictionary:
+			var key_node := KEY_SCENE.instantiate() as KeyEntity
+			key_node.cell = item.get("cell", Vector2i.ZERO)
+			key_node.key_id = int(item.get("key_id", 0))
+			entity_root.add_child(key_node)
+	for item in spec.doors():
+		if item is Dictionary:
+			var door_node := DOOR_SCENE.instantiate() as DoorEntity
+			door_node.cell = item.get("cell", Vector2i.ZERO)
+			door_node.key_id = int(item.get("key_id", 0))
+			door_node.required_count = int(item.get("required_count", 1))
+			entity_root.add_child(door_node)
 	return true
 
 
@@ -284,7 +305,8 @@ func fit_camera_to_board(level_root: Node, board_origin: Vector2i, board_size: V
 ## 完全空白时退回 map_size 默认区（0,0 起）。返回 [origin, size] 由 Level 持有。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms: Array,
-		map_size: Vector2i, triggered_blooms: Array = []) -> Array[Vector2i]:
+		map_size: Vector2i, triggered_blooms: Array = [],
+		keys: Array = [], doors: Array = []) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for c in _ground.get_used_cells():
 		cells.append(c)
@@ -304,6 +326,10 @@ func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms
 	for tb: TriggeredBloomPair in triggered_blooms:
 		cells.append(tb.pad_cell)
 		cells.append(tb.target_cell)
+	for k: KeyEntity in keys:
+		cells.append(k.cell)
+	for d: DoorEntity in doors:
+		cells.append(d.cell)
 	if cells.is_empty():
 		return [Vector2i.ZERO, map_size]
 	var min_c := cells[0]

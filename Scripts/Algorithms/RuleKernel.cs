@@ -169,6 +169,22 @@ internal static class RuleKernel
         }
     }
 
+    internal readonly struct CombinedExtraBlockedLookup<TFirst, TSecond> : IExtraBlockedLookup
+        where TFirst : struct, IExtraBlockedLookup
+        where TSecond : struct, IExtraBlockedLookup
+    {
+        private readonly TFirst _first;
+        private readonly TSecond _second;
+
+        internal CombinedExtraBlockedLookup(TFirst first, TSecond second)
+        {
+            _first = first;
+            _second = second;
+        }
+
+        public bool IsExtraBlocked(Cell cell) => _first.IsExtraBlocked(cell) || _second.IsExtraBlocked(cell);
+    }
+
     /// <summary>RuleState 的 shielded 集合视图。</summary>
     internal readonly struct ShieldSetLookup : IShieldLookup
     {
@@ -481,6 +497,148 @@ internal static class RuleKernel
             }
         }
         return seen;
+    }
+
+    /// <summary>
+    /// 钥匙门连通闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
+    /// 从 from 出发，按当前已持钥匙集解锁门并跑 BFS；若触达未拾取钥匙则加入临时钥匙集继续解锁，
+    /// 循环至不动点后判定是否可达 to。保守（sound）且永不误判死局。
+    /// </summary>
+    internal static bool HasPathWithKeyClosure<TShield, TExtra>(GridModel grid, Cell from, Cell to, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        if (doors == null || doors.Count == 0)
+        {
+            return HasPath(grid, from, to, spawn, goal, coverStep, growth, shielded, extraBlocked);
+        }
+        if (!grid.InBounds(from) || !grid.InBounds(to))
+        {
+            return false;
+        }
+        var simCounts = collectedCounts != null ? new Dictionary<int, int>(collectedCounts) : new Dictionary<int, int>();
+        bool[] picked = remainingKeys != null && remainingKeys.Count > 0 ? new bool[remainingKeys.Count] : Array.Empty<bool>();
+        var lockedDoors = new HashSet<Cell>();
+        while (true)
+        {
+            lockedDoors.Clear();
+            for (int i = 0; i < doors.Count; i++)
+            {
+                DoorSpec door = doors[i];
+                int have = simCounts.TryGetValue(door.KeyId, out int cnt) ? cnt : 0;
+                if (have < door.RequiredCount)
+                {
+                    lockedDoors.Add(door.Cell);
+                }
+            }
+            var combined = new CombinedExtraBlockedLookup<TExtra, ExtraBlockedSetLookup>(extraBlocked, new ExtraBlockedSetLookup(lockedDoors));
+            if (IsBlocked(grid, to, spawn, goal, coverStep, growth, shielded, combined))
+            {
+                // 目标格自身被堵死（不可能，因 goal 永不被挡，但保持防御性）
+                return false;
+            }
+            HashSet<Cell> reached = BfsRegion(grid, from, spawn, goal, coverStep, growth, shielded, combined);
+            if (reached.Contains(to))
+            {
+                return true;
+            }
+            bool progressed = false;
+            if (remainingKeys != null)
+            {
+                for (int i = 0; i < remainingKeys.Count; i++)
+                {
+                    if (picked[i])
+                    {
+                        continue;
+                    }
+                    KeySpec k = remainingKeys[i];
+                    if (reached.Contains(k.Cell))
+                    {
+                        picked[i] = true;
+                        simCounts[k.KeyId] = (simCounts.TryGetValue(k.KeyId, out int cur) ? cur : 0) + 1;
+                        progressed = true;
+                    }
+                }
+            }
+            if (!progressed)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 满身长时的钥匙门身长闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
+    /// 从 spawn 出发在 maxLen - 1 步半径内迭代收集可达钥匙并解锁对应门；
+    /// 一旦在不动点前触达 goal 或任一未吃食物即返回 true（未死局），否则返回 false（OutOfReach）。
+    /// </summary>
+    internal static bool CanReachGoalOrFoodWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        int maxLen, IReadOnlyList<Cell> remainingFoods,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        int limit = ReachLimit(maxLen);
+        var simCounts = collectedCounts != null ? new Dictionary<int, int>(collectedCounts) : new Dictionary<int, int>();
+        bool[] picked = remainingKeys != null && remainingKeys.Count > 0 ? new bool[remainingKeys.Count] : Array.Empty<bool>();
+        var lockedDoors = new HashSet<Cell>();
+        while (true)
+        {
+            lockedDoors.Clear();
+            if (doors != null)
+            {
+                for (int i = 0; i < doors.Count; i++)
+                {
+                    DoorSpec door = doors[i];
+                    int have = simCounts.TryGetValue(door.KeyId, out int cnt) ? cnt : 0;
+                    if (have < door.RequiredCount)
+                    {
+                        lockedDoors.Add(door.Cell);
+                    }
+                }
+            }
+            var combined = new CombinedExtraBlockedLookup<TExtra, ExtraBlockedSetLookup>(extraBlocked, new ExtraBlockedSetLookup(lockedDoors));
+            Dictionary<Cell, int> dist = BfsDistances(grid, spawn, spawn, goal, coverStep, growth, shielded, combined);
+            if (WithinReach(dist, goal, limit))
+            {
+                return true;
+            }
+            if (remainingFoods != null)
+            {
+                for (int i = 0; i < remainingFoods.Count; i++)
+                {
+                    if (WithinReach(dist, remainingFoods[i], limit))
+                    {
+                        return true;
+                    }
+                }
+            }
+            bool progressed = false;
+            if (remainingKeys != null)
+            {
+                for (int i = 0; i < remainingKeys.Count; i++)
+                {
+                    if (picked[i])
+                    {
+                        continue;
+                    }
+                    KeySpec k = remainingKeys[i];
+                    if (WithinReach(dist, k.Cell, limit))
+                    {
+                        picked[i] = true;
+                        simCounts[k.KeyId] = (simCounts.TryGetValue(k.KeyId, out int cur) ? cur : 0) + 1;
+                        progressed = true;
+                    }
+                }
+            }
+            if (!progressed)
+            {
+                return false;
+            }
+        }
     }
 
     // ── 静态 BFS（忽略机关时刻表；求解器预处理 / 启发式使用） ────

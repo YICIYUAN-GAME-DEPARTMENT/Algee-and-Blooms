@@ -248,6 +248,35 @@ func play_wilt_fx(cell: Vector2i, reduced_motion: bool) -> void:
 	spawn_particle_burst(GridMetrics.cell_center(cell), Color(0.56, 0.72, 0.54, 0.9), Color(0.62, 0.54, 0.44, 0.0), 8, 0.34, 0.0)
 
 
+## 钥匙被拾取时的移除动画与粒子反馈（返回该钥匙颜色供同帧开门粒子复用）。
+func remove_key_node(keys: Array, cell: Vector2i, reduced_motion: bool) -> Color:
+	for k: KeyEntity in keys:
+		if k.cell == cell:
+			var col := k.resolved_color()
+			keys.erase(k)
+			spawn_particle_burst(GridMetrics.cell_center(cell), col, Color(col.r, col.g, col.b, 0.0), 12, 0.38, 0.0)
+			if reduced_motion:
+				k.queue_free()
+				return col
+			var tw: Tween = k.create_tween()
+			tw.tween_property(k, "scale", Vector2(1.35, 1.35), 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(k, "position:y", k.position.y - 20.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(k, "scale", Vector2.ZERO, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(k, "modulate:a", 0.0, 0.14)
+			tw.tween_callback(k.queue_free)
+			return col
+	return Color(0.98, 0.82, 0.30, 1.0)
+
+
+## 门解锁时的光粒爆散反馈。
+func play_door_unlock_fx(door_cells: Array[Vector2i], col: Color, reduced_motion: bool) -> void:
+	if reduced_motion:
+		return
+	for c: Vector2i in door_cells:
+		spawn_particle_burst(GridMetrics.cell_center(c), col, Color(1.0, 0.98, 0.88, 0.0), 14, 0.44, 0.0)
+
+
+
 ## 与 LevelActorView._endpoint_col 同口径的端点列（6=E 7=W 8=S 9=N），供软管延伸临时贴图选片。
 func _endpoint_col(d: Vector2i) -> Vector2i:
 	match d:

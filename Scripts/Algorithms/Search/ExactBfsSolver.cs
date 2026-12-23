@@ -44,13 +44,17 @@ public partial class ExactBfsSolver : RefCounted
         {
             return Result("UNKNOWN", 0, "有效凋谢花丛超过 8 个，当前位图模型不支持");
         }
-        if (_triggeredSpecs.Count > 4)
+        if (_triggeredSpecs.Count > 31)
         {
-            return Result("UNKNOWN", 0, "触发绽放花超过 4 组，当前位图模型不支持");
+            return Result("UNKNOWN", 0, "触发绽放花超过 31 组，当前求解位图模型不支持");
         }
         if (_triggeredCells.Count > 63)
         {
-            return Result("UNKNOWN", 0, "触发绽放花覆盖格超过 63，当前位图模型不支持");
+            return Result("UNKNOWN", 0, "触发绽放花覆盖格超过 63，当前求解位图模型不支持");
+        }
+        if (_keySpecs.Count > 63 || _doors.Count > 63)
+        {
+            return Result("UNKNOWN", 0, "钥匙或门超过 63 个，当前求解位图模型不支持");
         }
         if (!NecessaryPass())
         {
@@ -63,7 +67,7 @@ public partial class ExactBfsSolver : RefCounted
             TrailId = root,
             MaxLen = _initialMaxLen,
             ShieldedMask = _initialShieldMask,
-            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask, 0UL, _initialLockedDoorsMask)),
         };
 
         // 开局死局检查（与游戏 _ready 末尾一致）
@@ -166,14 +170,19 @@ public partial class ExactBfsSolver : RefCounted
             result.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
             return FinishExistence(result, t0);
         }
-        if (_triggeredSpecs.Count > 4)
+        if (_triggeredSpecs.Count > 31)
         {
-            result.Reason = "触发绽放花超过 4 组，当前位图模型不支持";
+            result.Reason = "触发绽放花超过 31 组，当前求解位图模型不支持";
             return FinishExistence(result, t0);
         }
         if (_triggeredCells.Count > 63)
         {
-            result.Reason = "触发绽放花覆盖格超过 63，当前位图模型不支持";
+            result.Reason = "触发绽放花覆盖格超过 63，当前求解位图模型不支持";
+            return FinishExistence(result, t0);
+        }
+        if (_keySpecs.Count > 63 || _doors.Count > 63)
+        {
+            result.Reason = "钥匙或门超过 63 个，当前求解位图模型不支持";
             return FinishExistence(result, t0);
         }
         if (_spawn.Equals(_goal))
@@ -212,7 +221,7 @@ public partial class ExactBfsSolver : RefCounted
             TrailId = root,
             MaxLen = _initialMaxLen,
             ShieldedMask = _initialShieldMask,
-            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask, 0UL, _initialLockedDoorsMask)),
         };
         var states = new List<SearchState> { start };
         var costs = new List<int> { 0 };
@@ -374,16 +383,22 @@ public partial class ExactBfsSolver : RefCounted
             report.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
             return Finish(report, t0);
         }
-        if (_triggeredSpecs.Count > 4)
+        if (_triggeredSpecs.Count > 31)
         {
             report.Status = "UNKNOWN";
-            report.Reason = "触发绽放花超过 4 组，当前位图模型不支持";
+            report.Reason = "触发绽放花超过 31 组，当前求解位图模型不支持";
             return Finish(report, t0);
         }
         if (_triggeredCells.Count > 63)
         {
             report.Status = "UNKNOWN";
-            report.Reason = "触发绽放花覆盖格超过 63，当前位图模型不支持";
+            report.Reason = "触发绽放花覆盖格超过 63，当前求解位图模型不支持";
+            return Finish(report, t0);
+        }
+        if (_keySpecs.Count > 63 || _doors.Count > 63)
+        {
+            report.Status = "UNKNOWN";
+            report.Reason = "钥匙或门超过 63 个，当前求解位图模型不支持";
             return Finish(report, t0);
         }
         if (!NecessaryPass())
@@ -411,7 +426,7 @@ public partial class ExactBfsSolver : RefCounted
             TrailId = root,
             MaxLen = _initialMaxLen,
             ShieldedMask = _initialShieldMask,
-            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask)),
+            Mechanism = new MechanismState(0, ShieldVersionOf(_initialShieldMask, 0UL, _initialLockedDoorsMask)),
         };
         StateKey startKey = Key(start);
 

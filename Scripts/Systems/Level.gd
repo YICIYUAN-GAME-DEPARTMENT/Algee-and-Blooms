@@ -68,6 +68,8 @@ var _board_size := Vector2i.ZERO
 
 var _mechanisms: Array = []
 var _triggered_bloom_pairs: Array = []
+var _keys: Array = []
+var _doors: Array = []
 ## 关卡开局凋谢花丛格（手编关取自 WiltingBlooms 图层 / 随机关取自 LevelSpec）
 var _initial_wilting_cells: Array[Vector2i] = []
 var _foods: Array = []
@@ -260,6 +262,8 @@ func _collect_entities() -> void:
 	_spawn = found["spawn"]
 	_mechanisms = found["mechanisms"]
 	_triggered_bloom_pairs = found["triggered_blooms"]
+	_keys = found["keys"]
+	_doors = found["doors"]
 
 
 ## 把已缓存的节点引用交给各表现层 helper（实体收集后调用；不改变节点树与初始化次序）。
@@ -299,7 +303,8 @@ func _build_generated_board() -> void:
 ## 完全空白时退回 map_size 默认区（0,0 起）。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func _compute_board_rect() -> void:
-	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size, _triggered_bloom_pairs)
+	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size,
+			_triggered_bloom_pairs, _keys, _doors)
 	_board_origin = rect[0]
 	_board_size = rect[1]
 
@@ -346,6 +351,8 @@ func _place_player() -> void:
 	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
 	var wilting_cells: Array[Vector2i] = []
 	var triggered_blooms: Array = []
+	var keys_data: Array = []
+	var doors_data: Array = []
 	if not generated_active:
 		if _wilting_blooms_layer != null:
 			for c: Vector2i in _wilting_blooms_layer.get_used_cells():
@@ -353,9 +360,13 @@ func _place_player() -> void:
 		_initial_wilting_cells = wilting_cells.duplicate()
 		for tb: TriggeredBloomPair in _triggered_bloom_pairs:
 			triggered_blooms.append(tb.to_spec_dict())
+		for k: KeyEntity in _keys:
+			keys_data.append(k.to_spec_dict())
+		for d: DoorEntity in _doors:
+			doors_data.append(d.to_spec_dict())
 		_level_spec = LevelSpecAdapter.from_handmade(level_id, level_name, grid, _spawn.cell, _goal.cell,
 				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap,
-				wilting_cells, triggered_blooms)
+				wilting_cells, triggered_blooms, keys_data, doors_data)
 	else:
 		_initial_wilting_cells = _level_spec.wilting_cells() if _level_spec != null else []
 	if _level_spec == null or not _level_spec.is_valid():
@@ -366,6 +377,7 @@ func _place_player() -> void:
 	var added := state.start()
 	_sync_wilting_blooms()
 	_sync_triggered_blooms(true)
+	_sync_doors()
 	if not GameManager.automation_run:
 		_telemetry.begin_attempt(level_id, level_name, generated_active)
 	_hud.set_growth_visible(state.has_mechanisms())
@@ -421,12 +433,27 @@ func _apply_wilted_fx(cell: Vector2i) -> void:
 func _sync_triggered_blooms(update_previews: bool = false) -> void:
 	if _triggered_bloom_pairs.is_empty():
 		return
-	var mask := state.get_triggered_mask()
 	for i in _triggered_bloom_pairs.size():
 		var pair: TriggeredBloomPair = _triggered_bloom_pairs[i]
 		if update_previews:
 			pair.set_runtime_preview_cells(state.get_triggered_preview_cells(i))
-		pair.set_triggered((mask & (1 << i)) != 0)
+		pair.set_triggered(state.is_triggered_index(i))
+
+
+## 同步钥匙与门（机关 C）的锁定/解锁态与多钥匙进度显示。
+func _sync_doors() -> void:
+	if _doors.is_empty():
+		return
+	var locked_set := {}
+	for c: Vector2i in state.get_locked_door_cells():
+		locked_set[c] = true
+	for i in _doors.size():
+		var door: DoorEntity = _doors[i]
+		var collected := state.get_collected_key_count(door.key_id)
+		var req := state.get_door_required_count(i)
+		if req <= 0:
+			req = maxi(door.required_count, 1)
+		door.set_door_state(collected, req, not locked_set.has(door.cell))
 
 
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
@@ -551,6 +578,12 @@ func _step(dir: Vector2i) -> void:
 				_update_hud()
 				hud_updated = true
 				_hud.pulse_length_gain()
+			LevelState.StepEvent.Kind.KEY_COLLECTED:
+				var key_col := _fx.remove_key_node(_keys, event.cell, _is_reduced_motion())
+				_sync_doors()
+				if not event.unlocked_doors.is_empty():
+					_sync_all_mech_layers()
+					_fx.play_door_unlock_fx(event.unlocked_doors, key_col, _is_reduced_motion())
 			LevelState.StepEvent.Kind.WILTED:
 				_apply_wilted_fx(event.cell)
 			LevelState.StepEvent.Kind.TRIGGERED_BLOOM:

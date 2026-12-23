@@ -13,6 +13,7 @@ internal enum RuleEventKind
     FoodEaten,
     Wilted,
     TriggeredBloom,
+    KeyCollected,
     Grew,
     Won,
     Deadlocked,
@@ -24,6 +25,7 @@ internal enum RuleEventKind
 ///   FoodEaten：Cell = 被吃掉的食物格；
 ///   Wilted：Cell = 被踩凋谢的花丛格；
 ///   TriggeredBloom：Cell = 踩中的踏板格，AddedMechCells = 本次瞬发绽放实际占领的格列表；
+///   KeyCollected：Cell = 拾取的钥匙格，AddedMechCells = 本次新解锁的门格列表（可空）；
 ///   Grew：AddedMechCells = 本次新增机关占格（即使空列表也代表发生了生长）；
 ///   Won：无载荷；
 ///   Deadlocked：Message = 规则内核给出的死局文案。
@@ -53,6 +55,9 @@ internal readonly struct RuleEvent
 
     public static RuleEvent TriggeredBloom(Cell triggerCell, List<Cell> addedMechCells) =>
         new(RuleEventKind.TriggeredBloom, triggerCell, addedMechCells, "");
+
+    public static RuleEvent KeyCollected(Cell keyCell, List<Cell> unlockedDoors) =>
+        new(RuleEventKind.KeyCollected, keyCell, unlockedDoors, "");
 
     public static RuleEvent Grew(List<Cell> addedMechCells) =>
         new(RuleEventKind.Grew, Cell.Zero, addedMechCells, "");
