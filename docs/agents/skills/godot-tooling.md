@@ -17,6 +17,7 @@
   - 回归脚本只豁免既有退出期精确误差行 `ERROR: Lambda capture at index 0 was freed. Passed "null" instead.`；其他任何 `ERROR` / `SCRIPT ERROR` 都判失败。测试日志与退出噪声不要用另写的清理脚本绕过（本机安全策略禁止在 cwd 外递归 `Remove-Item`）。
   - Motif / 环岛生成跑批：`godot --headless --path . res://tools/GeneratorBench.tscn -- --mode=abstract --generator=motif --seeds=100 --tiers=normal,hard,expert`（hard/expert 走 L6/L7 锚点，单 seed 约 2–3s）
   - 临时验证兜底：`--quit-after 120`
+- **Git 边界（强制）：** 可做只读检查（`git status` / `git diff` / `git ls-files` / `git lfs ls-files` 等）；不得自行切/建/删分支、`git pull` / `merge` / `rebase` / `reset` / `stash` / `clean`、push、创建或合并 PR。测试日志和临时文件不要靠更改 Git 状态处理（见 [collaboration-rules §0](../rules/collaboration-rules.md)）。
 - **长跑批防坑（300+ seeds）**：工具脚本会反复 `new RuleState()` / `new ExactBfsSolver()`；这两个 C# `RefCounted` 脚本必须在主线程先 `GD.Load` / `preload` 并保持引用，否则原生脚本缓存可能被回收，触发 `script.is_null()` 崩溃。`tools/GeneratorBench.cs` 与 `tools/AcceptancePanel.gd` 已内置；新工具照做。
 - 控制台里 PowerShell profile 加载报错是**噪声**；关注 Godot 的 `SCRIPT ERROR / Parse Error / ERROR` 即可。
 

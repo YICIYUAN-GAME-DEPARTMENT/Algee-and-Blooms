@@ -40,8 +40,8 @@
 
 | 角色 | 负责 |
 | ---- | ---- |
-| 用户 | 玩法与数值设计、美术方向把关与验收、音频、关卡编排、测试验收、git 推送 |
-| AGENT（深度参与） | 全部 GDScript / C# 实现、场景 / 资源 / 配置搭建、内置浏览器直接接管 Google Flow 批量生图（无限额度 / 0 积分）与美术切图/质检/入库、headless 工具与求解器、调试与性能排查、文档同步、调研与方案提案、完成后本地 git 提交与编写提交信息 |
+| 用户 | 玩法与数值设计、美术方向把关与验收、音频、关卡编排、测试验收；**Git 分支创建/切换/删除、推送、手动创建并合并 PR** |
+| AGENT（深度参与） | 全部 GDScript / C# 实现、场景 / 资源 / 配置搭建、内置浏览器直接接管 Google Flow 批量生图（无限额度 / 0 积分）与美术切图/质检/入库、headless 工具与求解器、调试与性能排查、文档同步、调研与方案提案；**仅在用户指定的本任务分支暂存并提交自己的改动**，其余 Git 操作只提醒用户（§5.5） |
 | AGENT（辅助） | 设计评审、技术选型对比、风险提示、任务拆分 |
 
 推论：脚本类任务默认由 AGENT 主导落地；设计意图以用户为准，AGENT **不得自行增删机制或改数值**，有疑问先问。
@@ -67,7 +67,8 @@
 | 跨模块 / 架构改动、不确定"该怎么做" | 技能 [architect](docs/agents/skills/architect.md) + [架构说明](docs/architecture/架构说明.md) + 开发文档 §2.3 扩展点 |
 | C# 规则 / 算法 / 求解器 / 生成器 / 评分 | [随机关卡算法：当前形态与使用指南](docs/planning/随机关卡算法-当前形态与使用指南.md) + [正式上线待办](docs/planning/正式上线待办.md) + [架构说明](docs/architecture/架构说明.md) §1.1 + [coding-rules.md](docs/agents/rules/coding-rules.md) |
 | PR 前回归 / 疑难 bug / 导出验证 | 功能需求 §8 验收（C-通用 / C-Lnn）+ 技能 [qa](docs/agents/skills/qa.md)；先跑 `tools/RunRegression.ps1 -Suite fast`（或提交前 `-Suite full`） |
-| 写提交信息 / 本地提交 | [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §2 + 开发文档 §7 |
+| 写提交信息 / 本地提交（仅本任务分支） | [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §0 + §2 + 开发文档 §7 |
+| 任何 Git 分支 / 同步 / 合并 / 推送 / PR 操作 | [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §0（**强制**）：AGENT 只读检查或在本任务分支提交；其余只提醒用户手动做 |
 | 正式上线 / 生成器 / 求解器等规划 | [正式上线待办](docs/planning/正式上线待办.md) + [随机关卡算法：当前形态与使用指南](docs/planning/随机关卡算法-当前形态与使用指南.md)（规划稿；权威口径仍以两本主文档为准） |
 | 定位某条规则的设计原文 | 本文件 §4「文档索引映射」 |
 
@@ -99,10 +100,11 @@
 人类提需求 ─→ 架构师拆任务 ─┬→ 场景开发（.tscn，含关卡直编）
                            ├→ 脚本开发（.gd）
                            ├→ 资源管理（.tres / LFS）
-                           └→ QA 验证 ─→ PR
+                           └→ QA 验证 ─→ 用户审查 → 用户手动创建并合并 PR
 ```
 
-- **任务拆分粒度：** 一个 PR 一个职责（场景 / 脚本 / 资源尽量不混；关卡 `.tscn` 单独 PR）。
+- **Git 边界（强制）：** AGENT 仅可只读检查 Git，并在用户为任务指定的分支上暂存、提交自己的改动；**不得自行创建/切换/重命名/删除分支，不得 pull/merge/rebase/reset/revert/cherry-pick/amend/push，不得创建或合并 PR，不得把任何分支合并进 `main`（包括 fast-forward），不得代做冲突解决**。其余操作只提醒并给建议命令，由用户本人手动完成。完整条款见 [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §0。
+- **任务拆分粒度：** 一个 PR 一个职责（场景 / 脚本 / 资源尽量不混；关卡 `.tscn` 单独 PR）；PR 由用户创建和合并。
 - **冲突预防：** 改动同一 `.tscn` 前在 PR 描述声明，串行处理。
 - **接力约定：** 脚本侧需要的新信号，先在 `EventManager` 加好（PR1），玩法再接（PR2）。
 - **外部依赖：** 涉及第三方代码 / 插件 / 素材 / 新方案时，先按 [research-first](docs/agents/skills/research-first.md) 调研并取得人类确认，再拆任务。
@@ -156,7 +158,7 @@
 | [docs/planning/代码归档登记.md](docs/planning/代码归档登记.md) | 归档登记：现役 / 归档候选（只登记不删除）/ 共享暂留类型（**维护登记，非权威**） |
 | [docs/planning/过时/](docs/planning/过时/README.md) | 归档索引：v3 及 v4–v6.2 算法规划旧稿、评分训练集、状态机等（**已过时，仅历史**） |
 | [docs/agents/rules/coding-rules.md](docs/agents/rules/coding-rules.md) | 编码规范（GDScript / 信号 / 网格判定 / 禁止项） |
-| [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
+| [docs/agents/rules/collaboration-rules.md](docs/agents/rules/collaboration-rules.md) | **AI 智能体 Git 权限边界（§0，强制）** / 分支 / 提交 / PR / LFS / `.tscn` 冲突 |
 | [docs/agents/skills/](docs/agents/skills/) | 9 个技能（见 §3） |
 | [docs/art/风格圣经与锚点索引.md](docs/art/风格圣经与锚点索引.md) | 路线 B 正式美术风格圣经、权威色板、章节生态与人物/元素锚点卡索引 |
 | [docs/art/UI设计规范.md](docs/art/UI设计规范.md) | 路线 B 极简 UI 规范：单行优先、图标优先、9-Slice 安全内容区、进度条叠字防冲突、`8px` 栅格与字号阶梯 |
@@ -231,8 +233,13 @@
 ### 5.5 提交与协作
 
 - 分支：`main`（受保护）/ `feat/*` / `fix/*` / `art/*` / `docs/*`；提交前缀：`feat` `fix` `art` `asset` `docs` `refactor` `chore`。
-- **AGENT 完成一次工作后自动执行本地 `git commit` 并按规范编写提交信息**；提交前确认工作区干净、无临时文件且完成必要验证。默认**不执行 `git push`**（除非用户明确要求推送）。
-- 一个 PR 一个职责；关卡 `.tscn` 改动单独 PR，避免多人同时编辑同一关卡。
+- **AGENT Git 权限（强制，2026-12-23；完整条款见 [collaboration-rules.md](docs/agents/rules/collaboration-rules.md) §0）**：
+  - **仅可自主执行**：只读检查（`git status/diff/log/show/...`）；在用户指定给本任务的分支上 `git add -- <本次自己的文件>`、`git commit`。开始编辑前、提交前都用 `git branch --show-current` 核对；只暂存自己的改动，禁止 `git add -A` / `git add .`；不用 `--no-verify`，不空提交，不夹带临时文件或 `.godot/`。
+  - **只提醒、不得代做**：创建/切换/重命名/删除分支或 tag；`git pull` / `git merge`（**包括 fast-forward 合入 `main`**）/ `rebase` / `cherry-pick` / `revert` / `reset` / `commit --amend` / `stash` / `clean` / `gc` / 改写历史；`git push`（含强推）；创建、编辑、评论、审核、关闭或合并 PR；`gh` / GitHub API / 浏览器代操作；操作 worktree；改 git 配置、hooks、LFS 配置（`git lfs install/pull/track/migrate`）。
+  - **用户专属**：分支操作、推送、**手动创建与合并 PR**、冲突解决。`.tscn` 冲突禁止手文本合并，由用户用 Godot 编辑器 GUI 解决；AGENT 不执行 `git checkout --ours/--theirs`，不代提交冲突解决结果。
+  - **分支不对或发生异常**：立即停下（开始修改前发现则不改文件；提交前发现则不提交），报告当前分支、HEAD、`git status` 和建议命令（如请用户执行 `git switch -c feat/<topic>` 或 `git switch <branch>`）；不得自行 reset/revert/amend/stash/删除来修复。一般性话术（“继续/完成它/做到能提交”）不等于授权上述任何操作。
+  - **提交完成即止**：报告分支、commit hash、提交信息、验证结果；然后提醒用户推送并手动发起/合并 PR（建议 `git push -u origin <branch>` → GitHub 建 PR）。**不 push、不建 PR、不合并、不切分支。**
+- 一个 PR 一个职责；关卡 `.tscn` 改动单独 PR，避免多人同时编辑同一关卡（PR 由用户创建、合并）。
 
 ### 5.6 文档同步
 
@@ -246,7 +253,7 @@
 
 实现 / 修改 / 修复类任务完成后，按固定格式输出：
 
-`改动文件` → `改动内容`（关联开发文档 / 功能需求章节）→ `待测试点`（可操作、可验证：场景 / 步骤 / 预期）→ `提交记录`（commit hash 与提交信息）；涉及外部素材时附 `资料依据与许可证`。随后等待用户审查、测试并按需推送。
+`改动文件` → `改动内容`（关联开发文档 / 功能需求章节）→ `待测试点`（可操作、可验证：场景 / 步骤 / 预期）→ `提交记录`（commit hash 与提交信息）；涉及外部素材时附 `资料依据与许可证`。随后等待用户审查、测试；**推送、创建 PR、合并 PR 均由用户本人手动操作**，Agent 只提醒并给建议命令（见 §5.5 与 collaboration-rules §0）。
 
 纯讨论 / 文档任务不强制该格式。
 
@@ -266,6 +273,7 @@
 
 | 日期 | 摘要 | 作者 |
 |------|------|------|
+| 2026-12-23 | 确立 AI 智能体 Git 权限边界：仅只读检查 + 在用户指定的本任务分支提交；分支创建/切换/删除、同步合并、回退、推送、PR 创建与合并由用户手动完成，冲突由用户主导；同步协作规则 §0、开发文档 §7 与相关 skills | 协作同步 |
 | 2026-09-04 | 初版，定义 5 类智能体角色与协作流程 | 架构组 |
 | 2026-09-04 | 玩法冻结：确立双权威源（开发文档 + 功能需求文档）；删除卡牌/敌人等无关描述；角色职责对齐网格解谜 | 架构组 |
 | 2026-09-05 | 项目整理：必读文档登记 skills/godot-tooling.md（headless 工具链防坑） | 架构组 |
