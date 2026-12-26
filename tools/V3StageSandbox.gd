@@ -197,7 +197,6 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 	_standees.setup_entities(data["spawn"], data["goal"], food_cells)
 	_standees.sync_player(_state.trail, false, _current_urgency(), SettingsManager.reduced_motion)
 	_sync_flora_placeholders()
-	Board3DAssembler.fit_sun_shadow(_sun, origin, board_size)
 	_refit_camera()
 	_refresh_metrics()
 
@@ -248,6 +247,7 @@ func _refit_camera() -> void:
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size if vp != null else Vector2(1280, 720)
 	Board3DAssembler.fit_camera(_cam, _board_origin, _board_size, size, _use_orthographic, 48.0, 24.0)
+	Board3DAssembler.fit_sun_shadow(_sun, _board_origin, _board_size, _cam)
 
 
 func _run_rebuild_stress_test() -> void:

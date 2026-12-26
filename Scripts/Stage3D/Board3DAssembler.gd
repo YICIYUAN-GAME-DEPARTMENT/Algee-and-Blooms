@@ -520,13 +520,17 @@ func get_shared_materials() -> Array[Material]:
 	return out
 
 
-## 按棋盘尺寸紧缩方向光正交阴影距离，最大化硬阴影有效纹素密度。
-static func fit_sun_shadow(sun: DirectionalLight3D, _origin: Vector2i, board_size: Vector2i) -> void:
+## 按棋盘与正交相机距离紧缩方向光阴影盒，避免阴影纹素浪费在空气中。
+static func fit_sun_shadow(sun: DirectionalLight3D, origin: Vector2i, board_size: Vector2i, cam: Camera3D = null) -> void:
 	if sun == null:
 		return
 	var span := maxf(float(maxi(board_size.x, 1)), float(maxi(board_size.y, 1)))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = clampf(span * 1.45 + 6.0, 14.0, 32.0)
+	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		var dist_to_center := cam.position.distance_to(board_center_world(origin, board_size))
+		sun.directional_shadow_max_distance = clampf(dist_to_center + span * 0.55 + 3.0, 14.0, 36.0)
+	else:
+		sun.directional_shadow_max_distance = clampf(span * 1.45 + 6.0, 14.0, 36.0)
 
 
 ## 按固定俯角（默认 48°）自适应居中框住棋盘包围盒，并预留 HUD 顶栏净空。
@@ -557,9 +561,12 @@ static func fit_camera(
 	if use_orthographic:
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = ortho_size
-		cam.near = 0.1
-		cam.far = 120.0
-		cam.position = target - forward * 30.0
+		# 紧包正交视锥：正交下相机远近不影响画面大小，但直接决定阴影图有效纹素密度
+		var half_depth := board_d * cos(pitch_rad) * 0.5 + 3.0
+		var dist := half_depth + 3.5
+		cam.near = 1.5
+		cam.far = dist + half_depth + 8.0
+		cam.position = target - forward * dist
 	else:
 		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 		cam.fov = fov_deg

@@ -40,7 +40,7 @@ const PRESET_CONFIGS: Dictionary = {
 		"max_3d_height": 1080,
 		"realtime_shadows": true,
 		"shadow_size": 2048,
-		"shadow_blur": 0.60,
+		"shadow_blur": 0.0,
 		"msaa": Viewport.MSAA_DISABLED,
 		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
 		"particle_scale": 1.0,
@@ -50,8 +50,8 @@ const PRESET_CONFIGS: Dictionary = {
 		"name": "精致",
 		"max_3d_height": 1440,
 		"realtime_shadows": true,
-		"shadow_size": 2048,
-		"shadow_blur": 0.70,
+		"shadow_size": 4096,
+		"shadow_blur": 0.0,
 		"msaa": Viewport.MSAA_2X,
 		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
 		"particle_scale": 1.0,
@@ -97,7 +97,7 @@ static func apply_viewport_scaling(vp: Viewport, preset: int) -> float:
 	return scale
 
 
-## 应用主方向光阴影质量：单级正交 2048 + Soft Low 滤波（供 MToon Shader 阈值再锐化去波浪锯齿）。
+## 应用主方向光阴影质量：紧包正交视锥 + 高密度硬阴影（关闭泊松随机采样，消除波浪边）。
 static func apply_sun_quality(sun: DirectionalLight3D, preset: int) -> void:
 	if sun == null:
 		return
@@ -106,11 +106,11 @@ static func apply_sun_quality(sun: DirectionalLight3D, preset: int) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_enabled = use_shadows
 	sun.shadow_blur = float(cfg["shadow_blur"])
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 2.4
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 0.9
 	if DisplayServer.get_name() == "headless":
 		return
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	if use_shadows:
 		var shadow_size: int = int(cfg["shadow_size"])
 		if shadow_size > 0:

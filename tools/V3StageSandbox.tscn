@@ -31,11 +31,11 @@ transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.05
 shadow_enabled = true
-shadow_bias = 0.05
-shadow_normal_bias = 2.4
-shadow_blur = 0.60
+shadow_bias = 0.02
+shadow_normal_bias = 0.9
+shadow_blur = 0.0
 directional_shadow_mode = 0
-directional_shadow_max_distance = 28.0
+directional_shadow_max_distance = 24.0
 
 [node name="Cam" type="Camera3D" parent="."]
 projection = 1
