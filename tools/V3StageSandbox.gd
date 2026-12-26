@@ -21,6 +21,7 @@ const LEVEL_05_PATH := "res://Scenes/Levels/Level_05_CounterIt.tscn"
 @onready var _stage_root: Node3D = $StageRoot
 @onready var _actor_root: Node3D = $ActorRoot
 @onready var _flora_root: Node3D = $FloraRoot
+@onready var _debug_hud: CanvasLayer = $DebugHUD
 @onready var _metrics_label: Label = $DebugHUD/Panel/MetricsLabel
 
 var _assembler := Board3DAssembler.new()
@@ -103,6 +104,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			SettingsManager.set_reduced_motion(not SettingsManager.reduced_motion)
 			_apply_reduced_motion()
 			_refresh_metrics()
+		KEY_H:
+			_debug_hud.visible = not _debug_hud.visible
 		KEY_T:
 			_run_rebuild_stress_test()
 		KEY_UP, KEY_W:
@@ -192,6 +195,7 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 	_standees.setup_entities(data["spawn"], data["goal"], food_cells)
 	_standees.sync_player(_state.trail, false, _current_urgency(), SettingsManager.reduced_motion)
 	_sync_flora_placeholders()
+	Board3DAssembler.fit_sun_shadow(_sun, origin, board_size)
 	_refit_camera()
 	_refresh_metrics()
 
@@ -274,23 +278,21 @@ func _refresh_metrics() -> void:
 	if _metrics_label == null:
 		return
 	var fps := Engine.get_frames_per_second()
-	var frame_ms := 1000.0 / maxf(float(fps), 1.0)
 	var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var objs := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	var vp := get_viewport()
 	var vp_size := vp.get_visible_rect().size if vp != null else Vector2.ZERO
 	var scale_3d := vp.scaling_3d_scale if vp != null else 1.0
 	var method := RenderingServer.get_current_rendering_method()
 	var q_name := str(Stage3DQuality.get_preset_config(SettingsManager.quality_preset)["name"])
-	var cam_mode := "正交 48°" if _use_orthographic else "透视 FOV24° 48°"
+	var cam_mode := "正交" if _use_orthographic else "透视"
 	var text := (
-		"V3 Phase 0 沙盒 | 后端: %s | 画质: %s | 视角: %s | 透视: %s\n"
-		+ "FPS: %d (%.1f ms) | DrawCalls: %d | 图元: %d | 视口: %dx%d (3D缩放 %.2f×)\n"
-		+ "地板矩形: %d (%d△) | 壳体: %d△ | 障碍: %d | 建图: %.2f ms | 步数: %d/%d\n"
-		+ "操作: [WASD/↑↓←→]移动  [R]重开  [1-4]切图  [P]正交/透视  [M]下沉/高架  [Q]画质  [V]减少动效  [T]50×重建"
+		"V3 %s | %s | %s | %s | FPS %d | DC %d (Obj %d) | Tri %d | %dx%d (%.2fx)\n"
+		+ "Floor %dR/%dT | Shell %dT | Obs %d | %.2fms | Step %d/%d | [1-4] [R] [P] [M] [Q] [V] [T] [H]HUD"
 	) % [
 		method, q_name, cam_mode, _perspective,
-		fps, frame_ms, dc, prims, int(vp_size.x), int(vp_size.y), scale_3d,
+		fps, dc, objs, prims, int(vp_size.x), int(vp_size.y), scale_3d,
 		int(_last_build_stats.get("floor_rect_count", 0)),
 		int(_last_build_stats.get("floor_tri_count", 0)),
 		int(_last_build_stats.get("shell_tri_count", 0)),

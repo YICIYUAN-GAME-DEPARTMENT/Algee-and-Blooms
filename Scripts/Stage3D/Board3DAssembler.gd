@@ -24,6 +24,7 @@ const MIST_SHADER := preload("res://Resources/Shaders/V3/AtmosMistLight.gdshader
 const RECESSED_WALL_HEIGHT := 1.35
 const RECESSED_WALL_FLARE := 0.52
 const RECESSED_LIP_HEIGHT := 0.14
+const RECESSED_HOLE_DEPTH := 1.10
 const ELEVATED_DECK_DEPTH := 0.72
 const ELEVATED_PIER_BOTTOM := -7.8
 const ELEVATED_PIER_STEP := 3
@@ -93,32 +94,108 @@ static func greedy_merge_rects(floor_cells: Array[Vector2i]) -> Array[Rect2i]:
 	return rects
 
 
-## 收集并 1D 合并四方向暴露边界（自动涵盖外缘与内部镂空洞口四壁）。
+## 收集并 1D 合并四方向暴露边界（自动涵盖外缘与内部镂空洞口四壁；兼容旧返回格式）。
 static func collect_exposed_edges(floor_cells: Array[Vector2i]) -> Dictionary:
+	var classified := classify_exposed_edges(floor_cells)
+	var outer: Dictionary = classified["outer"]
+	var holes: Dictionary = classified["holes"]
+	return {
+		"north": _merge_runs_pair(outer["north"], holes["north"]),
+		"south": _merge_runs_pair(outer["south"], holes["south"]),
+		"west": _merge_runs_pair(outer["west"], holes["west"]),
+		"east": _merge_runs_pair(outer["east"], holes["east"]),
+	}
+
+
+## 按包围盒泛洪（BFS）将暴露边界精确分为 outer（棋盘外缘）与 holes（内部镂空洞口）。
+static func classify_exposed_edges(floor_cells: Array[Vector2i]) -> Dictionary:
+	var empty_dir := {"north": [], "south": [], "west": [], "east": []}
+	if floor_cells.is_empty():
+		return {"outer": empty_dir.duplicate(true), "holes": empty_dir.duplicate(true)}
+
 	var cell_set: Dictionary = {}
+	var min_x: int = floor_cells[0].x
+	var max_x: int = floor_cells[0].x
+	var min_y: int = floor_cells[0].y
+	var max_y: int = floor_cells[0].y
 	for c: Vector2i in floor_cells:
 		cell_set[c] = true
-	var north_map: Dictionary = {}
-	var south_map: Dictionary = {}
-	var west_map: Dictionary = {}
-	var east_map: Dictionary = {}
+		if c.x < min_x: min_x = c.x
+		if c.x > max_x: max_x = c.x
+		if c.y < min_y: min_y = c.y
+		if c.y > max_y: max_y = c.y
+
+	var bx0 := min_x - 1
+	var bx1 := max_x + 1
+	var by0 := min_y - 1
+	var by1 := max_y + 1
+	var outer_void: Dictionary = {}
+	var queue: Array[Vector2i] = [Vector2i(bx0, by0)]
+	outer_void[Vector2i(bx0, by0)] = true
+	var q_head := 0
+	var dirs: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+	while q_head < queue.size():
+		var cur: Vector2i = queue[q_head]
+		q_head += 1
+		for d: Vector2i in dirs:
+			var nxt: Vector2i = cur + d
+			if nxt.x < bx0 or nxt.x > bx1 or nxt.y < by0 or nxt.y > by1:
+				continue
+			if outer_void.has(nxt) or cell_set.has(nxt):
+				continue
+			outer_void[nxt] = true
+			queue.append(nxt)
+
+	var o_n: Dictionary = {}
+	var o_s: Dictionary = {}
+	var o_w: Dictionary = {}
+	var o_e: Dictionary = {}
+	var h_n: Dictionary = {}
+	var h_s: Dictionary = {}
+	var h_w: Dictionary = {}
+	var h_e: Dictionary = {}
 
 	for c: Vector2i in floor_cells:
-		if not cell_set.has(c + Vector2i.UP):
-			_append_coord(north_map, c.y, c.x)
-		if not cell_set.has(c + Vector2i.DOWN):
-			_append_coord(south_map, c.y + 1, c.x)
-		if not cell_set.has(c + Vector2i.LEFT):
-			_append_coord(west_map, c.x, c.y)
-		if not cell_set.has(c + Vector2i.RIGHT):
-			_append_coord(east_map, c.x + 1, c.y)
+		var n_c := c + Vector2i.UP
+		if not cell_set.has(n_c):
+			_append_coord(o_n if outer_void.has(n_c) else h_n, c.y, c.x)
+		var s_c := c + Vector2i.DOWN
+		if not cell_set.has(s_c):
+			_append_coord(o_s if outer_void.has(s_c) else h_s, c.y + 1, c.x)
+		var w_c := c + Vector2i.LEFT
+		if not cell_set.has(w_c):
+			_append_coord(o_w if outer_void.has(w_c) else h_w, c.x, c.y)
+		var e_c := c + Vector2i.RIGHT
+		if not cell_set.has(e_c):
+			_append_coord(o_e if outer_void.has(e_c) else h_e, c.x + 1, c.y)
 
 	return {
-		"north": _merge_1d_runs(north_map),
-		"south": _merge_1d_runs(south_map),
-		"west": _merge_1d_runs(west_map),
-		"east": _merge_1d_runs(east_map),
+		"outer": {
+			"north": _merge_1d_runs(o_n),
+			"south": _merge_1d_runs(o_s),
+			"west": _merge_1d_runs(o_w),
+			"east": _merge_1d_runs(o_e),
+		},
+		"holes": {
+			"north": _merge_1d_runs(h_n),
+			"south": _merge_1d_runs(h_s),
+			"west": _merge_1d_runs(h_w),
+			"east": _merge_1d_runs(h_e),
+		},
 	}
+
+
+static func _merge_runs_pair(a: Array, b: Array) -> Array[Dictionary]:
+	var bucket: Dictionary = {}
+	for seg: Dictionary in a:
+		var line := int(seg["line"])
+		for p in range(int(seg["start"]), int(seg["end"])):
+			_append_coord(bucket, line, p)
+	for seg: Dictionary in b:
+		var line := int(seg["line"])
+		for p in range(int(seg["start"]), int(seg["end"])):
+			_append_coord(bucket, line, p)
+	return _merge_1d_runs(bucket)
 
 
 static func _append_coord(bucket: Dictionary, line: int, pos: int) -> void:
@@ -175,56 +252,52 @@ static func build_floor_mesh(rects: Array[Rect2i]) -> ArrayMesh:
 	return mesh if mesh != null else ArrayMesh.new()
 
 
-## 根据暴露边界生成 3D 立面壳体 ArrayMesh（recessed 下沉凹坑 / elevated 高架凸台与桥墩）。
+## 根据暴露边界生成 3D 立面壳体 ArrayMesh（支持 classify_exposed_edges 与旧 collect_exposed_edges）。
 static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var north_runs: Array = edges.get("north", [])
-	var south_runs: Array = edges.get("south", [])
-	var west_runs: Array = edges.get("west", [])
-	var east_runs: Array = edges.get("east", [])
+	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
+	var holes: Dictionary = edges["holes"] if edges.has("holes") else {"north": [], "south": [], "west": [], "east": []}
 
 	if perspective_mode == "elevated":
-		_build_elevated_shell(st, north_runs, south_runs, west_runs, east_runs)
+		_build_elevated_shell(st, outer, holes)
 	else:
-		_build_recessed_shell(st, north_runs, south_runs, west_runs, east_runs)
+		_build_recessed_shell(st, outer, holes)
 
 	var mesh := st.commit()
 	return mesh if mesh != null else ArrayMesh.new()
 
 
-static func _build_recessed_shell(
-	st: SurfaceTool,
-	north_runs: Array,
-	south_runs: Array,
-	west_runs: Array,
-	east_runs: Array
-) -> void:
+static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary) -> void:
 	var h := RECESSED_WALL_HEIGHT
 	var f := RECESSED_WALL_FLARE
 	var rim := 0.55
+	var north_runs: Array = outer.get("north", [])
+	var south_runs: Array = outer.get("south", [])
+	var west_runs: Array = outer.get("west", [])
+	var east_runs: Array = outer.get("east", [])
 	for seg: Dictionary in north_runs:
 		var z: float = float(seg["line"]) - 0.5
 		var x0: float = float(seg["start"]) - 0.5
 		var x1: float = float(seg["end"]) - 0.5
 		var n := Vector3(0.0, f, h).normalized()
 		_add_quad(st, Vector3(x0, h, z - f), Vector3(x1, h, z - f), Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), n, Vector2(x0, 0.0), Vector2(x1, h))
-		_add_quad(st, Vector3(x0 - f, h, z - f - rim), Vector3(x1 + f, h, z - f - rim), Vector3(x1 + f, h, z - f), Vector3(x0 - f, h, z - f), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, rim))
+		_add_quad(st, Vector3(x0, h, z - f - rim), Vector3(x1, h, z - f - rim), Vector3(x1, h, z - f), Vector3(x0, h, z - f), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, rim))
 	for seg: Dictionary in west_runs:
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
 		var z1: float = float(seg["end"]) - 0.5
 		var n := Vector3(h, f, 0.0).normalized()
 		_add_quad(st, Vector3(x - f, h, z1), Vector3(x - f, h, z0), Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), n, Vector2(z0, 0.0), Vector2(z1, h))
-		_add_quad(st, Vector3(x - f - rim, h, z0 - f), Vector3(x - f, h, z0 - f), Vector3(x - f, h, z1 + f), Vector3(x - f - rim, h, z1 + f), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+		_add_quad(st, Vector3(x - f - rim, h, z0), Vector3(x - f, h, z0), Vector3(x - f, h, z1), Vector3(x - f - rim, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
 	for seg: Dictionary in east_runs:
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
 		var z1: float = float(seg["end"]) - 0.5
 		var n := Vector3(-h, f, 0.0).normalized()
 		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f, h, z1), Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), n, Vector2(z0, 0.0), Vector2(z1, h))
-		_add_quad(st, Vector3(x + f, h, z0 - f), Vector3(x + f + rim, h, z0 - f), Vector3(x + f + rim, h, z1 + f), Vector3(x + f, h, z1 + f), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
-	# 南侧仅做低矮收口唇 + 前裙边，避免遮挡最南行棋格
+		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f + rim, h, z0), Vector3(x + f + rim, h, z1), Vector3(x + f, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+	# 南侧外缘仅做低矮收口唇 + 前裙边，避免遮挡最南行棋格
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
 		var x0: float = float(seg["start"]) - 0.5
@@ -232,22 +305,19 @@ static func _build_recessed_shell(
 		var lip := RECESSED_LIP_HEIGHT
 		_add_quad(st, Vector3(x0, lip, z + 0.16), Vector3(x1, lip, z + 0.16), Vector3(x1, -0.28, z + 0.16), Vector3(x0, -0.28, z + 0.16), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, 0.42))
 		_add_quad(st, Vector3(x0, lip, z), Vector3(x1, lip, z), Vector3(x1, lip, z + 0.16), Vector3(x0, lip, z + 0.16), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, 0.16))
+	# 内部镂空洞口四壁一律向下内嵌（y <= 0.0），绝不向上凸起遮挡视野
+	_build_drop_walls(st, holes, RECESSED_HOLE_DEPTH)
 
 
-static func _build_elevated_shell(
-	st: SurfaceTool,
-	north_runs: Array,
-	south_runs: Array,
-	west_runs: Array,
-	east_runs: Array
-) -> void:
+static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary) -> void:
 	var d := ELEVATED_DECK_DEPTH
+	_build_drop_walls(st, outer, d)
+	_build_drop_walls(st, holes, d)
+	# 仅对外缘南侧按节律落桥墩（洞口内不乱落柱）
+	var south_runs: Array = outer.get("south", [])
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
-		var x0: float = float(seg["start"]) - 0.5
 		var x1: float = float(seg["end"]) - 0.5
-		_add_quad(st, Vector3(x0, 0.0, z), Vector3(x1, 0.0, z), Vector3(x1, -d, z), Vector3(x0, -d, z), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, d))
-		# 桥墩按节律落柱（避开最窄单格重复叠加）
 		var span: int = int(seg["end"]) - int(seg["start"])
 		if span >= 2:
 			var offset: int = 0
@@ -256,21 +326,29 @@ static func _build_elevated_shell(
 				if cx + 0.35 <= x1:
 					_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.38), Vector3(0.56, d - ELEVATED_PIER_BOTTOM, 0.56))
 				offset += ELEVATED_PIER_STEP
-	for seg: Dictionary in north_runs:
+
+
+static func _build_drop_walls(st: SurfaceTool, edge_group: Dictionary, depth: float) -> void:
+	for seg: Dictionary in edge_group.get("south", []):
 		var z: float = float(seg["line"]) - 0.5
 		var x0: float = float(seg["start"]) - 0.5
 		var x1: float = float(seg["end"]) - 0.5
-		_add_quad(st, Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), Vector3(x0, -d, z), Vector3(x1, -d, z), Vector3.FORWARD, Vector2(x0, 0.0), Vector2(x1, d))
-	for seg: Dictionary in west_runs:
+		_add_quad(st, Vector3(x0, 0.0, z), Vector3(x1, 0.0, z), Vector3(x1, -depth, z), Vector3(x0, -depth, z), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, depth))
+	for seg: Dictionary in edge_group.get("north", []):
+		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
+		var x1: float = float(seg["end"]) - 0.5
+		_add_quad(st, Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), Vector3(x0, -depth, z), Vector3(x1, -depth, z), Vector3.FORWARD, Vector2(x0, 0.0), Vector2(x1, depth))
+	for seg: Dictionary in edge_group.get("west", []):
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
 		var z1: float = float(seg["end"]) - 0.5
-		_add_quad(st, Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), Vector3(x, -d, z1), Vector3(x, -d, z0), Vector3.LEFT, Vector2(z0, 0.0), Vector2(z1, d))
-	for seg: Dictionary in east_runs:
+		_add_quad(st, Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), Vector3(x, -depth, z1), Vector3(x, -depth, z0), Vector3.LEFT, Vector2(z0, 0.0), Vector2(z1, depth))
+	for seg: Dictionary in edge_group.get("east", []):
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
 		var z1: float = float(seg["end"]) - 0.5
-		_add_quad(st, Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), Vector3(x, -d, z0), Vector3(x, -d, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, d))
+		_add_quad(st, Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), Vector3(x, -depth, z0), Vector3(x, -depth, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, depth))
 
 
 static func _add_box(st: SurfaceTool, center: Vector3, size: Vector3) -> void:
@@ -345,7 +423,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	_ensure_materials(shadow_tint, floor_color, prop_color, reduced_motion)
 
 	var rects := greedy_merge_rects(floor_cells)
-	var edges := collect_exposed_edges(floor_cells)
+	var edges := classify_exposed_edges(floor_cells)
 	var floor_mesh := build_floor_mesh(rects)
 	var shell_mesh := build_shell_mesh(edges, perspective)
 
@@ -440,6 +518,15 @@ func get_shared_materials() -> Array[Material]:
 		if m != null:
 			out.append(m)
 	return out
+
+
+## 按棋盘尺寸紧缩方向光正交阴影距离，最大化硬阴影有效纹素密度。
+static func fit_sun_shadow(sun: DirectionalLight3D, _origin: Vector2i, board_size: Vector2i) -> void:
+	if sun == null:
+		return
+	var span := maxf(float(maxi(board_size.x, 1)), float(maxi(board_size.y, 1)))
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = clampf(span * 1.45 + 6.0, 14.0, 32.0)
 
 
 ## 按固定俯角（默认 48°）自适应居中框住棋盘包围盒，并预留 HUD 顶栏净空。

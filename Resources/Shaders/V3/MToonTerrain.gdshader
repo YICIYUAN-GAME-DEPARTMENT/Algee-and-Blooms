@@ -1,12 +1,14 @@
 shader_type spatial;
-render_mode cull_back, diffuse_toon, specular_disabled;
+render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 
-// V3 绘本化地形着色器：2-3 阶偏色 MToon 阴影（禁纯黑）+ 世界空间水彩晕染 + 微纸纹 + 低对比格缝线。
-// 同时兼容 Forward+ / Mobile / Compatibility。
+// V3 绘本化地形着色器（对齐 addons/Godot-MToon-Shader 硬阴影公式，关闭默认环境光防止过曝）。
+// 兼容 Forward+ / Mobile / Compatibility。
 
 uniform vec4 base_color : source_color = vec4(0.68, 0.72, 0.62, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.0, 0.96, 0.88, 1.0);
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform vec4 wash_warm : source_color = vec4(1.04, 1.01, 0.94, 1.0);
 uniform vec4 wash_cool : source_color = vec4(0.92, 0.97, 1.02, 1.0);
 uniform float wash_strength : hint_range(0.0, 0.4) = 0.08;
@@ -61,9 +63,11 @@ void fragment() {
 }
 
 void light() {
-	float ndl = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
-	float band = smoothstep(0.08, 0.18, ndl) * 0.55 + smoothstep(0.46, 0.58, ndl) * 0.45;
-	vec3 lit = LIGHT_COLOR * sun_tint.rgb;
-	vec3 shade = mix(shadow_tint.rgb * 1.45, vec3(1.0), band);
-	DIFFUSE_LIGHT += mix(shade, shade * (0.88 + 0.18 * lit), 0.7);
+	float ndl = dot(NORMAL, LIGHT);
+	// 对齐 MToon 硬阴影阶跃：同时接收自明暗与 3D 实时投射硬影（ATTENUATION 映射至 [-1, 1] 与 ndl 取小）
+	float light_intensity = min(ndl, ATTENUATION * 2.0 - 1.0);
+	float feather = max(0.008, 1.0 - clamp(shading_toony, 0.0, 0.995));
+	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	vec3 shade_col = mix(vec3(0.32, 0.36, 0.34), shadow_tint.rgb * 1.65 + vec3(0.14), 0.78);
+	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 }

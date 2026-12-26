@@ -1,13 +1,15 @@
 shader_type spatial;
-render_mode cull_back, diffuse_toon, specular_disabled;
+render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 
-// V3 静态无机障碍与建筑着色器：
+// V3 静态无机障碍与建筑着色器（对齐 addons/Godot-MToon-Shader 硬阴影公式，支持 MultiMesh 实例色与 Dither 淡出）。
 // 权威色板顶点色 × 256px 三通道结构图（R=AO / G=棱边磨白 / B=顶底接地渐变）+ 共享笔触叠纹 + Dither 遮挡淡出。
 
 uniform vec4 base_color : source_color = vec4(0.46, 0.49, 0.48, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 edge_wear_color : source_color = vec4(0.86, 0.85, 0.80, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.0, 0.95, 0.86, 1.0);
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform sampler2D struct_tex : filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float brush_strength : hint_range(0.0, 0.2) = 0.06;
@@ -59,8 +61,10 @@ void fragment() {
 }
 
 void light() {
-	float ndl = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
-	float band = smoothstep(0.06, 0.16, ndl) * 0.52 + smoothstep(0.45, 0.58, ndl) * 0.48;
-	vec3 shade = mix(shadow_tint.rgb * 1.45, sun_tint.rgb, band);
-	DIFFUSE_LIGHT += shade;
+	float ndl = dot(NORMAL, LIGHT);
+	float light_intensity = min(ndl, ATTENUATION * 2.0 - 1.0);
+	float feather = max(0.008, 1.0 - clamp(shading_toony, 0.0, 0.995));
+	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	vec3 shade_col = mix(vec3(0.30, 0.34, 0.32), shadow_tint.rgb * 1.60 + vec3(0.12), 0.78);
+	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 }

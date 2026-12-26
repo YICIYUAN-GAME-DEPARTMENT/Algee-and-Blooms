@@ -62,6 +62,7 @@ var _goal_mat: ShaderMaterial = null
 
 var _petal_mat: ShaderMaterial = null
 var _petal_nodes: Dictionary = {} # Vector2i -> Node3D
+var _petal_blobs: Array[MeshInstance3D] = []
 var _blob_mat: StandardMaterial3D = null
 var _ribbon := UmbilicalRibbon3D.new()
 var _idle_time := 0.0
@@ -365,7 +366,9 @@ func _create_petal_node(cell: Vector2i) -> Node3D:
 	pivot.add_child(mi)
 	var blob := _make_contact_blob(0.24)
 	blob.position.y = -0.026
+	blob.visible = not _use_shadow_proxies
 	pivot.add_child(blob)
+	_petal_blobs.append(blob)
 	return pivot
 
 
@@ -410,6 +413,12 @@ func _apply_shadow_mode() -> void:
 	for blob: MeshInstance3D in [_algee_blob, _charlie_blob, _goal_blob]:
 		if blob != null:
 			blob.visible = not _use_shadow_proxies
+	var alive_blobs: Array[MeshInstance3D] = []
+	for blob: MeshInstance3D in _petal_blobs:
+		if blob != null and is_instance_valid(blob):
+			blob.visible = not _use_shadow_proxies
+			alive_blobs.append(blob)
+	_petal_blobs = alive_blobs
 
 
 func _clear_petals() -> void:
@@ -420,6 +429,7 @@ func _clear_petals() -> void:
 				node.get_parent().remove_child(node)
 			node.queue_free()
 	_petal_nodes.clear()
+	_petal_blobs.clear()
 
 
 func _row_for_dir(face: Vector2i) -> int:

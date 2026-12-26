@@ -7,7 +7,7 @@ background_mode = 1
 background_color = Color(0.11, 0.145, 0.13, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.76, 0.80, 0.78, 1)
-ambient_light_energy = 0.55
+ambient_light_energy = 0.25
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
 bg_color = Color(0.08, 0.11, 0.10, 0.78)
@@ -31,8 +31,11 @@ transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.05
 shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.2
+shadow_blur = 0.15
 directional_shadow_mode = 0
-directional_shadow_max_distance = 45.0
+directional_shadow_max_distance = 28.0
 
 [node name="Cam" type="Camera3D" parent="."]
 projection = 1

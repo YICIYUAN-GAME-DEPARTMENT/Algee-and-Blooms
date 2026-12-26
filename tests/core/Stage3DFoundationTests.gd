@@ -17,6 +17,7 @@ var _failed := 0
 func _ready() -> void:
 	_test_greedy_meshing_solid()
 	_test_greedy_meshing_and_edges_with_holes()
+	_test_mtoon_addon_available()
 	_test_ribbon_geometry()
 	_test_quality_scaling()
 	await _test_rebuild_leak_safety()
@@ -94,6 +95,37 @@ func _test_greedy_meshing_and_edges_with_holes() -> void:
 	var elevated_mesh := Board3DAssembler.build_shell_mesh(edges, "elevated")
 	_check(recessed_mesh.get_surface_count() == 1, "recessed shell has 1 surface")
 	_check(elevated_mesh.get_surface_count() == 1, "elevated shell has 1 surface")
+
+	var classified := Board3DAssembler.classify_exposed_edges(cells)
+	var outer_len := 0
+	var hole_len := 0
+	for dir_key: String in ["north", "south", "west", "east"]:
+		for seg: Dictionary in classified["outer"][dir_key]:
+			outer_len += int(seg["end"]) - int(seg["start"])
+		for seg: Dictionary in classified["holes"][dir_key]:
+			hole_len += int(seg["end"]) - int(seg["start"])
+	_check(outer_len == 64, "classified outer edges exact length == 64 (got %d)" % outer_len)
+	_check(hole_len == 22, "classified hole edges exact length == 22 (got %d)" % hole_len)
+	_check(outer_len + hole_len == 86, "classified total edges == 86")
+
+	var hole_only := {
+		"outer": {"north": [], "south": [], "west": [], "east": []},
+		"holes": classified["holes"],
+	}
+	var hole_shell := Board3DAssembler.build_shell_mesh(hole_only, "recessed")
+	var hole_verts: PackedVector3Array = hole_shell.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var max_hole_y := -999.0
+	for v: Vector3 in hole_verts:
+		if v.y > max_hole_y:
+			max_hole_y = v.y
+	_check(hole_verts.size() > 0 and max_hole_y <= 0.001, "recessed hole walls stay at or below y=0 (max_y=%.3f)" % max_hole_y)
+
+
+func _test_mtoon_addon_available() -> void:
+	var shader_path := "res://addons/Godot-MToon-Shader/mtoon.gdshader"
+	_check(ResourceLoader.exists(shader_path), "Godot-MToon-Shader mtoon.gdshader exists")
+	var sh := load(shader_path) as Shader
+	_check(sh != null, "Godot-MToon-Shader mtoon.gdshader loads cleanly")
 
 
 func _test_ribbon_geometry() -> void:

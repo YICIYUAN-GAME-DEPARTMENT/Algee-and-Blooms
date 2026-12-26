@@ -1,7 +1,7 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque;
+render_mode cull_disabled, depth_draw_opaque, ambient_light_disabled;
 
-// V3 2.5D 纸艺希望立牌 & 连续程序化贴地管道着色器（Standee25D）。
+// V3 2.5D 纸艺希望立牌 & 连续程序化贴地管道着色器（Standee25D，对齐 addons/Godot-MToon-Shader 硬阴影公式）。
 // - 投受分离：本体 cast_shadow=OFF，仅接收 3D 世界阴影（ALPHA_SCISSOR_THRESHOLD 保证三后端稳定收影）。
 // - shape_mode:
 //     0 = 阿吉光滑胶囊/头盔球面解析法线（支持 spritesheet 局部帧 UV）
@@ -16,6 +16,9 @@ uniform int shape_mode : hint_range(0, 4) = 0;
 uniform vec2 atlas_grid = vec2(1.0, 1.0);
 uniform vec2 frame_coord = vec2(0.0, 0.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
+uniform vec4 sun_tint : source_color = vec4(1.02, 1.0, 0.96, 1.0);
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.92;
+uniform float shading_shift : hint_range(-1.0, 1.0) = -0.04;
 uniform vec4 cyan_glow_color : source_color = vec4(0.271, 0.847, 0.910, 1.0);
 uniform vec4 urgent_color : source_color = vec4(0.949, 0.620, 0.373, 1.0);
 uniform float emission_strength : hint_range(0.0, 1.5) = 0.36;
@@ -189,8 +192,10 @@ void fragment() {
 }
 
 void light() {
-	float ndl = max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
-	float band = smoothstep(0.02, 0.16, ndl);
-	vec3 shade = mix(shadow_tint.rgb * 1.85 + vec3(0.18), vec3(1.04, 1.02, 0.98), band);
-	DIFFUSE_LIGHT += shade;
+	float ndl = dot(NORMAL, LIGHT);
+	float light_intensity = min(ndl, ATTENUATION * 2.0 - 1.0);
+	float feather = max(0.010, 1.0 - clamp(shading_toony, 0.0, 0.995));
+	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	vec3 shade_col = mix(vec3(0.46, 0.50, 0.49), shadow_tint.rgb * 1.45 + vec3(0.28), 0.72);
+	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 }

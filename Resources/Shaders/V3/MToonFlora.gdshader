@@ -1,10 +1,13 @@
 shader_type spatial;
-render_mode cull_back, diffuse_toon, specular_disabled;
+render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 
-// V3 3D 活体植物机关着色器：柔和色阶 + 伪次表面透光（Fake SSS）+ 可染色生物荧光遮罩 + 轻风呼吸。
+// V3 3D 活体植物机关着色器（对齐 addons/Godot-MToon-Shader 硬阴影公式）：柔和色阶 + 伪次表面透光 + 可染色生物荧光遮罩 + 轻风呼吸。
 
 uniform vec4 base_color : source_color = vec4(0.941, 0.573, 0.557, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.24, 0.19, 0.24, 1.0);
+uniform vec4 sun_tint : source_color = vec4(1.0, 0.96, 0.90, 1.0);
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform vec4 sss_color : source_color = vec4(1.0, 0.72, 0.68, 1.0);
 uniform float sss_strength : hint_range(0.0, 0.8) = 0.28;
 uniform vec4 bio_tint : source_color = vec4(0.98, 0.78, 0.36, 1.0);
@@ -42,11 +45,12 @@ void fragment() {
 
 void light() {
 	float raw_ndl = dot(NORMAL, LIGHT);
-	float ndl = max(raw_ndl, 0.0) * ATTENUATION;
-	float band = smoothstep(0.05, 0.22, ndl);
-	vec3 shade = mix(shadow_tint.rgb * 1.6, vec3(1.04, 1.0, 0.96), band);
+	float light_intensity = min(raw_ndl, ATTENUATION * 2.0 - 1.0);
+	float feather = max(0.008, 1.0 - clamp(shading_toony, 0.0, 0.995));
+	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	vec3 shade_col = mix(vec3(0.38, 0.32, 0.38), shadow_tint.rgb * 1.65 + vec3(0.18), 0.78);
 	float back_rim = pow(clamp(1.0 - max(dot(NORMAL, VIEW), 0.0), 0.0, 1.0), 2.5);
 	float sss = back_rim * smoothstep(-0.35, 0.6, -raw_ndl) * sss_strength;
-	DIFFUSE_LIGHT += shade;
+	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 	SPECULAR_LIGHT += sss_color.rgb * sss * LIGHT_COLOR;
 }
