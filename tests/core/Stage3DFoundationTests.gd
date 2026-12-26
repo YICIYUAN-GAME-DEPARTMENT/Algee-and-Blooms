@@ -164,10 +164,10 @@ func _test_ribbon_geometry() -> void:
 		var mesh := UmbilicalRibbon3D.build_ribbon_mesh(cl)
 		_check(mesh.get_surface_count() == 1, "ribbon mesh is 1 surface (1 DrawCall)")
 		var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		_check(verts.size() == (pts.size() - 1) * 6, "ribbon mesh vertex count matches segments")
+		var expected_verts := (pts.size() - 1) * UmbilicalRibbon3D.RADIAL_SEGMENTS * 6 + UmbilicalRibbon3D.RADIAL_SEGMENTS * 6
+		_check(verts.size() == expected_verts, "3D cylinder pipe vertex count matches segments (got %d expected %d)" % [verts.size(), expected_verts])
 
-	# 48° 正交俯角下横竖管道屏幕宽度相等性验证
-	var sin_p := sin(deg_to_rad(UmbilicalRibbon3D.CAMERA_PITCH_DEG))
+	# 3D 圆柱横纵天然等粗与厚度验证
 	var horiz_t: Array[Vector2i] = [Vector2i(0, 0), Vector2i(3, 0)]
 	var vert_t: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 3)]
 	var hm := UmbilicalRibbon3D.build_ribbon_mesh(UmbilicalRibbon3D.build_centerline(horiz_t))
@@ -175,14 +175,18 @@ func _test_ribbon_geometry() -> void:
 	var h_verts: PackedVector3Array = hm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var v_verts: PackedVector3Array = vm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var hz_min := h_verts[0].z; var hz_max := h_verts[0].z
+	var hy_min := h_verts[0].y; var hy_max := h_verts[0].y
 	for v: Vector3 in h_verts:
 		hz_min = minf(hz_min, v.z); hz_max = maxf(hz_max, v.z)
+		hy_min = minf(hy_min, v.y); hy_max = maxf(hy_max, v.y)
 	var vx_min := v_verts[0].x; var vx_max := v_verts[0].x
 	for v: Vector3 in v_verts:
 		vx_min = minf(vx_min, v.x); vx_max = maxf(vx_max, v.x)
-	var h_screen_w := (hz_max - hz_min) * sin_p
-	var v_screen_w := vx_max - vx_min
-	_check(absf(h_screen_w - v_screen_w) < 0.002, "ribbon horizontal & vertical screen widths match (h=%.4f v=%.4f)" % [h_screen_w, v_screen_w])
+	var h_diam := hz_max - hz_min
+	var v_diam := vx_max - vx_min
+	var y_thick := hy_max - hy_min
+	_check(y_thick >= UmbilicalRibbon3D.PIPE_RADIUS * 1.8, "3D cylinder has vertical thickness (%.3f)" % y_thick)
+	_check(absf(h_diam - v_diam) < 0.002, "3D cylinder horizontal & vertical diameters match (h=%.4f v=%.4f)" % [h_diam, v_diam])
 
 
 func _test_quality_scaling() -> void:

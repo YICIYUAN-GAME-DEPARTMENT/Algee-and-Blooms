@@ -1,12 +1,13 @@
 class_name UmbilicalRibbon3D
 extends RefCounted
 ## ============================================================================
-## UmbilicalRibbon3D — 连续程序化 2.5D 贴地供氧管道（单一无缝 ArrayMesh）
+## UmbilicalRibbon3D — 真实 3D 圆柱扫掠供氧管道（单一无缝 ArrayMesh）
 ## ----------------------------------------------------------------------------
 ## 职责：
 ##   · 把 logic trail 折线的 90° 拐角替换为 6 段平滑圆弧倒角（半径 0.44 格）；
-##   · 沿真实曲线累计连续弧长写入 UV.x，横向 UV.y 交由 Standee25D.gdshader
-##     (shape_mode=4) 绘制炭黑波纹管、绝对等距 #45D8E8 荧光环与半圆柱受光；
+##   · 沿中心线扫掠 10 边光滑 3D 圆管（360° 天然等粗，两端微扩形成立体金属卡箍）；
+##   · 材质复用 Standee25D.gdshader(shape_mode=4) + MToonOutline next_pass，
+##     开启真实 3D 阴影投射并保留 MToon 刀切硬明暗；
 ##   · 折返截断时生成独立残段执行 0.20s 微抬 + Dither 化光消散。
 ## 不负责：
 ##   · 任何玩法规则或路径判定。
@@ -14,29 +15,28 @@ extends RefCounted
 ## ============================================================================
 
 const STANDEE_SHADER := preload("res://Resources/Shaders/V3/Standee25D.gdshader")
-const PIPE_Y := 0.028
+const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
+
+const PIPE_RADIUS := 0.155
+const PIPE_CENTER_Y := 0.140
+const RADIAL_SEGMENTS := 10
 const CORNER_RADIUS := 0.44
 const ARC_SEGMENTS := 6
-const HALF_WIDTH := 0.165
-const CAMERA_PITCH_DEG := 48.0
+const FERRULE_LENGTH := 0.14
+const FERRULE_SCALE := 1.12
 const DISSOLVE_SEC := 0.20
 
 var _mesh_node: MeshInstance3D = null
 var _material: ShaderMaterial = null
+var _outline_mat: ShaderMaterial = null
 
 
-## 按相机俯角计算 Z 轴反投影宽度补偿系数（48° ≈ 1.3456），保证 360° 屏幕管道绝对等宽。
-static func get_z_width_compensation(pitch_deg: float = CAMERA_PITCH_DEG) -> float:
-	return 1.0 / maxf(sin(deg_to_rad(pitch_deg)), 0.25)
-
-
-## 纯数据构建连续圆角中心线与累计弧长（含屏幕等距弧长 screen_arc_lengths 供荧光环均匀排布）。
-static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y, pitch_deg: float = CAMERA_PITCH_DEG) -> Dictionary:
+## 纯数据构建连续圆角 3D 中心线与累计真实弧长（便于 headless 单元测试断言）。
+static func build_centerline(trail: Array[Vector2i], y: float = PIPE_CENTER_Y) -> Dictionary:
 	var points := PackedVector3Array()
 	var arc_lengths := PackedFloat32Array()
-	var screen_arc_lengths := PackedFloat32Array()
 	if trail.size() < 2:
-		return {"points": points, "arc_lengths": arc_lengths, "screen_arc_lengths": screen_arc_lengths, "total_length": 0.0, "total_screen_length": 0.0}
+		return {"points": points, "arc_lengths": arc_lengths, "total_length": 0.0}
 
 	var raw_pts: Array[Vector3] = []
 	for c: Vector2i in trail:
@@ -57,7 +57,6 @@ static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y, pitch_de
 		var d_out := v_out / len_out
 		var dot_val := clampf(d_in.dot(d_out), -1.0, 1.0)
 		if dot_val > 0.995 or dot_val < -0.995:
-			# 共线直段或极端 180° 回头：保留拐点防止 NaN
 			points.append(p_curr)
 			continue
 		var r := minf(CORNER_RADIUS, minf(len_in * 0.46, len_out * 0.46))
@@ -66,7 +65,6 @@ static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y, pitch_de
 		for s in range(ARC_SEGMENTS + 1):
 			var t := float(s) / float(ARC_SEGMENTS)
 			var u := 1.0 - t
-			# 二次贝塞尔逼近圆弧倒角（p_start -> p_curr -> p_end），零 NaN 且 C1 平滑相切
 			var pt := u * u * p_start + 2.0 * u * t * p_curr + t * t * p_end
 			if points.is_empty() or points[points.size() - 1].distance_to(pt) > 0.002:
 				points.append(pt)
@@ -74,48 +72,29 @@ static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y, pitch_de
 		points.append(raw_pts[raw_pts.size() - 1])
 
 	var total := 0.0
-	var total_screen := 0.0
-	var sin_pitch := maxf(sin(deg_to_rad(pitch_deg)), 0.25)
 	arc_lengths.append(0.0)
-	screen_arc_lengths.append(0.0)
 	for i in range(1, points.size()):
-		var dp := points[i] - points[i - 1]
-		total += dp.length()
-		total_screen += sqrt(dp.x * dp.x + (dp.z * sin_pitch) * (dp.z * sin_pitch))
+		total += points[i].distance_to(points[i - 1])
 		arc_lengths.append(total)
-		screen_arc_lengths.append(total_screen)
 
-	return {
-		"points": points,
-		"arc_lengths": arc_lengths,
-		"screen_arc_lengths": screen_arc_lengths,
-		"total_length": total,
-		"total_screen_length": total_screen,
-	}
+	return {"points": points, "arc_lengths": arc_lengths, "total_length": total}
 
 
-## 从中心线挤出单一无缝贴地 ArrayMesh（1 Surface = 1 DrawCall，含俯角反投影等宽补偿）。
-static func build_ribbon_mesh(
-	centerline: Dictionary,
-	half_width: float = HALF_WIDTH,
-	pitch_deg: float = CAMERA_PITCH_DEG
-) -> ArrayMesh:
+## 从中心线扫掠生成单一封闭 3D 圆柱管道 ArrayMesh（1 Surface = 1 DrawCall）。
+static func build_ribbon_mesh(centerline: Dictionary, radius: float = PIPE_RADIUS) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	var points: PackedVector3Array = centerline.get("points", PackedVector3Array())
-	var screen_arcs: PackedFloat32Array = centerline.get("screen_arc_lengths", centerline.get("arc_lengths", PackedFloat32Array()))
-	var total_len: float = float(centerline.get("total_screen_length", centerline.get("total_length", 0.0)))
+	var arc_lengths: PackedFloat32Array = centerline.get("arc_lengths", PackedFloat32Array())
+	var total_len: float = float(centerline.get("total_length", 0.0))
 	var count := points.size()
 	if count < 2:
 		return mesh
 
-	var z_comp := get_z_width_compensation(pitch_deg)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var packed_len := clampf(total_len / 64.0, 0.0, 1.0)
-	var prev_left := Vector3.ZERO
-	var prev_right := Vector3.ZERO
-	var prev_s := 0.0
-	var prev_col := Color.WHITE
+	var vcol := Color(1.0, 1.0, 1.0, packed_len)
+	var rings_pos: Array = []
+	var rings_nrm: Array = []
+	var tangents: Array[Vector3] = []
 
 	for i in range(count):
 		var tangent := Vector3.ZERO
@@ -133,56 +112,132 @@ static func build_ribbon_mesh(
 		if tangent.length() < 0.0001:
 			tangent = Vector3.RIGHT
 		tangent = tangent.normalized()
-		# 在 XZ 平面向右法线：tangent × UP；按 1/sin(pitch) 对 Z 分量反投影补偿以保持屏幕等宽
+		tangents.append(tangent)
+
 		var right := tangent.cross(Vector3.UP).normalized()
-		var offset := Vector3(right.x * half_width, 0.0, right.z * half_width * z_comp)
-		var left_v := points[i] - offset
-		var right_v := points[i] + offset
-		var s := screen_arcs[i]
-		var col := Color(right.x * 0.5 + 0.5, 0.0, right.z * 0.5 + 0.5, packed_len)
+		var s := arc_lengths[i]
+		var is_ferrule := (s < FERRULE_LENGTH) or ((total_len - s) < FERRULE_LENGTH)
+		var local_r := radius * (FERRULE_SCALE if is_ferrule else 1.0)
 
-		if i > 0:
-			# 朝 +Y 正面（Godot CW 绕序）
-			st.set_normal(Vector3.UP); st.set_color(prev_col); st.set_uv(Vector2(prev_s, 0.0)); st.add_vertex(prev_left)
-			st.set_normal(Vector3.UP); st.set_color(col);      st.set_uv(Vector2(s, 0.0));      st.add_vertex(left_v)
-			st.set_normal(Vector3.UP); st.set_color(col);      st.set_uv(Vector2(s, 1.0));      st.add_vertex(right_v)
+		var ring_p := PackedVector3Array()
+		var ring_n := PackedVector3Array()
+		for k in range(RADIAL_SEGMENTS + 1):
+			var theta := TAU * float(k) / float(RADIAL_SEGMENTS)
+			var nrm := (right * cos(theta) + Vector3.UP * sin(theta)).normalized()
+			ring_n.append(nrm)
+			ring_p.append(points[i] + nrm * local_r)
+		rings_pos.append(ring_p)
+		rings_nrm.append(ring_n)
 
-			st.set_normal(Vector3.UP); st.set_color(prev_col); st.set_uv(Vector2(prev_s, 0.0)); st.add_vertex(prev_left)
-			st.set_normal(Vector3.UP); st.set_color(col);      st.set_uv(Vector2(s, 1.0));      st.add_vertex(right_v)
-			st.set_normal(Vector3.UP); st.set_color(prev_col); st.set_uv(Vector2(prev_s, 1.0)); st.add_vertex(prev_right)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-		prev_left = left_v
-		prev_right = right_v
-		prev_s = s
-		prev_col = col
+	# 管壁扫掠面片
+	for i in range(count - 1):
+		var p0: PackedVector3Array = rings_pos[i]
+		var p1: PackedVector3Array = rings_pos[i + 1]
+		var n0: PackedVector3Array = rings_nrm[i]
+		var n1: PackedVector3Array = rings_nrm[i + 1]
+		var s0 := arc_lengths[i]
+		var s1 := arc_lengths[i + 1]
+		for k in range(RADIAL_SEGMENTS):
+			var v0 := float(k) / float(RADIAL_SEGMENTS)
+			var v1 := float(k + 1) / float(RADIAL_SEGMENTS)
+			_add_quad(
+				st,
+				p0[k], p1[k], p1[k + 1], p0[k + 1],
+				n0[k], n1[k], n1[k + 1], n0[k + 1],
+				Vector2(s0, v0), Vector2(s1, v0), Vector2(s1, v1), Vector2(s0, v1),
+				vcol
+			)
+
+	# 首尾封口圆盘，避免两端空心穿帮
+	_add_cap(st, points[0], rings_pos[0], -tangents[0], 0.0, vcol)
+	_add_cap(st, points[count - 1], rings_pos[count - 1], tangents[count - 1], total_len, vcol)
 
 	var committed := st.commit()
 	return committed if committed != null else mesh
+
+
+static func _add_quad(
+	st: SurfaceTool,
+	a: Vector3, b: Vector3, c: Vector3, d: Vector3,
+	na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3,
+	ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2,
+	col: Color
+) -> void:
+	var face_n := (na + nb + nc + nd).normalized()
+	var pb := b; var pd := d
+	var pnb := nb; var pnd := nd
+	var pub := ub; var pud := ud
+	# Godot 4 默认顺时针（CW）为正面：(c-a) × (b-a) 与外法线同向
+	if (c - a).cross(pb - a).dot(face_n) < 0.0:
+		pb = d; pd = b
+		pnb = nd; pnd = nb
+		pub = ud; pud = ub
+	st.set_color(col); st.set_normal(na);  st.set_uv(ua);  st.add_vertex(a)
+	st.set_color(col); st.set_normal(pnb); st.set_uv(pub); st.add_vertex(pb)
+	st.set_color(col); st.set_normal(nc);  st.set_uv(uc);  st.add_vertex(c)
+
+	st.set_color(col); st.set_normal(na);  st.set_uv(ua);  st.add_vertex(a)
+	st.set_color(col); st.set_normal(nc);  st.set_uv(uc);  st.add_vertex(c)
+	st.set_color(col); st.set_normal(pnd); st.set_uv(pud); st.add_vertex(pd)
+
+
+static func _add_cap(
+	st: SurfaceTool,
+	center: Vector3,
+	ring: PackedVector3Array,
+	out_normal: Vector3,
+	s_coord: float,
+	col: Color
+) -> void:
+	var n := out_normal.normalized()
+	var uv := Vector2(s_coord, 0.5)
+	for k in range(RADIAL_SEGMENTS):
+		var a := center
+		var b := ring[k]
+		var c := ring[k + 1]
+		if (c - a).cross(b - a).dot(n) < 0.0:
+			var tmp := b
+			b = c
+			c = tmp
+		st.set_color(col); st.set_normal(n); st.set_uv(uv); st.add_vertex(a)
+		st.set_color(col); st.set_normal(n); st.set_uv(uv); st.add_vertex(b)
+		st.set_color(col); st.set_normal(n); st.set_uv(uv); st.add_vertex(c)
 
 
 func attach(parent: Node3D, shadow_tint: Color) -> void:
 	dispose()
 	if parent == null:
 		return
+	_outline_mat = ShaderMaterial.new()
+	_outline_mat.shader = OUTLINE_SHADER
+	_outline_mat.set_shader_parameter("outline_width", 0.015)
+	_outline_mat.set_shader_parameter("use_uv2_normal", false)
+
 	_material = ShaderMaterial.new()
 	_material.shader = STANDEE_SHADER
 	_material.set_shader_parameter("shape_mode", 4)
 	_material.set_shader_parameter("shading_shift", 0.02)
+	_material.set_shader_parameter("shading_toony", 0.96)
 	_material.set_shader_parameter("shadow_tint", shadow_tint)
 	_material.set_shader_parameter("pipe_alpha", 1.0)
+	_material.next_pass = _outline_mat
+
 	_mesh_node = MeshInstance3D.new()
 	_mesh_node.name = "UmbilicalRibbon3D"
 	_mesh_node.material_override = _material
-	# 投受分离：管道本体绝不投自阴影，只接收 3D 墙体与粉花阴影
-	_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 真 3D 圆管开启阴影投射，在地板切出干净硬影
+	_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(_mesh_node)
 
 
 func sync_trail(trail: Array[Vector2i], urgency: float = 0.0, reduced_motion: bool = false) -> void:
 	if _mesh_node == null:
 		return
-	var cl := build_centerline(trail, PIPE_Y)
-	_mesh_node.mesh = build_ribbon_mesh(cl, HALF_WIDTH)
+	var cl := build_centerline(trail, PIPE_CENTER_Y)
+	_mesh_node.mesh = build_ribbon_mesh(cl, PIPE_RADIUS)
 	_mesh_node.visible = trail.size() >= 2
 	if _material != null:
 		_material.set_shader_parameter("urgency", urgency)
@@ -199,7 +254,7 @@ func set_reduced_motion(enabled: bool) -> void:
 		_material.set_shader_parameter("reduced_motion", 1.0 if enabled else 0.0)
 
 
-## 折返截断时生成截去段的临时条带，执行 0.20s 微抬 + 化光消散后自动销毁。
+## 折返截断时生成截去段的临时 3D 残管，执行 0.20s 微抬 + Dither 化光消散后自动销毁。
 func spawn_truncation_dissolve(
 	host: Node,
 	parent: Node3D,
@@ -216,9 +271,10 @@ func spawn_truncation_dissolve(
 		cut_trail.append(prev_trail[i])
 	if cut_trail.size() < 2:
 		return
-	var cl := build_centerline(cut_trail, PIPE_Y + 0.01)
-	var mesh := build_ribbon_mesh(cl, HALF_WIDTH)
+	var cl := build_centerline(cut_trail, PIPE_CENTER_Y + 0.02)
+	var mesh := build_ribbon_mesh(cl, PIPE_RADIUS)
 	var mat := _material.duplicate() as ShaderMaterial
+	mat.next_pass = null
 	mat.set_shader_parameter("pipe_alpha", 0.95)
 	mat.set_shader_parameter("urgency", 0.6)
 	var ghost := MeshInstance3D.new()

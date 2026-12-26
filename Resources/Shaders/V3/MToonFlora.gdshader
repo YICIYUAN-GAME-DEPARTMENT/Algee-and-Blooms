@@ -6,7 +6,7 @@ render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 uniform vec4 base_color : source_color = vec4(0.941, 0.573, 0.557, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.24, 0.19, 0.24, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.0, 0.96, 0.90, 1.0);
-uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.97;
 uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform vec4 sss_color : source_color = vec4(1.0, 0.72, 0.68, 1.0);
 uniform float sss_strength : hint_range(0.0, 0.8) = 0.28;
@@ -45,9 +45,9 @@ void fragment() {
 
 void light() {
 	float raw_ndl = dot(NORMAL, LIGHT);
-	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	float feather = max(0.012, 1.0 - clamp(shading_toony, 0.0, 0.988));
 	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, raw_ndl);
-	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit_sh = smoothstep(0.485, 0.515, ATTENUATION);
 	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.38, 0.32, 0.38), shadow_tint.rgb * 1.65 + vec3(0.18), 0.78);
 	float back_rim = pow(clamp(1.0 - max(dot(NORMAL, VIEW), 0.0), 0.0, 1.0), 2.5);

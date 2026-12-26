@@ -8,7 +8,7 @@ uniform vec4 base_color : source_color = vec4(0.46, 0.49, 0.48, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 edge_wear_color : source_color = vec4(0.86, 0.85, 0.80, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.0, 0.95, 0.86, 1.0);
-uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.97;
 uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform sampler2D struct_tex : filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -62,9 +62,9 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	float feather = max(0.012, 1.0 - clamp(shading_toony, 0.0, 0.988));
 	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, ndl);
-	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit_sh = smoothstep(0.485, 0.515, ATTENUATION);
 	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.30, 0.34, 0.32), shadow_tint.rgb * 1.60 + vec3(0.12), 0.78);
 	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);

@@ -7,7 +7,7 @@ render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 uniform vec4 base_color : source_color = vec4(0.68, 0.72, 0.62, 1.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.0, 0.96, 0.88, 1.0);
-uniform float shading_toony : hint_range(0.0, 0.995) = 0.94;
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.97;
 uniform float shading_shift : hint_range(-1.0, 1.0) = 0.02;
 uniform vec4 wash_warm : source_color = vec4(1.04, 1.01, 0.94, 1.0);
 uniform vec4 wash_cool : source_color = vec4(0.92, 0.97, 1.02, 1.0);
@@ -64,10 +64,10 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	// PCF-then-Threshold：先由 Soft Low 滤波消除阴影图纹素锯齿，再由 MToon 阈值收紧为干净笔直的硬影
-	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	// PCF-then-Threshold：Soft Low 去锯齿 + 极窄阈值收紧为刀切硬影（仅保留亚像素抗锯齿）
+	float feather = max(0.012, 1.0 - clamp(shading_toony, 0.0, 0.988));
 	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, ndl);
-	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit_sh = smoothstep(0.485, 0.515, ATTENUATION);
 	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.32, 0.36, 0.34), shadow_tint.rgb * 1.65 + vec3(0.14), 0.78);
 	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
