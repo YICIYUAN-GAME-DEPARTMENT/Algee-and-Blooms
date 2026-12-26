@@ -1,0 +1,64 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://tools/V3StageSandbox.gd" id="1_sandbox"]
+
+[sub_resource type="Environment" id="Environment_v3_sandbox"]
+background_mode = 1
+background_color = Color(0.11, 0.145, 0.13, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.76, 0.80, 0.78, 1)
+ambient_light_energy = 0.55
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.08, 0.11, 0.10, 0.78)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+
+[node name="V3StageSandbox" type="Node3D"]
+script = ExtResource("1_sandbox")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_v3_sandbox")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 8, 14, 8)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.05
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 45.0
+
+[node name="Cam" type="Camera3D" parent="."]
+projection = 1
+size = 16.0
+near = 0.1
+far = 120.0
+current = true
+
+[node name="StageRoot" type="Node3D" parent="."]
+
+[node name="FloraRoot" type="Node3D" parent="."]
+
+[node name="ActorRoot" type="Node3D" parent="."]
+
+[node name="DebugHUD" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="Panel" type="PanelContainer" parent="DebugHUD"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 920.0
+offset_bottom = 120.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="MetricsLabel" type="Label" parent="DebugHUD/Panel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.96, 0.92, 1)
+theme_override_font_sizes/font_size = 16
+text = "V3 Phase 0 沙盒初始化中..."
