@@ -20,6 +20,19 @@ public partial class RuleState : RefCounted
     private readonly HashSet<Cell> _initialFoods = new();
     private readonly List<Cell> _initialFoodList = new();
     private readonly HashSet<Cell> _foods = new();
+    private readonly HashSet<Cell> _initialWiltingCells = new();
+    private readonly List<Cell> _initialWiltingList = new();
+    private readonly HashSet<Cell> _wiltedCells = new();
+    private readonly List<TriggeredBloomSpec> _triggeredSpecs = new();
+    private readonly List<List<Cell>> _triggeredTargets = new();
+    private readonly Dictionary<Cell, List<int>> _triggerPadIndex = new();
+    private readonly HashSet<int> _triggeredIndices = new();
+    private readonly HashSet<Cell> _triggeredMechCells = new();
+    private readonly List<KeySpec> _initialKeys = new();
+    private readonly List<DoorSpec> _doors = new();
+    private readonly Dictionary<Cell, KeySpec> _remainingKeys = new();
+    private readonly Dictionary<int, int> _collectedKeyCounts = new();
+    private readonly HashSet<Cell> _lockedDoorCells = new();
     private readonly HashSet<Cell> _mechCells = new();
     private readonly HashSet<Cell> _shielded = new();
     private readonly Dictionary<Cell, int> _coverStep = new();
@@ -72,6 +85,15 @@ public partial class RuleState : RefCounted
     internal Cell Goal => _goal;
     internal IReadOnlyList<Cell> InitialFoodList => _initialFoodList;
     internal IReadOnlyCollection<Cell> InitialFoods => _initialFoods;
+    internal IReadOnlyList<Cell> InitialWiltingList => _initialWiltingList;
+    internal IReadOnlyCollection<Cell> InitialWiltingCells => _initialWiltingCells;
+    internal IReadOnlyCollection<Cell> WiltedCells => _wiltedCells;
+    internal IReadOnlyList<TriggeredBloomSpec> TriggeredSpecs => _triggeredSpecs;
+    internal IReadOnlyList<List<Cell>> TriggeredTargets => _triggeredTargets;
+    internal IReadOnlySet<int> TriggeredIndices => _triggeredIndices;
+    internal IReadOnlySet<Cell> TriggeredMechCells => _triggeredMechCells;
+    internal IReadOnlyList<KeySpec> InitialKeyList => _initialKeys;
+    internal IReadOnlyList<DoorSpec> DoorList => _doors;
     internal IReadOnlyDictionary<Cell, int> CoverSteps => _coverStep;
     internal int InitialMaxLen => _initialMaxLen;
     internal int FoodLenGain => _foodLenGain;
@@ -154,6 +176,93 @@ public partial class RuleState : RefCounted
             _initialFoodList.Add(c);
         }
 
+        _initialWiltingCells.Clear();
+        _initialWiltingList.Clear();
+        if (spec.WiltingCells != null)
+        {
+            foreach (Cell c in spec.WiltingCells)
+            {
+                if (_initialWiltingCells.Add(c))
+                {
+                    _initialWiltingList.Add(c);
+                }
+            }
+        }
+
+        _triggeredSpecs.Clear();
+        _triggeredTargets.Clear();
+        _triggerPadIndex.Clear();
+        if (spec.TriggeredBlooms != null)
+        {
+            for (int i = 0; i < spec.TriggeredBlooms.Count; i++)
+            {
+                TriggeredBloomSpec tb = spec.TriggeredBlooms[i];
+                if (tb == null)
+                {
+                    continue;
+                }
+                int idx = _triggeredSpecs.Count;
+                int clampedLv = Math.Clamp(tb.Level, 0, MechanicShapes.MaxLevel);
+                _triggeredSpecs.Add(new TriggeredBloomSpec
+                {
+                    Trigger = tb.Trigger,
+                    Center = tb.Center,
+                    Level = clampedLv,
+                });
+                _triggeredTargets.Add(RuleKernel.BuildTriggeredBloomCells(_grid, _spawn, _goal, tb.Center, clampedLv));
+                if (!_triggerPadIndex.TryGetValue(tb.Trigger, out List<int> list))
+                {
+                    list = new List<int>();
+                    _triggerPadIndex[tb.Trigger] = list;
+                }
+                list.Add(idx);
+            }
+        }
+
+        _initialKeys.Clear();
+        var keyCountsById = new Dictionary<int, int>();
+        var seenKeyCells = new HashSet<Cell>();
+        if (spec.Keys != null)
+        {
+            for (int i = 0; i < spec.Keys.Count; i++)
+            {
+                KeySpec k = spec.Keys[i];
+                if (k == null || k.Cell.Equals(_spawn) || k.Cell.Equals(_goal) || _grid.Obstacles.Contains(k.Cell))
+                {
+                    continue;
+                }
+                if (!seenKeyCells.Add(k.Cell))
+                {
+                    continue;
+                }
+                int keyId = Math.Max(0, k.KeyId);
+                _initialKeys.Add(new KeySpec { Cell = k.Cell, KeyId = keyId });
+                keyCountsById[keyId] = (keyCountsById.TryGetValue(keyId, out int cnt) ? cnt : 0) + 1;
+            }
+        }
+
+        _doors.Clear();
+        var seenDoorCells = new HashSet<Cell>();
+        if (spec.Doors != null)
+        {
+            for (int i = 0; i < spec.Doors.Count; i++)
+            {
+                DoorSpec d = spec.Doors[i];
+                if (d == null || d.Cell.Equals(_spawn) || d.Cell.Equals(_goal) || _grid.Obstacles.Contains(d.Cell))
+                {
+                    continue;
+                }
+                if (!seenDoorCells.Add(d.Cell))
+                {
+                    continue;
+                }
+                int keyId = Math.Max(0, d.KeyId);
+                int totalForId = keyCountsById.TryGetValue(keyId, out int cnt) ? cnt : 0;
+                int resolvedReq = d.RequiredCount > 0 ? d.RequiredCount : Math.Max(1, totalForId);
+                _doors.Add(new DoorSpec { Cell = d.Cell, KeyId = keyId, RequiredCount = resolvedReq });
+            }
+        }
+
         _initialMaxLen = Math.Max(spec.InitialMaxLen, 1);
         _growthInterval = Math.Max(spec.GrowthInterval, 1);
         _foodLenGain = spec.FoodLenGain;
@@ -191,6 +300,12 @@ public partial class RuleState : RefCounted
         _foodEaten = 0;
         _g = 0;
         _shielded.Clear();
+        _wiltedCells.Clear();
+        _triggeredIndices.Clear();
+        _triggeredMechCells.Clear();
+        _remainingKeys.Clear();
+        _collectedKeyCounts.Clear();
+        _lockedDoorCells.Clear();
         _distCache.Clear();
         _shieldVersion = 0;
         _finished = false;
@@ -199,8 +314,30 @@ public partial class RuleState : RefCounted
         {
             _foods.Add(f);
         }
+        foreach (KeySpec k in _initialKeys)
+        {
+            _remainingKeys[k.Cell] = k;
+        }
+        foreach (DoorSpec d in _doors)
+        {
+            _lockedDoorCells.Add(d.Cell);
+        }
+        foreach (Cell b in _initialWiltingCells)
+        {
+            if (RuleKernel.IsShieldedAfterGrowth(_coverStep, b, _g))
+            {
+                _shielded.Add(b);
+            }
+        }
+        foreach (Cell d in _lockedDoorCells)
+        {
+            if (RuleKernel.IsShieldedAfterGrowth(_coverStep, d, _g))
+            {
+                _shielded.Add(d);
+            }
+        }
         RefreshMechCells();
-        return ToGodotArray(GetClaimedCellsInternal());
+        return ToGodotArray(GetRegularClaimedCellsInternal());
     }
 
     /// <summary>复用实例：重置静态数据并回到开局（生成器每候选使用，避免反复 new）。</summary>
@@ -322,12 +459,39 @@ public partial class RuleState : RefCounted
                 _maxLen = RuleKernel.MaxLenAfterFood(_maxLen, _foodLenGain);
                 events.Add(RuleEvent.FoodEaten(next));
             }
+            if (_remainingKeys.TryGetValue(next, out KeySpec pickedKey))
+            {
+                _remainingKeys.Remove(next);
+                int newCount = (_collectedKeyCounts.TryGetValue(pickedKey.KeyId, out int cur) ? cur : 0) + 1;
+                _collectedKeyCounts[pickedKey.KeyId] = newCount;
+                var unlocked = new List<Cell>();
+                for (int di = 0; di < _doors.Count; di++)
+                {
+                    DoorSpec door = _doors[di];
+                    if (door.KeyId == pickedKey.KeyId && newCount >= door.RequiredCount && _lockedDoorCells.Remove(door.Cell))
+                    {
+                        unlocked.Add(door.Cell);
+                    }
+                }
+                if (unlocked.Count > 0)
+                {
+                    _shieldVersion++;
+                }
+                events.Add(RuleEvent.KeyCollected(next, unlocked));
+            }
+            if (_initialWiltingCells.Contains(next) && _wiltedCells.Add(next))
+            {
+                events.Add(RuleEvent.Wilted(next));
+            }
+            TriggerPadsFromCell(next, events);
             _steps += 1;
         }
 
         if (RuleKernel.IsGrowthStep(_steps, _growthInterval))
         {
-            events.Add(RuleEvent.Grew(Grow()));
+            List<Cell> grewAdded = Grow();
+            events.Add(RuleEvent.Grew(grewAdded));
+            TriggerPadsFromCells(grewAdded, events);
         }
         if (Head.Equals(_goal))
         {
@@ -359,9 +523,13 @@ public partial class RuleState : RefCounted
     /// <summary>不改变状态地判定一步的结果类型（生成器随机行走使用）。</summary>
     internal MoveKind ClassifyMove(Cell next)
     {
+        var extraBlocked = new RuleKernel.CombinedExtraBlockedLookup<RuleKernel.ExtraBlockedSetLookup, RuleKernel.ExtraBlockedSetLookup>(
+            new RuleKernel.ExtraBlockedSetLookup(_triggeredMechCells),
+            new RuleKernel.ExtraBlockedSetLookup(_lockedDoorCells));
         RuleKernel.RuleMoveKind kind = RuleKernel.ClassifyMove(_grid, next, _trail.Contains(next),
             _trail.Count, _maxLen, _spawn, _goal, _coverStep, _g,
-            new RuleKernel.ShieldSetLookup(_shielded));
+            new RuleKernel.ShieldSetLookup(_shielded),
+            extraBlocked);
         return kind switch
         {
             RuleKernel.RuleMoveKind.Body => MoveKind.Body,
@@ -370,19 +538,31 @@ public partial class RuleState : RefCounted
         };
     }
 
-    /// <summary>当前机关实际占格（= 已到覆盖阶段且未被身体挡住的地板格）。</summary>
+    /// <summary>当前机关实际占格（= 常规周期生长花占格 ∪ 已触发的 A1 永久占格）。</summary>
     public Godot.Collections.Array GetClaimedCells()
     {
         return ToGodotArray(GetClaimedCellsInternal());
     }
 
-    /// <summary>未来还将覆盖但暂未轮到下次生长的地板格（coverStep > _g + 1，排除已占格）。</summary>
+    /// <summary>当前常规周期生长花的实际占格（供 MechanismCells 层独立渲染）。</summary>
+    public Godot.Collections.Array GetRegularClaimedCells()
+    {
+        return ToGodotArray(GetRegularClaimedCellsInternal());
+    }
+
+    /// <summary>当前已触发的机关 A1 实际占格（供 TriggeredBloomCells 层独立渲染）。</summary>
+    public Godot.Collections.Array GetTriggeredClaimedCells()
+    {
+        return ToGodotArray(_triggeredMechCells);
+    }
+
+    /// <summary>未来还将覆盖但暂未轮到下次生长的地板格（coverStep > _g + 1，或被未凋谢花丛/锁门压住的覆盖格，排除已占格）。</summary>
     public Godot.Collections.Array GetFutureRangeCells()
     {
         var outCells = new List<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value > _g + 1 && !_mechCells.Contains(kv.Key))
+            if (!_mechCells.Contains(kv.Key) && (kv.Value > _g + 1 || IsUnwiltedBloom(kv.Key) || _lockedDoorCells.Contains(kv.Key)))
             {
                 outCells.Add(kv.Key);
             }
@@ -390,20 +570,20 @@ public partial class RuleState : RefCounted
         return ToGodotArray(outCells);
     }
 
-    /// <summary>下次生长即刻占领的地板格（coverStep == _g + 1，以及已腾空的被遮挡格）。</summary>
+    /// <summary>下次生长即刻占领的地板格（coverStep == _g + 1，以及已腾空的被遮挡格；排除未凋谢花丛与未解锁门）。</summary>
     public Godot.Collections.Array GetNextGrowthCells()
     {
         var outSet = new HashSet<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
         {
-            if (kv.Value == _g + 1 && !_mechCells.Contains(kv.Key))
+            if (kv.Value == _g + 1 && !_mechCells.Contains(kv.Key) && !IsUnwiltedBloom(kv.Key) && !_lockedDoorCells.Contains(kv.Key))
             {
                 outSet.Add(kv.Key);
             }
         }
         foreach (Cell c in _shielded)
         {
-            if (!_mechCells.Contains(c))
+            if (!_mechCells.Contains(c) && !IsUnwiltedBloom(c) && !_lockedDoorCells.Contains(c))
             {
                 outSet.Add(c);
             }
@@ -426,32 +606,52 @@ public partial class RuleState : RefCounted
         bool foodWithinReach = false;
         if (!isFinished && !headIsGoal)
         {
-            if (!SuppressPathCheck)
+            var shieldLookup = new RuleKernel.ShieldSetLookup(_shielded);
+            var triggeredLookup = new RuleKernel.ExtraBlockedSetLookup(_triggeredMechCells);
+            if (_doors.Count == 0)
             {
-                hasPath = RuleKernel.HasPath(_grid, Head, _goal, _spawn, _goal, _coverStep, _g,
-                    new RuleKernel.ShieldSetLookup(_shielded));
-            }
-            if (hasPath && _trail.Count >= _maxLen)
-            {
-                var distKey = new MechanismState(_g, _shieldVersion);
-                if (!_distCache.TryGetValue(distKey, out Dictionary<Cell, int> dist))
+                if (!SuppressPathCheck)
                 {
-                    dist = RuleKernel.BfsDistances(_grid, _spawn, _spawn, _goal, _coverStep, _g,
-                        new RuleKernel.ShieldSetLookup(_shielded));
-                    _distCache[distKey] = dist;
+                    hasPath = RuleKernel.HasPath(_grid, Head, _goal, _spawn, _goal, _coverStep, _g,
+                        shieldLookup, triggeredLookup);
                 }
-                int reach = RuleKernel.ReachLimit(_maxLen);
-                goalWithinReach = RuleKernel.WithinReach(dist, _goal, reach);
-                if (!goalWithinReach)
+                if (hasPath && _trail.Count >= _maxLen)
                 {
-                    foreach (Cell f in _foods)
+                    var distKey = new MechanismState(_g, _shieldVersion);
+                    if (!_distCache.TryGetValue(distKey, out Dictionary<Cell, int> dist))
                     {
-                        if (RuleKernel.WithinReach(dist, f, reach))
+                        dist = RuleKernel.BfsDistances(_grid, _spawn, _spawn, _goal, _coverStep, _g,
+                            shieldLookup, triggeredLookup);
+                        _distCache[distKey] = dist;
+                    }
+                    int reach = RuleKernel.ReachLimit(_maxLen);
+                    goalWithinReach = RuleKernel.WithinReach(dist, _goal, reach);
+                    if (!goalWithinReach)
+                    {
+                        foreach (Cell f in _foods)
                         {
-                            foodWithinReach = true;
-                            break;
+                            if (RuleKernel.WithinReach(dist, f, reach))
+                            {
+                                foodWithinReach = true;
+                                break;
+                            }
                         }
                     }
+                }
+            }
+            else
+            {
+                var remainingKeyList = new List<KeySpec>(_remainingKeys.Values);
+                if (!SuppressPathCheck)
+                {
+                    hasPath = RuleKernel.HasPathWithKeyClosure(_grid, Head, _goal, _spawn, _goal, _coverStep, _g,
+                        shieldLookup, triggeredLookup, remainingKeyList, _doors, _collectedKeyCounts);
+                }
+                if (hasPath && _trail.Count >= _maxLen)
+                {
+                    var remainingFoodList = new List<Cell>(_foods);
+                    goalWithinReach = RuleKernel.CanReachGoalOrFoodWithKeyClosure(_grid, _spawn, _goal, _coverStep, _g,
+                        shieldLookup, triggeredLookup, _maxLen, remainingFoodList, remainingKeyList, _doors, _collectedKeyCounts);
                 }
             }
         }
@@ -571,6 +771,24 @@ public partial class RuleState : RefCounted
         spec.Foods.AddRange(_initialFoodList);
         spec.MechCenters.AddRange(_mechCenters);
         spec.MechInitialLevels.AddRange(_mechInitialLevels);
+        spec.WiltingCells.AddRange(_initialWiltingList);
+        foreach (TriggeredBloomSpec tb in _triggeredSpecs)
+        {
+            spec.TriggeredBlooms.Add(new TriggeredBloomSpec
+            {
+                Trigger = tb.Trigger,
+                Center = tb.Center,
+                Level = tb.Level,
+            });
+        }
+        foreach (KeySpec k in _initialKeys)
+        {
+            spec.Keys.Add(new KeySpec { Cell = k.Cell, KeyId = k.KeyId });
+        }
+        foreach (DoorSpec d in _doors)
+        {
+            spec.Doors.Add(new DoorSpec { Cell = d.Cell, KeyId = d.KeyId, RequiredCount = d.RequiredCount });
+        }
         return spec;
     }
 
@@ -582,6 +800,12 @@ public partial class RuleState : RefCounted
     {
         internal List<Cell> Trail;
         internal HashSet<Cell> Foods;
+        internal HashSet<Cell> WiltedCells;
+        internal HashSet<int> TriggeredIndices;
+        internal HashSet<Cell> TriggeredMechCells;
+        internal Dictionary<Cell, KeySpec> RemainingKeys;
+        internal Dictionary<int, int> CollectedKeyCounts;
+        internal HashSet<Cell> LockedDoorCells;
         internal HashSet<Cell> Shielded;
         internal HashSet<Cell> MechCells;
         internal int ShieldVersion;
@@ -598,6 +822,12 @@ public partial class RuleState : RefCounted
         {
             Trail = new List<Cell>(_trail),
             Foods = new HashSet<Cell>(_foods),
+            WiltedCells = new HashSet<Cell>(_wiltedCells),
+            TriggeredIndices = new HashSet<int>(_triggeredIndices),
+            TriggeredMechCells = new HashSet<Cell>(_triggeredMechCells),
+            RemainingKeys = new Dictionary<Cell, KeySpec>(_remainingKeys),
+            CollectedKeyCounts = new Dictionary<int, int>(_collectedKeyCounts),
+            LockedDoorCells = new HashSet<Cell>(_lockedDoorCells),
             Shielded = new HashSet<Cell>(_shielded),
             MechCells = new HashSet<Cell>(_mechCells),
             ShieldVersion = _shieldVersion,
@@ -617,6 +847,54 @@ public partial class RuleState : RefCounted
         foreach (Cell c in snapshot.Foods)
         {
             _foods.Add(c);
+        }
+        _wiltedCells.Clear();
+        if (snapshot.WiltedCells != null)
+        {
+            foreach (Cell c in snapshot.WiltedCells)
+            {
+                _wiltedCells.Add(c);
+            }
+        }
+        _triggeredIndices.Clear();
+        if (snapshot.TriggeredIndices != null)
+        {
+            foreach (int idx in snapshot.TriggeredIndices)
+            {
+                _triggeredIndices.Add(idx);
+            }
+        }
+        _triggeredMechCells.Clear();
+        if (snapshot.TriggeredMechCells != null)
+        {
+            foreach (Cell c in snapshot.TriggeredMechCells)
+            {
+                _triggeredMechCells.Add(c);
+            }
+        }
+        _remainingKeys.Clear();
+        if (snapshot.RemainingKeys != null)
+        {
+            foreach (KeyValuePair<Cell, KeySpec> kv in snapshot.RemainingKeys)
+            {
+                _remainingKeys[kv.Key] = kv.Value;
+            }
+        }
+        _collectedKeyCounts.Clear();
+        if (snapshot.CollectedKeyCounts != null)
+        {
+            foreach (KeyValuePair<int, int> kv in snapshot.CollectedKeyCounts)
+            {
+                _collectedKeyCounts[kv.Key] = kv.Value;
+            }
+        }
+        _lockedDoorCells.Clear();
+        if (snapshot.LockedDoorCells != null)
+        {
+            foreach (Cell c in snapshot.LockedDoorCells)
+            {
+                _lockedDoorCells.Add(c);
+            }
         }
         _shielded.Clear();
         foreach (Cell c in snapshot.Shielded)
@@ -644,7 +922,97 @@ public partial class RuleState : RefCounted
             _maxMechanismLevel, _gMax, _coverStep);
     }
 
-    private List<Cell> GetClaimedCellsInternal()
+    /// <summary>边沿触发单格踏板并展开确定性连锁（玩家踩踏或花藤新覆盖到未触发踏板时调用）。</summary>
+    private void TriggerPadsFromCell(Cell seedCell, List<RuleEvent> events)
+    {
+        if (!_triggerPadIndex.TryGetValue(seedCell, out List<int> padIndices))
+        {
+            return;
+        }
+        var queue = new Queue<int>();
+        for (int i = 0; i < padIndices.Count; i++)
+        {
+            int idx = padIndices[i];
+            if (_triggeredIndices.Add(idx))
+            {
+                queue.Enqueue(idx);
+            }
+        }
+        TriggerPadsChain(queue, events);
+    }
+
+    /// <summary>常规生长新增占格若覆盖到未触发踏板，按边沿触发规则展开连锁。</summary>
+    private void TriggerPadsFromCells(List<Cell> seedCells, List<RuleEvent> events)
+    {
+        if (seedCells == null || seedCells.Count == 0 || _triggerPadIndex.Count == 0)
+        {
+            return;
+        }
+        var queue = new Queue<int>();
+        for (int i = 0; i < seedCells.Count; i++)
+        {
+            if (!_triggerPadIndex.TryGetValue(seedCells[i], out List<int> padIndices))
+            {
+                continue;
+            }
+            for (int pi = 0; pi < padIndices.Count; pi++)
+            {
+                int idx = padIndices[pi];
+                if (_triggeredIndices.Add(idx))
+                {
+                    queue.Enqueue(idx);
+                }
+            }
+        }
+        TriggerPadsChain(queue, events);
+    }
+
+    private void TriggerPadsChain(Queue<int> queue, List<RuleEvent> events)
+    {
+        while (queue.Count > 0)
+        {
+            int idx = queue.Dequeue();
+            var added = new List<Cell>();
+            List<Cell> targets = _triggeredTargets[idx];
+            for (int ti = 0; ti < targets.Count; ti++)
+            {
+                Cell tc = targets[ti];
+                if (_mechCells.Contains(tc) || _triggeredMechCells.Contains(tc))
+                {
+                    continue;
+                }
+                if (EnableShield && _trail.Contains(tc))
+                {
+                    continue;
+                }
+                if (IsUnwiltedBloom(tc) || _lockedDoorCells.Contains(tc))
+                {
+                    continue;
+                }
+                _triggeredMechCells.Add(tc);
+                _mechCells.Add(tc);
+                added.Add(tc);
+                if (_triggerPadIndex.TryGetValue(tc, out List<int> chained))
+                {
+                    for (int ci = 0; ci < chained.Count; ci++)
+                    {
+                        int cIdx = chained[ci];
+                        if (_triggeredIndices.Add(cIdx))
+                        {
+                            queue.Enqueue(cIdx);
+                        }
+                    }
+                }
+            }
+            if (added.Count > 0)
+            {
+                _shieldVersion++;
+            }
+            events.Add(RuleEvent.TriggeredBloom(_triggeredSpecs[idx].Trigger, added));
+        }
+    }
+
+    private List<Cell> GetRegularClaimedCellsInternal()
     {
         var outCells = new List<Cell>();
         foreach (KeyValuePair<Cell, int> kv in _coverStep)
@@ -657,10 +1025,24 @@ public partial class RuleState : RefCounted
         return outCells;
     }
 
-    /// <summary>生长一次：阶段 +1（封顶），重算被身体挡住的格；返回本次新增占格。</summary>
+    private List<Cell> GetClaimedCellsInternal()
+    {
+        var outCells = GetRegularClaimedCellsInternal();
+        var seen = new HashSet<Cell>(outCells);
+        foreach (Cell tc in _triggeredMechCells)
+        {
+            if (seen.Add(tc))
+            {
+                outCells.Add(tc);
+            }
+        }
+        return outCells;
+    }
+
+    /// <summary>生长一次：阶段 +1（封顶），重算被身体挡住的格；返回本次常规花新增占格。</summary>
     private List<Cell> Grow()
     {
-        var before = new HashSet<Cell>(GetClaimedCellsInternal());
+        var before = new HashSet<Cell>(GetRegularClaimedCellsInternal());
         _g = RuleKernel.NextGrowth(_g, _gMax);
         _shieldVersion++;
         _shielded.Clear();
@@ -674,10 +1056,24 @@ public partial class RuleState : RefCounted
                 }
             }
         }
+        foreach (Cell b in _initialWiltingCells)
+        {
+            if (!_wiltedCells.Contains(b) && RuleKernel.IsShieldedAfterGrowth(_coverStep, b, _g))
+            {
+                _shielded.Add(b);
+            }
+        }
+        foreach (Cell d in _lockedDoorCells)
+        {
+            if (RuleKernel.IsShieldedAfterGrowth(_coverStep, d, _g))
+            {
+                _shielded.Add(d);
+            }
+        }
         RefreshMechCells();
 
         var added = new List<Cell>();
-        foreach (Cell c in GetClaimedCellsInternal())
+        foreach (Cell c in GetRegularClaimedCellsInternal())
         {
             if (!before.Contains(c))
             {
@@ -728,7 +1124,16 @@ public partial class RuleState : RefCounted
                 case RuleEventKind.Moved:
                 case RuleEventKind.Truncated:
                 case RuleEventKind.FoodEaten:
+                case RuleEventKind.Wilted:
                     item["cell"] = new Vector2I(ev.Cell.X, ev.Cell.Y);
+                    break;
+                case RuleEventKind.TriggeredBloom:
+                    item["cell"] = new Vector2I(ev.Cell.X, ev.Cell.Y);
+                    item["added_mech_cells"] = ToGodotArray(ev.AddedMechCells ?? EmptyCellList);
+                    break;
+                case RuleEventKind.KeyCollected:
+                    item["cell"] = new Vector2I(ev.Cell.X, ev.Cell.Y);
+                    item["unlocked_doors"] = ToGodotArray(ev.AddedMechCells ?? EmptyCellList);
                     break;
                 case RuleEventKind.Grew:
                     item["added_mech_cells"] = ToGodotArray(ev.AddedMechCells ?? EmptyCellList);
@@ -742,6 +1147,79 @@ public partial class RuleState : RefCounted
         return arr;
     }
 
+    private bool IsUnwiltedBloom(Cell cell)
+    {
+        return _initialWiltingCells.Contains(cell) && !_wiltedCells.Contains(cell);
+    }
+
+    /// <summary>已凋谢的 B 格列表（供表现层同步或测试读取）。</summary>
+    public Godot.Collections.Array GetWiltedCells()
+    {
+        return ToGodotArray(_wiltedCells);
+    }
+
+    /// <summary>第 index 组 A1 是否已触发（无组数上限）。</summary>
+    public bool IsTriggeredIndex(int index)
+    {
+        return _triggeredIndices.Contains(index);
+    }
+
+    /// <summary>兼容旧接口：前 31 组已触发 A1 的位掩码。</summary>
+    public int GetTriggeredMask()
+    {
+        int mask = 0;
+        foreach (int idx in _triggeredIndices)
+        {
+            if (idx >= 0 && idx < 31)
+            {
+                mask |= 1 << idx;
+            }
+        }
+        return mask;
+    }
+
+    /// <summary>第 index 组 A1 的有效绽放预览格（地板内且非障碍/S/E）。</summary>
+    public Godot.Collections.Array GetTriggeredPreviewCells(int index)
+    {
+        if (index < 0 || index >= _triggeredTargets.Count)
+        {
+            return new Godot.Collections.Array();
+        }
+        return ToGodotArray(_triggeredTargets[index]);
+    }
+
+    /// <summary>指定 key_id 当前已拾取的钥匙数量。</summary>
+    public int GetCollectedKeyCount(int keyId)
+    {
+        return _collectedKeyCounts.TryGetValue(keyId, out int cnt) ? cnt : 0;
+    }
+
+    /// <summary>第 index 扇门解析后的开门所需钥匙数量（0 已被解析为该组钥匙总数）。</summary>
+    public int GetDoorRequiredCount(int index)
+    {
+        if (index < 0 || index >= _doors.Count)
+        {
+            return 1;
+        }
+        return _doors[index].RequiredCount;
+    }
+
+    /// <summary>第 index 扇门当前是否已解锁。</summary>
+    public bool IsDoorUnlocked(int index)
+    {
+        if (index < 0 || index >= _doors.Count)
+        {
+            return true;
+        }
+        return !_lockedDoorCells.Contains(_doors[index].Cell);
+    }
+
+    /// <summary>当前仍处于锁定状态的门格列表。</summary>
+    public Godot.Collections.Array GetLockedDoorCells()
+    {
+        return ToGodotArray(_lockedDoorCells);
+    }
+
     private static string RuleEventKindName(RuleEventKind kind)
     {
         return kind switch
@@ -749,6 +1227,9 @@ public partial class RuleState : RefCounted
             RuleEventKind.Moved => "moved",
             RuleEventKind.Truncated => "truncated",
             RuleEventKind.FoodEaten => "food_eaten",
+            RuleEventKind.Wilted => "wilted",
+            RuleEventKind.TriggeredBloom => "triggered_bloom",
+            RuleEventKind.KeyCollected => "key_collected",
             RuleEventKind.Grew => "grew",
             RuleEventKind.Won => "won",
             RuleEventKind.Deadlocked => "deadlocked",

@@ -55,10 +55,16 @@ const PLAYER_SPAWN_SCENE := preload("res://Scenes/Entities/PlayerSpawn.tscn")
 const GOAL_SCENE := preload("res://Scenes/Entities/Goal.tscn")
 const FOOD_SCENE := preload("res://Scenes/Entities/Food.tscn")
 const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
+const TRIGGERED_BLOOM_PAIR_SCENE := preload("res://Scenes/Entities/TriggeredBloomPair.tscn")
+const KEY_SCENE := preload("res://Scenes/Entities/Key.tscn")
+const DOOR_SCENE := preload("res://Scenes/Entities/Door.tscn")
+const TERRAIN_WILTING := preload("res://Art/Tiles/TerrainWilting.tres")
 
 var _world: Node2D = null
 var _ground: TileMapLayer = null
 var _obstacles: TileMapLayer = null
+var _wilting_blooms_layer: TileMapLayer = null
+var _wilting_wilted_layer: TileMapLayer = null
 var _mechanism_cells_layer: TileMapLayer = null
 var _player_cells: TileMapLayer = null
 var _preview_clearer: Callable = Callable()
@@ -66,10 +72,12 @@ var _preview_clearer: Callable = Callable()
 
 ## 注入 Level 已缓存的场景节点引用（不新建节点）；preview_clearer 用于生成关重建时清空机关预览层。
 func bind(world: Node2D, ground: TileMapLayer, obstacles: TileMapLayer, mechanism_cells_layer: TileMapLayer,
-		player_cells: TileMapLayer, preview_clearer: Callable) -> void:
+		player_cells: TileMapLayer, preview_clearer: Callable, wilting_blooms_layer: TileMapLayer = null) -> void:
 	_world = world
 	_ground = ground
 	_obstacles = obstacles
+	_wilting_blooms_layer = wilting_blooms_layer
+	_wilting_wilted_layer = world.get_node_or_null("WiltingWiltedLayer") as TileMapLayer if world != null else null
 	_mechanism_cells_layer = mechanism_cells_layer
 	_player_cells = player_cells
 	_preview_clearer = preview_clearer
@@ -82,6 +90,9 @@ func collect_entities(root: Node) -> Dictionary:
 		"goal": null,
 		"spawn": null,
 		"mechanisms": [],
+		"triggered_blooms": [],
+		"keys": [],
+		"doors": [],
 	}
 	_scan(root, found)
 	return found
@@ -97,8 +108,85 @@ func _scan(node: Node, found: Dictionary) -> void:
 			found["spawn"] = child as PlayerSpawn
 		elif child is Mechanism:
 			(found["mechanisms"] as Array).append(child as Mechanism)
+		elif child is TriggeredBloomPair:
+			(found["triggered_blooms"] as Array).append(child as TriggeredBloomPair)
+		elif child is KeyEntity:
+			(found["keys"] as Array).append(child as KeyEntity)
+		elif child is DoorEntity:
+			(found["doors"] as Array).append(child as DoorEntity)
 		else:
 			_scan(child, found)
+
+
+## 确保凋谢花丛双层存在：完好层 WiltingBlooms（作者手涂或生成关自动补建）+ 紧贴其下的枯萎底痕层 WiltingWiltedLayer。
+func ensure_wilting_layers() -> void:
+	if _world == null:
+		return
+	if _wilting_blooms_layer == null:
+		_wilting_blooms_layer = _world.get_node_or_null("WiltingBlooms") as TileMapLayer
+	if _wilting_blooms_layer == null:
+		_wilting_blooms_layer = TileMapLayer.new()
+		_wilting_blooms_layer.name = "WiltingBlooms"
+		_wilting_blooms_layer.tile_set = TERRAIN_WILTING
+		_world.add_child(_wilting_blooms_layer)
+		if _obstacles != null:
+			_world.move_child(_wilting_blooms_layer, _obstacles.get_index() + 1)
+	if _wilting_blooms_layer.tile_set == null:
+		_wilting_blooms_layer.tile_set = TERRAIN_WILTING
+	_wilting_blooms_layer.z_index = -1
+	if _wilting_wilted_layer == null:
+		_wilting_wilted_layer = _world.get_node_or_null("WiltingWiltedLayer") as TileMapLayer
+	if _wilting_wilted_layer == null:
+		_wilting_wilted_layer = TileMapLayer.new()
+		_wilting_wilted_layer.name = "WiltingWiltedLayer"
+		_world.add_child(_wilting_wilted_layer)
+	_wilting_wilted_layer.tile_set = _wilting_blooms_layer.tile_set
+	_wilting_wilted_layer.z_index = -1
+	var mech_next := _world.get_node_or_null("MechNextLayer")
+	var target_idx := mech_next.get_index() if mech_next != null else _wilting_blooms_layer.get_index()
+	if _wilting_wilted_layer.get_index() < target_idx:
+		target_idx -= 1
+	if _wilting_wilted_layer.get_index() != target_idx:
+		_world.move_child(_wilting_wilted_layer, target_idx)
+
+
+## 同步凋谢花丛双层表现：完好格画在 WiltingBlooms（row 0），已凋谢格画在 WiltingWiltedLayer（row 1）。
+## 兼容 1×2 占位瓦片与未来 47×2 blob47 图集（blob47 下踩掉一格时周围完好边缘会自动收口）。
+func paint_wilting_layers(initial_cells: Array[Vector2i], wilted_cells: Array[Vector2i]) -> void:
+	if initial_cells.is_empty():
+		if _wilting_blooms_layer != null:
+			_wilting_blooms_layer.clear()
+		if _wilting_wilted_layer != null:
+			_wilting_wilted_layer.clear()
+		return
+	ensure_wilting_layers()
+	var wilted_set := {}
+	for c: Vector2i in wilted_cells:
+		wilted_set[c] = true
+	var intact: Array[Vector2i] = []
+	var wilted: Array[Vector2i] = []
+	for c: Vector2i in initial_cells:
+		if wilted_set.has(c):
+			wilted.append(c)
+		else:
+			intact.append(c)
+	paint_state_layer(_wilting_blooms_layer, intact, 0)
+	paint_state_layer(_wilting_wilted_layer, wilted, 1)
+
+
+## 状态瓦片层绘制：blob47 图集走 8 邻接自动贴边（指定 frame 行），单格占位图集直接写 (0, frame_row)。
+func paint_state_layer(layer: TileMapLayer, cells: Array, frame_row: int) -> void:
+	if layer == null:
+		return
+	if cells.is_empty():
+		layer.clear()
+		return
+	if _is_corners_and_sides(layer):
+		_paint_blob_auto(layer, cells, frame_row, false)
+		return
+	layer.clear()
+	for c: Vector2i in cells:
+		layer.set_cell(c, TILE_SOURCE, Vector2i(0, frame_row))
 
 
 ## 随机关卡（S7）：按 LevelSpecAdapter（同一份 C# LevelSpec）重建图层与实体；场景里预置的模板内容全部清掉。
@@ -110,6 +198,10 @@ func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
 
 	_ground.clear()
 	_obstacles.clear()
+	if _wilting_blooms_layer != null:
+		_wilting_blooms_layer.clear()
+	if _wilting_wilted_layer != null:
+		_wilting_wilted_layer.clear()
 	_mechanism_cells_layer.clear()
 	if _preview_clearer.is_valid():
 		_preview_clearer.call()
@@ -124,6 +216,10 @@ func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
 	var obstacle_cells: Array[Vector2i] = spec.obstacle_cells()
 	if not obstacle_cells.is_empty():
 		paint_auto(_obstacles, obstacle_cells)
+	var wilting_cells: Array[Vector2i] = spec.wilting_cells()
+	if not wilting_cells.is_empty():
+		ensure_wilting_layers()
+		paint_state_layer(_wilting_blooms_layer, wilting_cells, 0)
 
 	_instance_generated_entity(PLAYER_SPAWN_SCENE, spec.spawn_cell(), entity_root)
 	_instance_generated_entity(GOAL_SCENE, spec.goal_cell(), entity_root)
@@ -136,6 +232,26 @@ func build_generated_board(entity_root: Node2D, spec: LevelSpecAdapter) -> bool:
 		var level := mech_levels[mech_index] if mech_index < mech_levels.size() else 0
 		mech.set("initial_level", level)
 		mech_index += 1
+	for item in spec.triggered_blooms():
+		if item is Dictionary:
+			var pair := TRIGGERED_BLOOM_PAIR_SCENE.instantiate() as TriggeredBloomPair
+			pair.pad_cell = item.get("trigger", Vector2i.ZERO)
+			pair.target_cell = item.get("center", Vector2i.ZERO)
+			pair.bloom_level = int(item.get("level", 1))
+			entity_root.add_child(pair)
+	for item in spec.keys():
+		if item is Dictionary:
+			var key_node := KEY_SCENE.instantiate() as KeyEntity
+			key_node.cell = item.get("cell", Vector2i.ZERO)
+			key_node.key_id = int(item.get("key_id", 0))
+			entity_root.add_child(key_node)
+	for item in spec.doors():
+		if item is Dictionary:
+			var door_node := DOOR_SCENE.instantiate() as DoorEntity
+			door_node.cell = item.get("cell", Vector2i.ZERO)
+			door_node.key_id = int(item.get("key_id", 0))
+			door_node.required_count = int(item.get("required_count", 1))
+			entity_root.add_child(door_node)
 	return true
 
 
@@ -185,16 +301,20 @@ func fit_camera_to_board(level_root: Node, board_origin: Vector2i, board_size: V
 		bg.position = world.to_local(cam.position)
 
 
-## 自动地图范围 = Ground/Obstacles 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
+## 自动地图范围 = Ground/Obstacles/WiltingBlooms 涂格 + 实体格（Spawn/Goal/Food/Mechanism/TriggeredBloomPair）的外接矩形。
 ## 完全空白时退回 map_size 默认区（0,0 起）。返回 [origin, size] 由 Level 持有。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms: Array,
-		map_size: Vector2i) -> Array[Vector2i]:
+		map_size: Vector2i, triggered_blooms: Array = [],
+		keys: Array = [], doors: Array = []) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for c in _ground.get_used_cells():
 		cells.append(c)
 	for c in _obstacles.get_used_cells():
 		cells.append(c)
+	if _wilting_blooms_layer != null:
+		for c in _wilting_blooms_layer.get_used_cells():
+			cells.append(c)
 	if spawn:
 		cells.append(spawn.cell)
 	if goal:
@@ -203,6 +323,13 @@ func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms
 		cells.append(f.cell)
 	for m: Mechanism in mechanisms:
 		cells.append(m.cell)
+	for tb: TriggeredBloomPair in triggered_blooms:
+		cells.append(tb.pad_cell)
+		cells.append(tb.target_cell)
+	for k: KeyEntity in keys:
+		cells.append(k.cell)
+	for d: DoorEntity in doors:
+		cells.append(d.cell)
 	if cells.is_empty():
 		return [Vector2i.ZERO, map_size]
 	var min_c := cells[0]

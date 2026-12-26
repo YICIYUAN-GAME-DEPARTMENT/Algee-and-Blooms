@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://Resources/Shaders/UI/MapRouteCharcoal.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://Art/UI/Maps/Parts/MAP_Route_Tile.png" id="2_tile"]
+
+[sub_resource type="ShaderMaterial" id="Mat_base"]
+shader = ExtResource("1_shader")
+shader_parameter/dashed = true
+shader_parameter/dash_period = 0.72
+shader_parameter/dash_ratio = 0.52
+shader_parameter/edge_softness = 0.28
+shader_parameter/grain_strength = 0.30
+shader_parameter/flow_speed = 0.0
+shader_parameter/reduced_motion = 0.0
+
+[sub_resource type="ShaderMaterial" id="Mat_glow"]
+shader = ExtResource("1_shader")
+shader_parameter/dashed = false
+shader_parameter/dash_period = 0.72
+shader_parameter/dash_ratio = 0.52
+shader_parameter/edge_softness = 0.42
+shader_parameter/grain_strength = 0.14
+shader_parameter/flow_speed = 0.35
+shader_parameter/reduced_motion = 0.0
+
+[node name="MapRouteLine" type="Node2D"]
+
+[node name="BaseLine" type="Line2D" parent="."]
+texture_repeat = 2
+material = SubResource("Mat_base")
+width = 6.5
+default_color = Color(0.2, 0.18, 0.16, 0.74)
+texture = ExtResource("2_tile")
+texture_mode = 1
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="GlowLine" type="Line2D" parent="."]
+visible = false
+texture_repeat = 2
+material = SubResource("Mat_glow")
+width = 11.0
+default_color = Color(0.271, 0.847, 0.91, 0.78)
+texture = ExtResource("2_tile")
+texture_mode = 1
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true

@@ -89,11 +89,100 @@ internal static class RuleKernel
         return Math.Max(0, lv - initialLevel);
     }
 
+    /// <summary>
+    /// 计算机关 A1（触发绽放花）在给定中心与固定等级下可覆盖的有效地板格（排除越界、非地板、障碍与 S/E）。
+    /// 复用 MechanicShapes.CoverLevel 八边形形状表，y 外层 / x 内层保证顺序确定性。
+    /// </summary>
+    internal static List<Cell> BuildTriggeredBloomCells(GridModel grid, Cell spawn, Cell goal, Cell center, int level)
+    {
+        var cells = new List<Cell>();
+        int clamped = Math.Clamp(level, 0, MechanicShapes.MaxLevel);
+        (int _, int k) = MechanicShapes.Radius(clamped);
+        for (int dy = -k; dy <= k; dy++)
+        {
+            for (int dx = -k; dx <= k; dx++)
+            {
+                Cell d = new(dx, dy);
+                if (MechanicShapes.CoverLevel(d) > clamped)
+                {
+                    continue;
+                }
+                Cell c = new(center.X + dx, center.Y + dy);
+                if (c.Equals(spawn) || c.Equals(goal))
+                {
+                    continue;
+                }
+                if (!grid.InBounds(c) || !grid.IsFloor(c) || grid.Obstacles.Contains(c))
+                {
+                    continue;
+                }
+                cells.Add(c);
+            }
+        }
+        return cells;
+    }
+
     // ── 可走 / 机关占格（唯一 Blocked 口径） ─────────────────────
     /// <summary>shield（身体遮挡）查询抽象；RuleState 传集合视图，求解器传 cover 位图视图。</summary>
     internal interface IShieldLookup
     {
         bool IsShielded(Cell cell);
+    }
+
+    /// <summary>额外瞬发阻挡查询抽象（如机关 A1 已绽放的永久占格）；无扩展阻挡时传 EmptyExtraBlocked。</summary>
+    internal interface IExtraBlockedLookup
+    {
+        bool IsExtraBlocked(Cell cell);
+    }
+
+    internal readonly struct EmptyExtraBlocked : IExtraBlockedLookup
+    {
+        public bool IsExtraBlocked(Cell cell) => false;
+    }
+
+    internal readonly struct ExtraBlockedSetLookup : IExtraBlockedLookup
+    {
+        private readonly IReadOnlySet<Cell> _cells;
+
+        internal ExtraBlockedSetLookup(IReadOnlySet<Cell> cells)
+        {
+            _cells = cells;
+        }
+
+        public bool IsExtraBlocked(Cell cell) => _cells != null && _cells.Contains(cell);
+    }
+
+    internal readonly struct ExtraBlockedMaskLookup : IExtraBlockedLookup
+    {
+        private readonly IReadOnlyDictionary<Cell, int> _index;
+        private readonly ulong _mask;
+
+        internal ExtraBlockedMaskLookup(IReadOnlyDictionary<Cell, int> index, ulong mask)
+        {
+            _index = index;
+            _mask = mask;
+        }
+
+        public bool IsExtraBlocked(Cell cell)
+        {
+            return _mask != 0UL && _index != null && _index.TryGetValue(cell, out int i) && (_mask & (1UL << i)) != 0UL;
+        }
+    }
+
+    internal readonly struct CombinedExtraBlockedLookup<TFirst, TSecond> : IExtraBlockedLookup
+        where TFirst : struct, IExtraBlockedLookup
+        where TSecond : struct, IExtraBlockedLookup
+    {
+        private readonly TFirst _first;
+        private readonly TSecond _second;
+
+        internal CombinedExtraBlockedLookup(TFirst first, TSecond second)
+        {
+            _first = first;
+            _second = second;
+        }
+
+        public bool IsExtraBlocked(Cell cell) => _first.IsExtraBlocked(cell) || _second.IsExtraBlocked(cell);
     }
 
     /// <summary>RuleState 的 shielded 集合视图。</summary>
@@ -134,12 +223,20 @@ internal static class RuleKernel
     }
 
     /// <summary>
-    /// 唯一的可走判定：越界 / 非地板 / 障碍 / 机关占格（已覆盖且未被 shield）不可走；
+    /// 唯一的可走判定：越界 / 非地板 / 障碍 / 机关占格（已覆盖且未被 shield，或已触发的 A1 永久占格）不可走；
     /// 起点与终点永不被机关挡住（覆盖时刻表本身也不含 S/E）。
     /// </summary>
     internal static bool IsBlocked<TShield>(GridModel grid, Cell cell, Cell spawn, Cell goal,
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded)
         where TShield : struct, IShieldLookup
+    {
+        return IsBlocked(grid, cell, spawn, goal, coverStep, growth, shielded, default(EmptyExtraBlocked));
+    }
+
+    internal static bool IsBlocked<TShield, TExtra>(GridModel grid, Cell cell, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
     {
         if (!grid.InBounds(cell))
         {
@@ -156,6 +253,10 @@ internal static class RuleKernel
         if (cell.Equals(spawn) || cell.Equals(goal))
         {
             return false;
+        }
+        if (extraBlocked.IsExtraBlocked(cell))
+        {
+            return true;
         }
         if (!IsCoveredAt(coverStep, cell, growth))
         {
@@ -175,6 +276,16 @@ internal static class RuleKernel
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded)
         where TShield : struct, IShieldLookup
     {
+        return ClassifyMove(grid, next, inTrail, trailLength, maxLen, spawn, goal, coverStep, growth, shielded,
+            default(EmptyExtraBlocked));
+    }
+
+    internal static RuleMoveKind ClassifyMove<TShield, TExtra>(GridModel grid, Cell next, bool inTrail,
+        int trailLength, int maxLen, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
         if (!grid.InBounds(next))
         {
             return RuleMoveKind.Rejected;
@@ -183,7 +294,7 @@ internal static class RuleKernel
         {
             return RuleMoveKind.Body;
         }
-        if (IsBlocked(grid, next, spawn, goal, coverStep, growth, shielded))
+        if (IsBlocked(grid, next, spawn, goal, coverStep, growth, shielded, extraBlocked))
         {
             return RuleMoveKind.Rejected;
         }
@@ -277,11 +388,19 @@ internal static class RuleKernel
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded)
         where TShield : struct, IShieldLookup
     {
+        return HasPath(grid, from, to, spawn, goal, coverStep, growth, shielded, default(EmptyExtraBlocked));
+    }
+
+    internal static bool HasPath<TShield, TExtra>(GridModel grid, Cell from, Cell to, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
         if (!grid.InBounds(from) || !grid.InBounds(to))
         {
             return false;
         }
-        if (IsBlocked(grid, to, spawn, goal, coverStep, growth, shielded))
+        if (IsBlocked(grid, to, spawn, goal, coverStep, growth, shielded, extraBlocked))
         {
             return false;
         }
@@ -301,7 +420,7 @@ internal static class RuleKernel
                 {
                     return true;
                 }
-                if (visited.Add(n) && !IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded))
+                if (visited.Add(n) && !IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded, extraBlocked))
                 {
                     queue.Enqueue(n);
                 }
@@ -314,6 +433,14 @@ internal static class RuleKernel
     internal static Dictionary<Cell, int> BfsDistances<TShield>(GridModel grid, Cell from, Cell spawn, Cell goal,
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded)
         where TShield : struct, IShieldLookup
+    {
+        return BfsDistances(grid, from, spawn, goal, coverStep, growth, shielded, default(EmptyExtraBlocked));
+    }
+
+    internal static Dictionary<Cell, int> BfsDistances<TShield, TExtra>(GridModel grid, Cell from, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
     {
         var dist = new Dictionary<Cell, int>();
         if (!grid.InBounds(from))
@@ -329,7 +456,7 @@ internal static class RuleKernel
             int nextDist = dist[cur] + 1;
             foreach (Cell n in GridModel.Neighbors(cur))
             {
-                if (dist.ContainsKey(n) || IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded))
+                if (dist.ContainsKey(n) || IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded, extraBlocked))
                 {
                     continue;
                 }
@@ -345,6 +472,14 @@ internal static class RuleKernel
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded)
         where TShield : struct, IShieldLookup
     {
+        return BfsRegion(grid, from, spawn, goal, coverStep, growth, shielded, default(EmptyExtraBlocked));
+    }
+
+    internal static HashSet<Cell> BfsRegion<TShield, TExtra>(GridModel grid, Cell from, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
         var seen = new HashSet<Cell> { from };
         var queue = new Queue<Cell>();
         queue.Enqueue(from);
@@ -353,7 +488,7 @@ internal static class RuleKernel
             Cell cur = queue.Dequeue();
             foreach (Cell n in GridModel.Neighbors(cur))
             {
-                if (seen.Contains(n) || IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded))
+                if (seen.Contains(n) || IsBlocked(grid, n, spawn, goal, coverStep, growth, shielded, extraBlocked))
                 {
                     continue;
                 }
@@ -362,6 +497,189 @@ internal static class RuleKernel
             }
         }
         return seen;
+    }
+
+    /// <summary>
+    /// 钥匙门连通闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
+    /// 从 from 出发，按当前已持钥匙集解锁门并跑 BFS；若触达未拾取钥匙则加入临时钥匙集继续解锁，
+    /// 循环至不动点后判定是否可达 to。保守（sound）且永不误判死局。
+    /// </summary>
+    internal static bool HasPathWithKeyClosure<TShield, TExtra>(GridModel grid, Cell from, Cell to, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        return EvaluatePathWithKeyClosure(grid, from, to, spawn, goal, coverStep, growth, shielded, extraBlocked,
+            remainingKeys, doors, collectedCounts, out _);
+    }
+
+    /// <summary>
+    /// 与 HasPathWithKeyClosure 共用唯一实现：同时输出第 1 轮（初始锁定门集合下）的连通分量，
+    /// 供求解器缓存同一分量内所有格子的闭包可达结果。
+    /// </summary>
+    internal static bool EvaluatePathWithKeyClosure<TShield, TExtra>(GridModel grid, Cell from, Cell to, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts,
+        out HashSet<Cell> initialComponent)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        initialComponent = null;
+        if (doors == null || doors.Count == 0)
+        {
+            return HasPath(grid, from, to, spawn, goal, coverStep, growth, shielded, extraBlocked);
+        }
+        if (!grid.InBounds(from) || !grid.InBounds(to))
+        {
+            return false;
+        }
+        var simCounts = collectedCounts != null ? new Dictionary<int, int>(collectedCounts) : new Dictionary<int, int>();
+        bool[] picked = remainingKeys != null && remainingKeys.Count > 0 ? new bool[remainingKeys.Count] : Array.Empty<bool>();
+        var lockedDoors = new HashSet<Cell>();
+        bool isFirstRound = true;
+        while (true)
+        {
+            lockedDoors.Clear();
+            for (int i = 0; i < doors.Count; i++)
+            {
+                DoorSpec door = doors[i];
+                int have = simCounts.TryGetValue(door.KeyId, out int cnt) ? cnt : 0;
+                if (have < door.RequiredCount)
+                {
+                    lockedDoors.Add(door.Cell);
+                }
+            }
+            var combined = new CombinedExtraBlockedLookup<TExtra, ExtraBlockedSetLookup>(extraBlocked, new ExtraBlockedSetLookup(lockedDoors));
+            if (IsBlocked(grid, to, spawn, goal, coverStep, growth, shielded, combined))
+            {
+                // 目标格自身被堵死（不可能，因 goal 永不被挡，但保持防御性）
+                return false;
+            }
+            HashSet<Cell> reached = BfsRegion(grid, from, spawn, goal, coverStep, growth, shielded, combined);
+            if (isFirstRound)
+            {
+                isFirstRound = false;
+                if (!IsBlocked(grid, from, spawn, goal, coverStep, growth, shielded, combined))
+                {
+                    initialComponent = reached;
+                }
+            }
+            if (reached.Contains(to))
+            {
+                return true;
+            }
+            bool progressed = false;
+            if (remainingKeys != null)
+            {
+                for (int i = 0; i < remainingKeys.Count; i++)
+                {
+                    if (picked[i])
+                    {
+                        continue;
+                    }
+                    KeySpec k = remainingKeys[i];
+                    if (reached.Contains(k.Cell))
+                    {
+                        picked[i] = true;
+                        simCounts[k.KeyId] = (simCounts.TryGetValue(k.KeyId, out int cur) ? cur : 0) + 1;
+                        progressed = true;
+                    }
+                }
+            }
+            if (!progressed)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 满身长时的钥匙门不动点距离图（从 spawn 出发，在 maxLen - 1 步半径内迭代收集可达钥匙并解锁门）。
+    /// 供 CanReachGoalOrFoodWithKeyClosure 与求解器距离图缓存共用唯一实现。
+    /// </summary>
+    internal static Dictionary<Cell, int> BfsDistancesWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        int maxLen, IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        int limit = ReachLimit(maxLen);
+        var simCounts = collectedCounts != null ? new Dictionary<int, int>(collectedCounts) : new Dictionary<int, int>();
+        bool[] picked = remainingKeys != null && remainingKeys.Count > 0 ? new bool[remainingKeys.Count] : Array.Empty<bool>();
+        var lockedDoors = new HashSet<Cell>();
+        while (true)
+        {
+            lockedDoors.Clear();
+            if (doors != null)
+            {
+                for (int i = 0; i < doors.Count; i++)
+                {
+                    DoorSpec door = doors[i];
+                    int have = simCounts.TryGetValue(door.KeyId, out int cnt) ? cnt : 0;
+                    if (have < door.RequiredCount)
+                    {
+                        lockedDoors.Add(door.Cell);
+                    }
+                }
+            }
+            var combined = new CombinedExtraBlockedLookup<TExtra, ExtraBlockedSetLookup>(extraBlocked, new ExtraBlockedSetLookup(lockedDoors));
+            Dictionary<Cell, int> dist = BfsDistances(grid, spawn, spawn, goal, coverStep, growth, shielded, combined);
+            bool progressed = false;
+            if (remainingKeys != null)
+            {
+                for (int i = 0; i < remainingKeys.Count; i++)
+                {
+                    if (picked[i])
+                    {
+                        continue;
+                    }
+                    KeySpec k = remainingKeys[i];
+                    if (WithinReach(dist, k.Cell, limit))
+                    {
+                        picked[i] = true;
+                        simCounts[k.KeyId] = (simCounts.TryGetValue(k.KeyId, out int cur) ? cur : 0) + 1;
+                        progressed = true;
+                    }
+                }
+            }
+            if (!progressed)
+            {
+                return dist;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 满身长时的钥匙门身长闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
+    /// 从 spawn 出发在 maxLen - 1 步半径内迭代收集可达钥匙并解锁对应门；
+    /// 一旦在不动点前触达 goal 或任一未吃食物即返回 true（未死局），否则返回 false（OutOfReach）。
+    /// </summary>
+    internal static bool CanReachGoalOrFoodWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        int maxLen, IReadOnlyList<Cell> remainingFoods,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        int limit = ReachLimit(maxLen);
+        Dictionary<Cell, int> dist = BfsDistancesWithKeyClosure(grid, spawn, goal, coverStep, growth,
+            shielded, extraBlocked, maxLen, remainingKeys, doors, collectedCounts);
+        if (WithinReach(dist, goal, limit))
+        {
+            return true;
+        }
+        if (remainingFoods != null)
+        {
+            for (int i = 0; i < remainingFoods.Count; i++)
+            {
+                if (WithinReach(dist, remainingFoods[i], limit))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // ── 静态 BFS（忽略机关时刻表；求解器预处理 / 启发式使用） ────

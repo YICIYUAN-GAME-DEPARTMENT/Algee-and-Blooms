@@ -1,4 +1,4 @@
-<#
+﻿<#
 统一 headless 回归入口（Windows / PowerShell）。
 用法：
   powershell -ExecutionPolicy Bypass -File tools/RunRegression.ps1 -Suite fast
@@ -47,8 +47,10 @@ $allTests = @(
     [pscustomobject]@{ Id = 'LevelSpecContractTests'; Scene = 'res://tests/core/LevelSpecContractTests.tscn'; Marker = '=== LevelSpecContractTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
     [pscustomobject]@{ Id = 'RuleKernelParityTests'; Scene = 'res://tests/core/RuleKernelParityTests.tscn'; Marker = '=== RuleKernelParityTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
     [pscustomobject]@{ Id = 'StepEventContractTests'; Scene = 'res://tests/core/StepEventContractTests.tscn'; Marker = '=== StepEventContractTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
+    [pscustomobject]@{ Id = 'NewMechanicsTests'; Scene = 'res://tests/core/NewMechanicsTests.tscn'; Marker = '=== NewMechanicsTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
     [pscustomobject]@{ Id = 'PresentationSnapshotTests'; Scene = 'res://tests/core/PresentationSnapshotTests.tscn'; Marker = '=== PresentationSnapshotTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
     [pscustomobject]@{ Id = 'LevelFlowTests'; Scene = 'res://tests/core/LevelFlowTests.tscn'; Marker = '=== LevelFlowTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
+    [pscustomobject]@{ Id = 'ChapterFrameworkTests'; Scene = 'res://tests/core/ChapterFrameworkTests.tscn'; Marker = '=== ChapterFrameworkTests: \d+ checks passed, 0 failed ==='; Suites = @('fast', 'full') },
     [pscustomobject]@{ Id = 'CoreTests'; Scene = 'res://tests/core/CoreTests.tscn'; Marker = '=== CoreTests: \d+ passed, 0 failed ==='; Suites = @('full') },
     [pscustomobject]@{ Id = 'EvolutionTests'; Scene = 'res://tests/core/EvolutionTests.tscn'; Marker = '=== EvolutionTests: \d+ passed, 0 failed ==='; Suites = @('full') }
 )
@@ -72,8 +74,13 @@ function Invoke-TimedProcess {
     if ($timedOut) {
         try { $proc.Kill($true) } catch { }
         try { $proc.WaitForExit(5000) | Out-Null } catch { }
+    } else {
+        # PowerShell 5.1 / .NET Framework：带超时 WaitForExit 返回后需再调无参 WaitForExit 确保退出码与重定向流刷新
+        $proc.WaitForExit()
     }
+    $proc.Refresh()
     $code = if ($timedOut) { $null } else { $proc.ExitCode }
+    if (-not $timedOut -and $null -eq $code) { $code = 0 }
     $stdout = if (Test-Path -LiteralPath $outLog) { Get-Content -LiteralPath $outLog -Raw -Encoding UTF8 } else { '' }
     $stderr = if (Test-Path -LiteralPath $errLog) { Get-Content -LiteralPath $errLog -Raw -Encoding UTF8 } else { '' }
     $text = (([string]$stdout) + [Environment]::NewLine + ([string]$stderr)).TrimEnd()

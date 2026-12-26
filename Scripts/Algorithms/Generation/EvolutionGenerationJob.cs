@@ -109,44 +109,74 @@ internal sealed class EvolutionGenerationJob : IGenerationJob
         {
             return 0;
         }
-        double start = NowMs();
-        double used = 0;
-        // 分帧模式每次只推进一次尝试，确保两次尝试之间一定有渲染机会；
-        // 超大预算（同步 GenerateNow / 工具）仍一次跑完。
-        int attemptLimit = frameBudgetMs >= 1000.0 ? int.MaxValue : 1;
-        int ran = 0;
-        while (!_done && ran < attemptLimit)
+        bool isolated = _cancelled != null;
+        if (isolated)
         {
-            StepAttempt();
-            ran++;
-            used = NowMs() - start;
-            if (used >= frameBudgetMs)
+            GenerationTrace.BindThreadContext(_cancelled, true);
+        }
+        try
+        {
+            double start = NowMs();
+            double used = 0;
+            // 分帧模式每次只推进一次尝试，确保两次尝试之间一定有渲染机会；
+            // 超大预算（同步 GenerateNow / 工具）仍一次跑完。
+            int attemptLimit = frameBudgetMs >= 1000.0 ? int.MaxValue : 1;
+            int ran = 0;
+            while (!_done && ran < attemptLimit)
             {
-                break;
+                StepAttempt();
+                ran++;
+                used = NowMs() - start;
+                if (used >= frameBudgetMs)
+                {
+                    break;
+                }
+            }
+            _workMs += used;
+            CheckBreakers();
+            return used;
+        }
+        finally
+        {
+            if (isolated)
+            {
+                GenerationTrace.ClearThreadContext();
             }
         }
-        _workMs += used;
-        CheckBreakers();
-        return used;
     }
 
     /// <summary>同步跑完（工具 / 测试 / 首关兜底；后台线程也走这条）。</summary>
     public GenerationResult RunToCompletion()
     {
-        while (!_done)
+        bool isolated = _cancelled != null;
+        if (isolated)
         {
-            if (IsCancelled())
-            {
-                _done = true;
-                _aborted = true;
-                return _result;
-            }
-            double t0 = NowMs();
-            StepAttempt();
-            _workMs += NowMs() - t0;
-            CheckBreakers();
+            GenerationTrace.BindThreadContext(_cancelled, true);
         }
-        return _result;
+        try
+        {
+            while (!_done)
+            {
+                if (IsCancelled())
+                {
+                    _done = true;
+                    _aborted = true;
+                    return _result;
+                }
+                double t0 = NowMs();
+                StepAttempt();
+                _workMs += NowMs() - t0;
+                CheckBreakers();
+            }
+            return _result;
+        }
+        finally
+        {
+            if (isolated)
+            {
+                GenerationTrace.ClearThreadContext();
+            }
+        }
     }
 
     private void StepAttempt()

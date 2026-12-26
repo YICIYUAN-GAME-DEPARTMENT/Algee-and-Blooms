@@ -31,6 +31,10 @@ extends Node2D
 @export var level_name: String = "关卡"
 @export var map_size: Vector2i = Vector2i(32, 32)
 @export_range(1, 4) var act_id: int = 1
+## 花枝树状选关节点角色：main_tutorial（线性主干）/ branch（自由支线）/ finale（章末收束）
+@export_enum("main_tutorial", "branch", "finale") var node_role: String = "branch"
+## 同章前置关卡 level_id 列表（留空 = 本章开放即玩）
+@export var prereq_level_ids: Array[int] = []
 ## 装饰种子辨认码：支持纯数字、英文辨认码（FNV-1a 跨平台固定哈希）或特殊种子预设（留空沿用默认公式）
 @export var decor_seed_code: String = ""
 
@@ -67,6 +71,11 @@ var _board_origin := Vector2i.ZERO
 var _board_size := Vector2i.ZERO
 
 var _mechanisms: Array = []
+var _triggered_bloom_pairs: Array = []
+var _keys: Array = []
+var _doors: Array = []
+## 关卡开局凋谢花丛格（手编关取自 WiltingBlooms 图层 / 随机关取自 LevelSpec）
+var _initial_wilting_cells: Array[Vector2i] = []
 var _foods: Array = []
 ## 关卡开局食物格（快照用；_foods 会被吃食物移除，不能当初始数据）
 var _initial_food_cells: Array[Vector2i] = []
@@ -131,6 +140,7 @@ var _generated_route_pending := false
 
 @onready var _ground: TileMapLayer = $World/Ground
 @onready var _obstacles: TileMapLayer = $World/Obstacles
+@onready var _wilting_blooms_layer: TileMapLayer = get_node_or_null("World/WiltingBlooms") as TileMapLayer
 @onready var _mechanism_cells_layer: TileMapLayer = $World/MechanismCells
 @onready var _player_cells: TileMapLayer = $World/PlayerCells
 @onready var _player_fx: Node2D = $World/PlayerFx
@@ -143,9 +153,11 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	_board.bind($World as Node2D, _ground, _obstacles, _mechanism_cells_layer, _player_cells,
-			_actor_view.clear_preview_layers)
+			_actor_view.clear_preview_layers, _wilting_blooms_layer)
 	generated_active = GameManager.generated_mode and not GameManager.generated_spec_json.is_empty()
 	if generated_active:
+		if GameManager.generated_act_id > 0:
+			act_id = GameManager.generated_act_id
 		_build_generated_board()
 	_collect_entities()
 	_bind_view_helpers()
@@ -198,8 +210,10 @@ func _ready() -> void:
 			_board_size, _board_origin, grid.floor_cells.size(), _foods.size(), _mechanisms.size(),
 			state.max_len, state.trail.size(), state.goal_cell, zoom_value])
 	EventManager.level_loaded.emit(level_id)
-	# 开场剧情：先播完再解锁操作（await 期间场景可能被 R 重开，需判存活）
-	if not story_start.is_empty():
+	# 开场剧情：单关仅首次进入自动播放，按 R 重开或二次进入自动跳过（暂停菜单可调 replay_start_story 重看）
+	var start_story_key := "start:%d:%s" % [level_id, story_start]
+	if not story_start.is_empty() and not SaveManager.has_seen_story(start_story_key):
+		SaveManager.mark_story_seen(start_story_key)
 		_story_active = true
 		await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
 		_story_active = false
@@ -255,6 +269,9 @@ func _collect_entities() -> void:
 	_goal = found["goal"]
 	_spawn = found["spawn"]
 	_mechanisms = found["mechanisms"]
+	_triggered_bloom_pairs = found["triggered_blooms"]
+	_keys = found["keys"]
+	_doors = found["doors"]
 
 
 ## 把已缓存的节点引用交给各表现层 helper（实体收集后调用；不改变节点树与初始化次序）。
@@ -290,11 +307,12 @@ func _build_generated_board() -> void:
 	story_fail = ""
 
 
-## 自动地图范围 = Ground/Obstacles 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
+## 自动地图范围 = Ground/Obstacles/WiltingBlooms 涂格 + 实体格（Spawn/Goal/Food/Mechanism 核心）的外接矩形。
 ## 完全空白时退回 map_size 默认区（0,0 起）。
 ## 机关生长体只在"已涂地板范围"内生长；越界格由 LevelState 的覆盖时刻表跳过（不铺新地板）。
 func _compute_board_rect() -> void:
-	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size)
+	var rect: Array[Vector2i] = _board.compute_board_rect(_spawn, _goal, _foods, _mechanisms, map_size,
+			_triggered_bloom_pairs, _keys, _doors)
 	_board_origin = rect[0]
 	_board_size = rect[1]
 
@@ -339,15 +357,35 @@ func _place_player() -> void:
 	var growth_interval := _resolve(growth_step_interval_override, GameManager.balance.growth_step_interval)
 	_growth_interval = growth_interval
 	var food_len_gain := _resolve(food_len_gain_override, GameManager.balance.food_len_gain)
+	var wilting_cells: Array[Vector2i] = []
+	var triggered_blooms: Array = []
+	var keys_data: Array = []
+	var doors_data: Array = []
 	if not generated_active:
+		if _wilting_blooms_layer != null:
+			for c: Vector2i in _wilting_blooms_layer.get_used_cells():
+				wilting_cells.append(c)
+		_initial_wilting_cells = wilting_cells.duplicate()
+		for tb: TriggeredBloomPair in _triggered_bloom_pairs:
+			triggered_blooms.append(tb.to_spec_dict())
+		for k: KeyEntity in _keys:
+			keys_data.append(k.to_spec_dict())
+		for d: DoorEntity in _doors:
+			doors_data.append(d.to_spec_dict())
 		_level_spec = LevelSpecAdapter.from_handmade(level_id, level_name, grid, _spawn.cell, _goal.cell,
-				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap)
+				foods, centers, initial_levels, initial_max_len, growth_interval, food_len_gain, mechanism_cap,
+				wilting_cells, triggered_blooms, keys_data, doors_data)
+	else:
+		_initial_wilting_cells = _level_spec.wilting_cells() if _level_spec != null else []
 	if _level_spec == null or not _level_spec.is_valid():
 		push_error("Level: 关卡 LevelSpec 校验失败：%s" % ("未构建" if _level_spec == null else _level_spec.error))
 		return
 	state.setup_from_spec(_level_spec)
 	_telemetry.reset_route()
 	var added := state.start()
+	_sync_wilting_blooms()
+	_sync_triggered_blooms(true)
+	_sync_doors()
 	if not GameManager.automation_run:
 		_telemetry.begin_attempt(level_id, level_name, generated_active)
 	_hud.set_growth_visible(state.has_mechanisms())
@@ -367,10 +405,11 @@ func _is_mech_urgent() -> bool:
 	return state.has_mechanisms() and state.get_growth_countdown() == 1
 
 
-## 花丛三阶段图层同步入口：Level 读 LevelState 派生格集 → LevelActorView 只负责贴边表现。
+## 花丛三阶段图层与机关 A1 独立花层同步入口：Level 读 LevelState 派生格集 → LevelActorView 只负责贴边表现。
 func _sync_all_mech_layers() -> void:
 	_actor_view.sync_all_mech_layers(state.get_future_range_cells(), state.get_next_growth_cells(),
-			state.get_claimed_cells(), _is_mech_urgent(), _is_reduced_motion())
+			state.get_regular_claimed_cells(), _is_mech_urgent(), _is_reduced_motion(),
+			state.get_triggered_claimed_cells())
 
 
 func _sync_mech_urgency() -> void:
@@ -381,7 +420,49 @@ func _sync_mech_urgency() -> void:
 func _sync_mech_levels() -> void:
 	if _mechanisms.is_empty():
 		return
-	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_claimed_cells())
+	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_regular_claimed_cells())
+
+
+## 同步凋谢花丛双层瓦片表现（完好层 + 枯萎底痕层）。
+func _sync_wilting_blooms() -> void:
+	if _initial_wilting_cells.is_empty():
+		return
+	_board.paint_wilting_layers(_initial_wilting_cells, state.get_wilted_cells())
+
+
+## 响应单格凋谢事件（重涂双层瓦片、刷新机关预警层并播放枯叶粒子反馈，不判定规则）。
+func _apply_wilted_fx(cell: Vector2i) -> void:
+	_sync_wilting_blooms()
+	_sync_all_mech_layers()
+	_fx.play_wilt_fx(cell, _is_reduced_motion())
+
+
+## 同步一次性触发绽放花（机关 A1）的已触发态与运行时范围预览。
+func _sync_triggered_blooms(update_previews: bool = false) -> void:
+	if _triggered_bloom_pairs.is_empty():
+		return
+	_actor_view.ensure_triggered_bloom_layer()
+	for i in _triggered_bloom_pairs.size():
+		var pair: TriggeredBloomPair = _triggered_bloom_pairs[i]
+		if update_previews:
+			pair.set_runtime_preview_cells(state.get_triggered_preview_cells(i))
+		pair.set_triggered(state.is_triggered_index(i))
+
+
+## 同步钥匙与门（机关 C）的锁定/解锁态与多钥匙进度显示。
+func _sync_doors() -> void:
+	if _doors.is_empty():
+		return
+	var locked_set := {}
+	for c: Vector2i in state.get_locked_door_cells():
+		locked_set[c] = true
+	for i in _doors.size():
+		var door: DoorEntity = _doors[i]
+		var collected := state.get_collected_key_count(door.key_id)
+		var req := state.get_door_required_count(i)
+		if req <= 0:
+			req = maxi(door.required_count, 1)
+		door.set_door_state(collected, req, not locked_set.has(door.cell))
 
 
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
@@ -398,6 +479,12 @@ func _setup_fx_layers_and_shaders() -> void:
 
 func _pop_mech_cells(cells: Array) -> void:
 	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion())
+
+
+func _pop_triggered_cells(cells: Array) -> void:
+	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion(),
+			_actor_view.triggered_bloom_cells_layer(),
+			Color(0.98, 0.60, 0.34, 0.94), Color(1.0, 0.85, 0.64, 0.0), Color(1.25, 0.92, 0.74, 0.0))
 
 
 func _advance_head_walk() -> void:
@@ -500,12 +587,26 @@ func _step(dir: Vector2i) -> void:
 				_update_hud()
 				hud_updated = true
 				_hud.pulse_length_gain()
+			LevelState.StepEvent.Kind.KEY_COLLECTED:
+				var key_col := _fx.remove_key_node(_keys, event.cell, _is_reduced_motion())
+				_sync_doors()
+				if not event.unlocked_doors.is_empty():
+					_sync_all_mech_layers()
+					_fx.play_door_unlock_fx(event.unlocked_doors, key_col, _is_reduced_motion())
+			LevelState.StepEvent.Kind.WILTED:
+				_apply_wilted_fx(event.cell)
+			LevelState.StepEvent.Kind.TRIGGERED_BLOOM:
+				_sync_triggered_blooms()
+				_sync_all_mech_layers()
+				_pop_triggered_cells(event.added_mech_cells)
 			LevelState.StepEvent.Kind.GREW:
 				if not hud_updated:
 					_update_hud()
 					hud_updated = true
 				saw_growth = true
 				await _growth_sequence(event.added_mech_cells)
+				if not is_inside_tree():
+					return
 			LevelState.StepEvent.Kind.WON:
 				if not hud_updated:
 					_update_hud()
@@ -562,6 +663,8 @@ func _growth_sequence(added_mech_cells: Array[Vector2i]) -> void:
 		_hud.pulse_growth_trigger()
 	EventManager.mechanism_grew.emit(state.get_max_mech_level())
 	await get_tree().create_timer(dur).timeout
+	if not is_inside_tree():
+		return
 	input_locked = false
 	EventManager.input_locked.emit(false)
 
@@ -573,7 +676,11 @@ func _win() -> void:
 	_fx.play_win_fx(_goal, _is_reduced_motion())
 	_telemetry.finalize("win", state.steps, _overlay.hint_used_count())
 	if not generated_active:
-		SaveManager.record_result("level_%d" % level_id, steps)
+		SaveManager.record_handmade_clear(level_id, act_id, steps,
+				GameManager.handmade_level_ids_in_chapter(act_id))
+	elif GameManager.generated_act_id > 0:
+		SaveManager.record_random_clear(GameManager.generated_act_id, GameManager.generated_seed,
+				GameManager.handmade_level_ids_in_chapter(GameManager.generated_act_id))
 	EventManager.level_cleared.emit(level_id, steps)
 	# 胜利剧情：先播完（含跳过）再弹结算面板；await 期间 R 重开则不再显示
 	if not story_win.is_empty():
@@ -592,8 +699,10 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 	_failed = true
 	_telemetry.finalize("deadlock", state.steps, _overlay.hint_used_count())
 	EventManager.level_failed.emit(level_id)
-	# 失败剧情：先播完（含跳过）再提示；await 期间 R 重开则不再显示
-	if not story_fail.is_empty():
+	# 失败剧情：单关仅首次失败触发，避免反复卡关弹窗打扰
+	var fail_story_key := "fail:%d:%s" % [level_id, story_fail]
+	if not story_fail.is_empty() and not SaveManager.has_seen_story(fail_story_key):
+		SaveManager.mark_story_seen(fail_story_key)
 		await _overlay.play_story(level_id, story_fail, _can_restore_hint_after_story)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
@@ -601,6 +710,15 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		if world != null:
 			create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
 		_hud.show_fail_banner()
+
+
+## 供暂停菜单调用：主动重看本关开场剧情。
+func replay_start_story() -> void:
+	if story_start.is_empty() or _story_active:
+		return
+	_story_active = true
+	await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
+	_story_active = false
 
 
 ## 剧情播完后是否恢复提示可用（原 _on_story_done 内的条件，由 Level 提供）。
@@ -624,7 +742,7 @@ func _route_for_hint() -> String:
 	if _hint_cache_ready:
 		return _hint_route
 	_hint_cache_ready = true
-	var solved: Dictionary = state.solve_exact(6_000_000)
+	var solved: Dictionary = state.solve_astar(6_000_000)
 	var status := str(solved.get("status", ""))
 	if status == "SOLVABLE":
 		_hint_route = str(solved.get("route", ""))

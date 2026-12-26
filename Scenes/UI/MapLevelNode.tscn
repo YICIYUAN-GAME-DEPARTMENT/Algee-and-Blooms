@@ -1,0 +1,113 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://Scripts/UI/MapLevelNode.gd" id="1_script"]
+[ext_resource type="Theme" uid="uid://k3r1m0vyqv5q" path="res://UI/Theme/GardenTheme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://Art/UI/Maps/Parts/MAP_Node_Finale.svg" id="3_finale"]
+[ext_resource type="Texture2D" path="res://Art/UI/Maps/Parts/MAP_Node_SurveyRing.svg" id="4_survey_ring"]
+[ext_resource type="Texture2D" path="res://Art/UI/Maps/Parts/MAP_Node_Pending.svg" id="5_pending"]
+[ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="6_cartoon"]
+
+[sub_resource type="StyleBoxEmpty" id="Style_empty"]
+
+[sub_resource type="StyleBoxFlat" id="Style_focus"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.271, 0.847, 0.91, 0.88)
+corner_radius_top_left = 44
+corner_radius_top_right = 44
+corner_radius_bottom_right = 44
+corner_radius_bottom_left = 44
+
+[node name="MapLevelNode" type="Button"]
+custom_minimum_size = Vector2(88, 88)
+offset_right = 88.0
+offset_bottom = 88.0
+pivot_offset = Vector2(44, 44)
+theme = ExtResource("2_theme")
+theme_override_styles/normal = SubResource("Style_empty")
+theme_override_styles/pressed = SubResource("Style_empty")
+theme_override_styles/hover = SubResource("Style_empty")
+theme_override_styles/disabled = SubResource("Style_empty")
+theme_override_styles/focus = SubResource("Style_focus")
+flat = true
+script = ExtResource("1_script")
+
+[node name="FinaleRing" type="TextureRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -53.0
+offset_top = -53.0
+offset_right = 53.0
+offset_bottom = 53.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_finale")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SurveyRing" type="TextureRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -48.0
+offset_top = -48.0
+offset_right = 48.0
+offset_bottom = 48.0
+grow_horizontal = 2
+grow_vertical = 2
+pivot_offset = Vector2(48, 48)
+mouse_filter = 2
+texture = ExtResource("4_survey_ring")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -32.0
+offset_top = -32.0
+offset_right = 32.0
+offset_bottom = 32.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("5_pending")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="NumLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -36.0
+offset_top = 64.0
+offset_right = 36.0
+offset_bottom = 86.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.96)
+theme_override_colors/font_outline_color = Color(0.961, 0.902, 0.816, 0.95)
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = ExtResource("6_cartoon")
+theme_override_font_sizes/font_size = 17
+text = "01"
+horizontal_alignment = 1
+vertical_alignment = 1

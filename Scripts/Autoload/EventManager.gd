@@ -29,3 +29,5 @@ signal input_locked(locked: bool)             # 机关生长动画期间
 signal level_cleared(level_id: int, steps: int)
 @warning_ignore("unused_signal")
 signal level_failed(level_id: int)
+@warning_ignore("unused_signal")
+signal chapter_unlocked(act_id: int)

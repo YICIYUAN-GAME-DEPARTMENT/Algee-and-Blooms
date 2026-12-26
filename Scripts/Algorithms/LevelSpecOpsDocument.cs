@@ -63,7 +63,11 @@ public partial class LevelSpecOpsDocument : RefCounted
         int initialMaxLen,
         int growthInterval,
         int foodLenGain,
-        int mechanismCap)
+        int mechanismCap,
+        Godot.Collections.Array wiltingCells = null,
+        Godot.Collections.Array triggeredBlooms = null,
+        Godot.Collections.Array keys = null,
+        Godot.Collections.Array doors = null)
     {
         Loaded = false;
         try
@@ -95,6 +99,10 @@ public partial class LevelSpecOpsDocument : RefCounted
             CopyCells(foods, spec.Foods);
             CopyCells(mechCenters, spec.MechCenters);
             CopyInts(mechInitialLevels, spec.MechInitialLevels);
+            CopyCells(wiltingCells, spec.WiltingCells);
+            CopyTriggeredBlooms(triggeredBlooms, spec.TriggeredBlooms);
+            CopyKeys(keys, spec.Keys);
+            CopyDoors(doors, spec.Doors);
             LevelSpecOps.Normalize(spec);
             string[] errors = LevelSpecOps.Validate(spec);
             if (errors.Length > 0)
@@ -131,6 +139,10 @@ public partial class LevelSpecOpsDocument : RefCounted
     public Godot.Collections.Array GetFoodCells() => ToVectorArray(Spec.Foods);
     public Godot.Collections.Array GetMechCenters() => ToVectorArray(Spec.MechCenters);
     public Godot.Collections.Array GetMechInitialLevels() => ToIntArray(Spec.MechInitialLevels);
+    public Godot.Collections.Array GetWiltingCells() => ToVectorArray(Spec.WiltingCells);
+    public Godot.Collections.Array GetTriggeredBlooms() => ToTriggeredBloomGodotArray(Spec.TriggeredBlooms);
+    public Godot.Collections.Array GetKeys() => ToKeyGodotArray(Spec.Keys);
+    public Godot.Collections.Array GetDoors() => ToDoorGodotArray(Spec.Doors);
 
     /// <summary>规范 LevelSpec JSON（字段名 = snake_case，与 LevelSpec.ToJson 完全一致）。</summary>
     public string ToJson() => Spec.ToJson();
@@ -161,6 +173,10 @@ public partial class LevelSpecOpsDocument : RefCounted
             { "foods", ToCellPairs(spec.Foods) },
             { "mech_centers", ToCellPairs(spec.MechCenters) },
             { "mech_initial_levels", ToIntArray(spec.MechInitialLevels) },
+            { "wilting_cells", ToCellPairs(spec.WiltingCells) },
+            { "triggered_blooms", ToTriggeredBloomDictArray(spec.TriggeredBlooms) },
+            { "keys", ToKeyDictArray(spec.Keys) },
+            { "doors", ToDoorDictArray(spec.Doors) },
             { "initial_max_len", spec.InitialMaxLen },
             { "food_len_gain", spec.FoodLenGain },
             { "growth_interval", spec.GrowthInterval },
@@ -172,6 +188,155 @@ public partial class LevelSpecOpsDocument : RefCounted
             { "budget_units", spec.BudgetUnits },
             { "param_signature", spec.ParamSignature },
         };
+    }
+
+    private static void CopyTriggeredBlooms(Godot.Collections.Array raw, List<TriggeredBloomSpec> target)
+    {
+        if (raw == null)
+        {
+            return;
+        }
+        foreach (Variant v in raw)
+        {
+            Godot.Collections.Dictionary d = v.AsGodotDictionary();
+            Vector2I trig = d.ContainsKey("trigger") ? d["trigger"].AsVector2I() : Vector2I.Zero;
+            Vector2I ctr = d.ContainsKey("center") ? d["center"].AsVector2I() : Vector2I.Zero;
+            int lv = d.ContainsKey("level") ? d["level"].AsInt32() : 1;
+            target.Add(new TriggeredBloomSpec
+            {
+                Trigger = new Cell(trig.X, trig.Y),
+                Center = new Cell(ctr.X, ctr.Y),
+                Level = lv,
+            });
+        }
+    }
+
+    private static Godot.Collections.Array ToTriggeredBloomGodotArray(IEnumerable<TriggeredBloomSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (TriggeredBloomSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "trigger", new Vector2I(item.Trigger.X, item.Trigger.Y) },
+                { "center", new Vector2I(item.Center.X, item.Center.Y) },
+                { "level", item.Level },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array ToTriggeredBloomDictArray(IEnumerable<TriggeredBloomSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (TriggeredBloomSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "trigger", ToPoint(item.Trigger) },
+                { "center", ToPoint(item.Center) },
+                { "level", item.Level },
+            });
+        }
+        return arr;
+    }
+
+    private static void CopyKeys(Godot.Collections.Array raw, List<KeySpec> target)
+    {
+        if (raw == null)
+        {
+            return;
+        }
+        foreach (Variant v in raw)
+        {
+            Godot.Collections.Dictionary d = v.AsGodotDictionary();
+            Vector2I cell = d.ContainsKey("cell") ? d["cell"].AsVector2I() : Vector2I.Zero;
+            int keyId = d.ContainsKey("key_id") ? d["key_id"].AsInt32() : 0;
+            target.Add(new KeySpec
+            {
+                Cell = new Cell(cell.X, cell.Y),
+                KeyId = Math.Max(0, keyId),
+            });
+        }
+    }
+
+    private static void CopyDoors(Godot.Collections.Array raw, List<DoorSpec> target)
+    {
+        if (raw == null)
+        {
+            return;
+        }
+        foreach (Variant v in raw)
+        {
+            Godot.Collections.Dictionary d = v.AsGodotDictionary();
+            Vector2I cell = d.ContainsKey("cell") ? d["cell"].AsVector2I() : Vector2I.Zero;
+            int keyId = d.ContainsKey("key_id") ? d["key_id"].AsInt32() : 0;
+            int req = d.ContainsKey("required_count") ? d["required_count"].AsInt32() : 1;
+            target.Add(new DoorSpec
+            {
+                Cell = new Cell(cell.X, cell.Y),
+                KeyId = Math.Max(0, keyId),
+                RequiredCount = Math.Max(0, req),
+            });
+        }
+    }
+
+    private static Godot.Collections.Array ToKeyGodotArray(IEnumerable<KeySpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (KeySpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", new Vector2I(item.Cell.X, item.Cell.Y) },
+                { "key_id", item.KeyId },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array ToDoorGodotArray(IEnumerable<DoorSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (DoorSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", new Vector2I(item.Cell.X, item.Cell.Y) },
+                { "key_id", item.KeyId },
+                { "required_count", item.RequiredCount },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array ToKeyDictArray(IEnumerable<KeySpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (KeySpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", ToPoint(item.Cell) },
+                { "key_id", item.KeyId },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array ToDoorDictArray(IEnumerable<DoorSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (DoorSpec item in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", ToPoint(item.Cell) },
+                { "key_id", item.KeyId },
+                { "required_count", item.RequiredCount },
+            });
+        }
+        return arr;
     }
 
     private static void CopyCells(Godot.Collections.Array raw, List<Cell> target)

@@ -1,0 +1,102 @@
+[gd_scene format=4 uid="uid://b6rgyymjahmsf"]
+
+[ext_resource type="Script" uid="uid://cuco0gkrl0x6u" path="res://Scripts/Systems/Level.gd" id="1_chbhe"]
+[ext_resource type="Texture2D" uid="uid://buqsecenef4xu" path="res://Art/Backdrops/BG.png" id="2_0r22s"]
+[ext_resource type="TileSet" uid="uid://7oycm5hew1qb" path="res://Art/Tiles/TerrainGrassBlob47.tres" id="3_x7g1u"]
+[ext_resource type="TileSet" uid="uid://dbo1r0lej0lvf" path="res://Art/Tiles/TerrainWall.tres" id="4_ylpay"]
+[ext_resource type="TileSet" uid="uid://di2vrm86682md" path="res://Art/Tiles/TerrainWilting.tres" id="5_fhfqo"]
+[ext_resource type="PackedScene" uid="uid://h0x68v0j1hvl" path="res://Scenes/Entities/PlayerSpawn.tscn" id="6_3hdca"]
+[ext_resource type="PackedScene" uid="uid://dprxeg350g0s0" path="res://Scenes/Entities/Goal.tscn" id="7_m1ipj"]
+[ext_resource type="PackedScene" uid="uid://csejctbgwl6k5" path="res://Scenes/Entities/Mechanism.tscn" id="8_0r22s"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/TriggeredBloomPair.tscn" id="8_pt0si"]
+[ext_resource type="TileSet" uid="uid://dt67is7gr5ute" path="res://Art/Tiles/TerrainMech.tres" id="9_r5284"]
+[ext_resource type="TileSet" uid="uid://p6tsn13h62ix" path="res://Art/Tiles/PlayerSnek.tres" id="10_tllay"]
+[ext_resource type="Texture2D" uid="uid://i33cxvwf5fhm" path="res://Art/Sprites/Algee-all.png" id="11_dhdjs"]
+[ext_resource type="Texture2D" uid="uid://ucu4yny62pq4" path="res://Art/Sprites/Charlie-Default.png" id="12_6asax"]
+[ext_resource type="PackedScene" uid="uid://brrve022q1vwa" path="res://Scenes/UI/LevelHUD.tscn" id="13_7x2n8"]
+
+[node name="Level" type="Node2D" unique_id=1958937689]
+script = ExtResource("1_chbhe")
+level_id = 9
+level_name = "陷阱机关！"
+growth_step_interval_override = 2
+
+[node name="World" type="Node2D" parent="." unique_id=2088720049]
+
+[node name="Bg" type="Sprite2D" parent="World" unique_id=1483216229]
+position = Vector2(640, 360)
+texture = ExtResource("2_0r22s")
+
+[node name="Ground" type="TileMapLayer" parent="World" unique_id=620393186]
+tile_map_data = PackedByteArray("AAAEAAQAAAACAAAAAAAFAAQAAAAZAAAAAAAFAAMAAAAKAAAAAAAGAAMAAAAhAAAAAAAGAAIAAAAKAAAAAAAHAAIAAAAfAAAAAAAIAAIAAAAfAAAAAAAJAAIAAAAyAAAAAAAKAAIAAAAyAAAAAAALAAIAAAAaAAAAAAALAAMAAAAtAAAAAAALAAQAAAAxAAAAAAALAAUAAAAsAAAAAAAKAAUAAAAuAAAAAAAJAAUAAAAuAAAAAAAJAAYAAAAkAAAAAAAIAAYAAAAkAAAAAAAIAAUAAAAxAAAAAAAHAAUAAAAuAAAAAAAGAAUAAAApAAAAAAAFAAUAAAAEAAAAAAAGAAYAAAAEAAAAAAAHAAYAAAAzAAAAAAAKAAYAAAAzAAAAAAALAAYAAAAiAAAAAAAMAAQAAAAqAAAAAAAMAAMAAAAaAAAAAAAMAAUAAAAiAAAAAAAKAAQAAAAwAAAAAAAJAAQAAAAvAAAAAAAIAAQAAAAvAAAAAAAHAAQAAAAwAAAAAAAGAAQAAAAuAAAAAAAHAAMAAAAuAAAAAAAIAAMAAAAvAAAAAAAJAAMAAAAuAAAAAAAKAAMAAAAxAAAAAAA=")
+tile_set = ExtResource("3_x7g1u")
+
+[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1559005235]
+tile_set = ExtResource("4_ylpay")
+
+[node name="WiltingBlooms" type="TileMapLayer" parent="World" unique_id=1707904860]
+tile_map_data = PackedByteArray("AAAJAAQAAAAAAAAAAAAKAAQAAAAAAAAAAAA=")
+tile_set = ExtResource("5_fhfqo")
+
+[node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
+
+[node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("6_3hdca")]
+position = Vector2(432, 432)
+cell = Vector2i(4, 4)
+
+[node name="Goal" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("7_m1ipj")]
+position = Vector2(1200, 432)
+cell = Vector2i(12, 4)
+
+[node name="Mechanism" parent="World/EntityRoot" unique_id=2091959493 instance=ExtResource("8_0r22s")]
+position = Vector2(816, 528)
+cell = Vector2i(8, 5)
+
+[node name="TriggeredBloomPair" parent="World/EntityRoot" unique_id=2022228011 instance=ExtResource("8_pt0si")]
+z_index = 1
+pad_cell = Vector2i(7, 4)
+target_cell = Vector2i(9, 3)
+
+[node name="Pad" parent="World/EntityRoot/TriggeredBloomPair" index="0"]
+position = Vector2(720, 432)
+
+[node name="Target" parent="World/EntityRoot/TriggeredBloomPair" index="1"]
+position = Vector2(912, 336)
+
+[node name="TriggeredBloom2Pair2" parent="World/EntityRoot" unique_id=1542648874 instance=ExtResource("8_pt0si")]
+z_index = 1
+pad_cell = Vector2i(9, 2)
+target_cell = Vector2i(10, 5)
+
+[node name="Pad" parent="World/EntityRoot/TriggeredBloom2Pair2" index="0"]
+position = Vector2(912, 240)
+
+[node name="Target" parent="World/EntityRoot/TriggeredBloom2Pair2" index="1"]
+position = Vector2(1008, 528)
+
+[node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]
+tile_set = ExtResource("9_r5284")
+
+[node name="PlayerCells" type="TileMapLayer" parent="World" unique_id=1322017958]
+tile_set = ExtResource("10_tllay")
+
+[node name="PlayerFx" type="Node2D" parent="World" unique_id=901787452]
+
+[node name="Head" type="Sprite2D" parent="World/PlayerFx" unique_id=1446686610]
+visible = false
+z_index = 1
+texture = ExtResource("11_dhdjs")
+hframes = 3
+vframes = 4
+
+[node name="Tail" type="Sprite2D" parent="World/PlayerFx" unique_id=576386316]
+visible = false
+texture = ExtResource("12_6asax")
+
+[node name="LevelHUD" parent="." unique_id=1443197510 instance=ExtResource("13_7x2n8")]
+
+[node name="Cam" type="Camera2D" parent="." unique_id=962089457]
+position = Vector2(960, 540)
+
+[editable path="World/EntityRoot/TriggeredBloomPair"]
+[editable path="World/EntityRoot/TriggeredBloom2Pair2"]

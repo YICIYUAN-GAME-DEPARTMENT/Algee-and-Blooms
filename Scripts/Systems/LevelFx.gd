@@ -68,21 +68,28 @@ func setup_ambient_spores(board_origin: Vector2i, board_size: Vector2i, reduced_
 	_ambient_spores.emitting = true
 
 
-## 盛放反馈：MechanismCells 直接停在 frame=2，为新增占格错峰播放弹出缩放与珊瑚粉孢子粒子。
-func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) -> void:
+## 盛放反馈：花丛层直接停在 frame=2，为新增占格错峰播放弹出缩放与孢子粒子（支持常规层与 A1 独立层）。
+func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool,
+		source_layer: TileMapLayer = null,
+		particle_start: Color = Color(0.93, 0.48, 0.56, 0.92),
+		particle_end: Color = Color(0.98, 0.78, 0.84, 0.0),
+		pop_tint: Color = Color(1.25, 0.95, 1.0, 0.0)) -> void:
 	if cells.is_empty():
 		return
+	var target_layer: TileMapLayer = source_layer if source_layer != null else _mechanism_cells_layer
+	if target_layer == null or target_layer.tile_set == null:
+		return
 	var dur: float = maxf(grow_anim_sec, 0.01)
-	var src := _mechanism_cells_layer.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
+	var src := target_layer.tile_set.get_source(TILE_SOURCE) as TileSetAtlasSource
 	var reduced := reduced_motion
 	for i in cells.size():
 		var c: Vector2i = cells[i]
 		var delay := minf(float(i) * 0.02, 0.14)
 		var center := GridMetrics.cell_center(c)
-		spawn_particle_burst(center, Color(0.93, 0.48, 0.56, 0.92), Color(0.98, 0.78, 0.84, 0.0), 7, 0.42, delay)
+		spawn_particle_burst(center, particle_start, particle_end, 7, 0.42, delay)
 		if reduced or src == null or src.texture == null:
 			continue
-		var atlas_coords := _mechanism_cells_layer.get_cell_atlas_coords(c)
+		var atlas_coords := target_layer.get_cell_atlas_coords(c)
 		if atlas_coords.x < 0:
 			continue
 		var pop := Sprite2D.new()
@@ -91,9 +98,9 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 		pop.region_rect = Rect2(src.get_tile_texture_region(atlas_coords))
 		pop.position = center
 		pop.scale = Vector2(0.35, 0.35)
-		pop.modulate = Color(1.25, 0.95, 1.0, 0.0)
+		pop.modulate = pop_tint
 		_world.add_child(pop)
-		_world.move_child(pop, _mechanism_cells_layer.get_index() + 1)
+		_world.move_child(pop, target_layer.get_index() + 1)
 		var tw := pop.create_tween()
 		if delay > 0.0:
 			tw.tween_interval(delay)
@@ -232,6 +239,42 @@ func play_win_fx(goal: Goal, reduced_motion: bool) -> void:
 			tw.tween_property(goal_sp, "modulate", Color(1.45, 1.65, 1.75, 1.0), 0.16)
 			tw.chain().tween_property(goal_sp, "scale", Vector2(1.06, 1.06), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			tw.parallel().tween_property(goal_sp, "modulate", Color.WHITE, 0.24)
+
+
+## 凋谢花丛被踩踏时的枯叶/孢子轻爆散反馈（TileMapLayer 切帧的瞬时手感补充）。
+func play_wilt_fx(cell: Vector2i, reduced_motion: bool) -> void:
+	if reduced_motion:
+		return
+	spawn_particle_burst(GridMetrics.cell_center(cell), Color(0.56, 0.72, 0.54, 0.9), Color(0.62, 0.54, 0.44, 0.0), 8, 0.34, 0.0)
+
+
+## 钥匙被拾取时的移除动画与粒子反馈（返回该钥匙颜色供同帧开门粒子复用）。
+func remove_key_node(keys: Array, cell: Vector2i, reduced_motion: bool) -> Color:
+	for k: KeyEntity in keys:
+		if k.cell == cell:
+			var col := k.resolved_color()
+			keys.erase(k)
+			spawn_particle_burst(GridMetrics.cell_center(cell), col, Color(col.r, col.g, col.b, 0.0), 12, 0.38, 0.0)
+			if reduced_motion:
+				k.queue_free()
+				return col
+			var tw: Tween = k.create_tween()
+			tw.tween_property(k, "scale", Vector2(1.35, 1.35), 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(k, "position:y", k.position.y - 20.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(k, "scale", Vector2.ZERO, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(k, "modulate:a", 0.0, 0.14)
+			tw.tween_callback(k.queue_free)
+			return col
+	return Color(0.98, 0.82, 0.30, 1.0)
+
+
+## 门解锁时的光粒爆散反馈。
+func play_door_unlock_fx(door_cells: Array[Vector2i], col: Color, reduced_motion: bool) -> void:
+	if reduced_motion:
+		return
+	for c: Vector2i in door_cells:
+		spawn_particle_burst(GridMetrics.cell_center(c), col, Color(1.0, 0.98, 0.88, 0.0), 14, 0.44, 0.0)
+
 
 
 ## 与 LevelActorView._endpoint_col 同口径的端点列（6=E 7=W 8=S 9=N），供软管延伸临时贴图选片。

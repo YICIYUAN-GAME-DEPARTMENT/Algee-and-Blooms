@@ -35,6 +35,10 @@ public static class LevelSpecOps
             Foods = CopyList(source.Foods),
             MechCenters = CopyList(source.MechCenters),
             MechInitialLevels = source.MechInitialLevels == null ? new List<int>() : new List<int>(source.MechInitialLevels),
+            WiltingCells = CopyList(source.WiltingCells),
+            TriggeredBlooms = CopyTriggeredBlooms(source.TriggeredBlooms),
+            Keys = CopyKeys(source.Keys),
+            Doors = CopyDoors(source.Doors),
             InitialMaxLen = source.InitialMaxLen,
             FoodLenGain = source.FoodLenGain,
             GrowthInterval = source.GrowthInterval,
@@ -66,6 +70,10 @@ public static class LevelSpecOps
         spec.Foods ??= new List<Cell>();
         spec.MechCenters ??= new List<Cell>();
         spec.MechInitialLevels ??= new List<int>();
+        spec.WiltingCells ??= new List<Cell>();
+        spec.TriggeredBlooms ??= new List<TriggeredBloomSpec>();
+        spec.Keys ??= new List<KeySpec>();
+        spec.Doors ??= new List<DoorSpec>();
         spec.Tags ??= new List<string>();
         spec.TagEvidence ??= new Dictionary<string, string>();
         return spec;
@@ -101,6 +109,10 @@ public static class LevelSpecOps
         RequireNonNull(errors, spec.Foods, "foods");
         RequireNonNull(errors, spec.MechCenters, "mech_centers");
         RequireNonNull(errors, spec.MechInitialLevels, "mech_initial_levels");
+        RequireNonNull(errors, spec.WiltingCells, "wilting_cells");
+        RequireNonNull(errors, spec.TriggeredBlooms, "triggered_blooms");
+        RequireNonNull(errors, spec.Keys, "keys");
+        RequireNonNull(errors, spec.Doors, "doors");
         RequireNonNull(errors, spec.Tags, "tags");
         RequireNonNull(errors, spec.TagEvidence, "tag_evidence");
         return errors.ToArray();
@@ -109,6 +121,74 @@ public static class LevelSpecOps
     private static List<Cell> CopyList(List<Cell> source)
     {
         return source == null ? new List<Cell>() : new List<Cell>(source);
+    }
+
+    private static List<TriggeredBloomSpec> CopyTriggeredBlooms(List<TriggeredBloomSpec> source)
+    {
+        var copy = new List<TriggeredBloomSpec>();
+        if (source == null)
+        {
+            return copy;
+        }
+        foreach (TriggeredBloomSpec item in source)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+            copy.Add(new TriggeredBloomSpec
+            {
+                Trigger = item.Trigger,
+                Center = item.Center,
+                Level = item.Level,
+            });
+        }
+        return copy;
+    }
+
+    private static List<KeySpec> CopyKeys(List<KeySpec> source)
+    {
+        var copy = new List<KeySpec>();
+        if (source == null)
+        {
+            return copy;
+        }
+        foreach (KeySpec item in source)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+            copy.Add(new KeySpec
+            {
+                Cell = item.Cell,
+                KeyId = item.KeyId,
+            });
+        }
+        return copy;
+    }
+
+    private static List<DoorSpec> CopyDoors(List<DoorSpec> source)
+    {
+        var copy = new List<DoorSpec>();
+        if (source == null)
+        {
+            return copy;
+        }
+        foreach (DoorSpec item in source)
+        {
+            if (item == null)
+            {
+                continue;
+            }
+            copy.Add(new DoorSpec
+            {
+                Cell = item.Cell,
+                KeyId = item.KeyId,
+                RequiredCount = item.RequiredCount,
+            });
+        }
+        return copy;
     }
 
     private static void RequireText(List<string> errors, string value, string name)
