@@ -1151,14 +1151,14 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 6,
-					"decal_placements_digest": "41175e4f25fc89c699e023d0a877fa4f0157c63ca83c6fe7f9d0db581d895710",
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-					"outskirt_rim_count": 14,
-					"path_blend_cell_count": 15,
-					"path_blend_cells_digest": "d6f6ce11cdb5cfeeb45bb5af2b4b0dffa3bc754b75d7e0f42aab0b61e5441ef3",
+					"outskirt_rim_count": 0,
+					"path_blend_cell_count": 0,
+					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
 				},
 				"head": {
@@ -1206,31 +1206,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 10,
+					"MeshInstance3D": 17,
+					"MultiMeshInstance3D": 7,
+					"Node2D": 6,
+					"Node3D": 10,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 55,
+					"Sprite2D": 5,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 244,
+				"node_count": 222,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1241,7 +1246,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "1596b3fb4e82913da1b36068e7f90485fba8976300f945efddc3533df32529cf"
+				"world_node_digest": "843f8f47f90f6ad109298b240877f09023f25596f6a4704d830be542d8ea3c0e"
 			}
 		},
 		"level_04_act3_seed_195948557": {

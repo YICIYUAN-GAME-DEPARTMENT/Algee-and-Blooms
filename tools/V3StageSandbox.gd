@@ -1,20 +1,15 @@
 extends Node3D
 ## ============================================================================
-## V3StageSandbox — V3 Phase 0 可交互灰模验证沙盒与轻薄本核显基准入口
+## V3StageSandbox — V3 Phase 0/1 可交互验证沙盒与第 2 幕高架垂直切片入口
 ## ----------------------------------------------------------------------------
-## 用法（实测三种渲染后端）：
-##   Godot_console.exe --path . --rendering-method forward_plus res://tools/V3StageSandbox.tscn
-##   Godot_console.exe --path . --rendering-method mobile res://tools/V3StageSandbox.tscn
-##   Godot_console.exe --path . --rendering-method gl_compatibility res://tools/V3StageSandbox.tscn
 ## 快捷键：
-##   WASD / 方向键：走真实 LevelState 规则（含截断、吃花瓣、机关生长）
-##   R：重开当前预设 | 1/2/3/4：切图 | P：正交↔窄FOV | M：下沉↔高架
-##   Q：循环三档画质 | V：切换 reduced_motion | T：50次连续重建压测
+##   WASD / 方向键：走真实 LevelState 规则（含截断、吃花瓣、机关 B 惊散、粉花生长）
+##   R：重开 | 1：L1 密林 | 2：L8 高架+机关 B | 3：16x16 密林 | 4：16x16 第 2 幕高架全切片
+##   P：正交↔透视 | M：下沉↔高架 | Q：循环三档画质 | V：减少动效 | T：50×重建 | H：隐藏 HUD
 ## ============================================================================
 
-const FLORA_SHADER := preload("res://Resources/Shaders/V3/MToonFlora.gdshader")
 const LEVEL_01_PATH := "res://Scenes/Levels/Level_01_move.tscn"
-const LEVEL_05_PATH := "res://Scenes/Levels/Level_05_CounterIt.tscn"
+const LEVEL_08_PATH := "res://Scenes/Levels/Level_08_NewBloomButWilting.tscn"
 
 @onready var _cam: Camera3D = $Cam
 @onready var _sun: DirectionalLight3D = $Sun
@@ -25,40 +20,42 @@ const LEVEL_05_PATH := "res://Scenes/Levels/Level_05_CounterIt.tscn"
 @onready var _metrics_label: Label = $DebugHUD/Panel/MetricsLabel
 
 var _assembler := Board3DAssembler.new()
+var _road := Road3DBuilder.new()
+var _props := Props3DView.new()
+var _flora := Flora3DView.new()
 var _standees := Standee25DView.new()
 var _state := LevelState.new()
 
-var _preset_idx := 1
-var _perspective := "recessed"
+var _preset_idx := 4
+var _perspective := "elevated"
 var _use_orthographic := true
 var _board_origin := Vector2i.ZERO
-var _board_size := Vector2i(12, 8)
+var _board_size := Vector2i(16, 16)
+var _initial_wilting: Array[Vector2i] = []
+var _active_foods: Array[Vector2i] = []
+var _mech_centers: Array[Vector2i] = []
+var _goal_cell := Vector2i.ZERO
 var _last_build_stats: Dictionary = {}
 var _last_rebuild_report := ""
 var _hud_accum := 0.0
 var _prewarmed := false
 
-var _flora_range_mat: ShaderMaterial = null
-var _flora_next_mat: ShaderMaterial = null
-var _flora_claimed_mat: ShaderMaterial = null
-var _flora_range_mmi: MultiMeshInstance3D = null
-var _flora_next_mmi: MultiMeshInstance3D = null
-var _flora_claimed_mmi: MultiMeshInstance3D = null
-
 
 func _ready() -> void:
-	_setup_flora_materials()
-	_standees.attach(self, _actor_root, Color("#2A3328"))
+	_flora.attach(self, _flora_root, Color("#1F2D3A"))
+	_standees.attach(self, _actor_root, Color("#1F2D3A"))
 	if _sun != null:
 		_standees.set_light_direction(-_sun.global_transform.basis.z)
 	_apply_quality()
-	_load_preset(1)
+	_load_preset(4)
 	if not _prewarmed:
 		_prewarmed = true
 		var mats: Array[Material] = []
 		mats.append_array(_assembler.get_shared_materials())
+		mats.append_array(_road.get_shared_materials())
+		mats.append_array(_props.get_shared_materials())
+		mats.append_array(_flora.get_shared_materials())
 		mats.append_array(_standees.get_shared_materials())
-		mats.append_array([_flora_range_mat, _flora_next_mat, _flora_claimed_mat])
 		ShaderPrewarmer.warmup(self, mats)
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_refit_camera):
@@ -127,7 +124,7 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 		1:
 			data = _extract_level_scene_data(LEVEL_01_PATH, "recessed")
 		2:
-			data = _extract_level_scene_data(LEVEL_05_PATH, "recessed")
+			data = _extract_level_scene_data(LEVEL_08_PATH, "elevated")
 		3:
 			data = _build_stress_16x16_data("recessed")
 		_:
@@ -146,10 +143,16 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 	mech_centers.assign(data["mech_centers"])
 	var mech_levels: Array[int] = []
 	mech_levels.assign(data["mech_levels"])
+	var wilting_cells: Array[Vector2i] = []
+	wilting_cells.assign(data.get("wilting_cells", []))
 	var origin: Vector2i = data["origin"]
 	var board_size: Vector2i = data["size"]
 	_board_origin = origin
 	_board_size = board_size
+	_initial_wilting = wilting_cells.duplicate()
+	_active_foods = food_cells.duplicate()
+	_mech_centers = mech_centers.duplicate()
+	_goal_cell = data["goal"]
 
 	grid.setup(origin, board_size)
 	grid.set_floor_cells(floor_cells)
@@ -168,7 +171,8 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 		int(data["max_len"]),
 		int(data["growth_interval"]),
 		int(data["food_len_gain"]),
-		int(data["mech_cap"])
+		int(data["mech_cap"]),
+		wilting_cells
 	)
 	_state = LevelState.new()
 	_state.setup_from_spec(spec)
@@ -191,12 +195,39 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 		"wall_color": wall_color,
 		"reduced_motion": SettingsManager.reduced_motion,
 		"enable_mist": bool(q_cfg["enable_mist_scroll"]),
+		"skip_default_obstacles": is_elevated,
 	})
 
+	var surface_zones: Dictionary = {}
+	if is_elevated:
+		var road_stats := _road.build(_stage_root, {
+			"floor_cells": floor_cells,
+			"board_origin": origin,
+			"board_size": board_size,
+			"seed_salt": idx * 1009 + 42,
+			"shadow_tint": shadow_tint,
+		})
+		surface_zones = road_stats.get("surface_zones", {})
+		var mech_set: Dictionary = {}
+		for mc: Vector2i in mech_centers:
+			mech_set[mc] = true
+		_props.build(_stage_root, {
+			"obstacle_cells": obstacle_cells,
+			"surface_zones": surface_zones,
+			"mech_center_set": mech_set,
+			"seed_salt": idx * 1009 + 42,
+			"shadow_tint": shadow_tint,
+		})
+	else:
+		_road.dispose(_stage_root)
+		_props.dispose(_stage_root)
+
+	_flora.attach(self, _flora_root, shadow_tint)
 	_standees.set_shadow_tint(shadow_tint)
 	_standees.setup_entities(data["spawn"], data["goal"], food_cells)
 	_standees.sync_player(_state.trail, false, _current_urgency(), SettingsManager.reduced_motion)
-	_sync_flora_placeholders()
+	_sync_all_flora()
+	_update_occlusion()
 	_refit_camera()
 	_refresh_metrics()
 
@@ -211,12 +242,36 @@ func _do_step(dir: Vector2i) -> void:
 			LevelState.StepEvent.Kind.TRUNCATED:
 				_standees.spawn_truncation_dissolve(prev_trail, _state.trail.size())
 			LevelState.StepEvent.Kind.FOOD_EATEN:
+				_active_foods.erase(ev.cell)
 				_standees.remove_food(ev.cell, SettingsManager.reduced_motion)
+			LevelState.StepEvent.Kind.WILTED:
+				_flora.sync_wilting(_initial_wilting, _state.get_wilted_cells())
+				_flora.play_wilt_fx(ev.cell, SettingsManager.reduced_motion)
 			LevelState.StepEvent.Kind.GREW:
-				_sync_flora_placeholders()
+				_flora.pop_mech_cells(ev.added_mech_cells, GameManager.balance.grow_anim_sec, SettingsManager.reduced_motion)
 	_standees.sync_player(_state.trail, true, _current_urgency(), SettingsManager.reduced_motion)
-	_sync_flora_placeholders()
+	_sync_all_flora()
+	_update_occlusion()
 	_refresh_metrics()
+
+
+func _sync_all_flora() -> void:
+	var urgent := _state.has_mechanisms() and _state.get_growth_countdown() == 1
+	_flora.sync_mechanisms(_state.get_future_range_cells(), _state.get_next_growth_cells(),
+			_state.get_regular_claimed_cells(), urgent, SettingsManager.reduced_motion)
+	_flora.sync_mech_cores(_mech_centers, _state.get_mech_levels(), _state.get_regular_claimed_cells())
+	_flora.sync_wilting(_initial_wilting, _state.get_wilted_cells())
+
+
+func _update_occlusion() -> void:
+	var active: Array[Vector2i] = []
+	if not _state.trail.is_empty():
+		active.append(_state.trail[_state.trail.size() - 1])
+		active.append(_state.trail[0])
+	active.append(_goal_cell)
+	for fc: Vector2i in _active_foods:
+		active.append(fc)
+	_props.update_occlusion(active)
 
 
 func _current_urgency() -> float:
@@ -236,11 +291,9 @@ func _apply_quality() -> void:
 func _apply_reduced_motion() -> void:
 	var rm := SettingsManager.reduced_motion
 	_standees.set_reduced_motion(rm)
+	_flora.set_reduced_motion(rm)
 	var cfg := Stage3DQuality.get_preset_config(SettingsManager.quality_preset)
 	_assembler.update_atmosphere(rm, bool(cfg["enable_mist_scroll"]), _stage_root)
-	for mat: ShaderMaterial in [_flora_range_mat, _flora_next_mat, _flora_claimed_mat]:
-		if mat != null:
-			mat.set_shader_parameter("reduced_motion", 1.0 if rm else 0.0)
 
 
 func _refit_camera() -> void:
@@ -263,12 +316,13 @@ func _run_rebuild_stress_test() -> void:
 		"shadow_tint": Color("#1F2D3A") if _perspective == "elevated" else Color("#2A3328"),
 		"reduced_motion": SettingsManager.reduced_motion,
 		"enable_mist": true,
+		"skip_default_obstacles": _perspective == "elevated",
 	}
 	for _i in range(50):
 		_assembler.assemble(_stage_root, cfg)
 	var elapsed_ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	var vram_after := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
-	_last_rebuild_report = "50×重建耗时 %.1f ms (均 %.2f ms) | VRAM Δ %.2f MB" % [
+	_last_rebuild_report = "50x rebuild %.1fms (avg %.2fms) | VRAM delta %.2fMB" % [
 		elapsed_ms,
 		elapsed_ms / 50.0,
 		(vram_after - vram_before) / (1024.0 * 1024.0),
@@ -291,7 +345,7 @@ func _refresh_metrics() -> void:
 	var cam_mode := "正交" if _use_orthographic else "透视"
 	var text := (
 		"V3 %s | %s | %s | %s | FPS %d | DC %d (Obj %d) | Tri %d | %dx%d (%.2fx)\n"
-		+ "Floor %dR/%dT | Shell %dT | Obs %d | %.2fms | Step %d/%d | [1-4] [R] [P] [M] [Q] [V] [T] [H]HUD"
+		+ "Floor %dR/%dT | Shell %dT | Obs %d | %.2fms | Step %d/%d | [1]L1 [2]L8 [3]16林 [4]16高架 [P/M/Q/V/T/H]"
 	) % [
 		method, q_name, cam_mode, _perspective,
 		fps, dc, objs, prims, int(vp_size.x), int(vp_size.y), scale_3d,
@@ -307,90 +361,22 @@ func _refresh_metrics() -> void:
 	_metrics_label.text = text
 
 
-func _setup_flora_materials() -> void:
-	_flora_range_mat = ShaderMaterial.new()
-	_flora_range_mat.shader = FLORA_SHADER
-	_flora_range_mat.set_shader_parameter("base_color", Color(0.56, 0.44, 0.46))
-	_flora_range_mat.set_shader_parameter("sway_amp", 0.0)
-	_flora_range_mat.set_shader_parameter("use_vertex_color", false)
-
-	_flora_next_mat = ShaderMaterial.new()
-	_flora_next_mat.shader = FLORA_SHADER
-	_flora_next_mat.set_shader_parameter("base_color", Color(0.92, 0.56, 0.60))
-	_flora_next_mat.set_shader_parameter("sway_amp", 0.02)
-	_flora_next_mat.set_shader_parameter("use_vertex_color", false)
-
-	_flora_claimed_mat = ShaderMaterial.new()
-	_flora_claimed_mat.shader = FLORA_SHADER
-	_flora_claimed_mat.set_shader_parameter("base_color", Color(0.941, 0.573, 0.557))
-	_flora_claimed_mat.set_shader_parameter("sss_color", Color(1.0, 0.78, 0.74))
-	_flora_claimed_mat.set_shader_parameter("sway_amp", 0.03)
-	_flora_claimed_mat.set_shader_parameter("use_vertex_color", false)
-
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.28
-	disc.bottom_radius = 0.30
-	disc.height = 0.03
-	disc.radial_segments = 10
-	_flora_range_mmi = _create_flora_mmi("FloraRangeMMI", disc, _flora_range_mat, false)
-
-	var bud := SphereMesh.new()
-	bud.radius = 0.20
-	bud.height = 0.32
-	bud.radial_segments = 10
-	bud.rings = 5
-	_flora_next_mmi = _create_flora_mmi("FloraNextMMI", bud, _flora_next_mat, true)
-
-	var bush := SphereMesh.new()
-	bush.radius = 0.44
-	bush.height = 0.66
-	bush.radial_segments = 12
-	bush.rings = 6
-	_flora_claimed_mmi = _create_flora_mmi("FloraClaimedMMI", bush, _flora_claimed_mat, true)
-
-
-func _create_flora_mmi(node_name: String, mesh: Mesh, mat: Material, cast_shadow: bool) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = 0
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flora_root.add_child(mmi)
-	return mmi
-
-
-func _sync_flora_placeholders() -> void:
-	_fill_mmi(_flora_range_mmi, _state.get_future_range_cells(), 0.015)
-	_fill_mmi(_flora_next_mmi, _state.get_next_growth_cells(), 0.14)
-	_fill_mmi(_flora_claimed_mmi, _state.get_regular_claimed_cells(), 0.26)
-
-
-func _fill_mmi(mmi: MultiMeshInstance3D, cells: Array[Vector2i], y_pos: float) -> void:
-	if mmi == null or mmi.multimesh == null:
-		return
-	var mm := mmi.multimesh
-	mm.instance_count = cells.size()
-	for i in range(cells.size()):
-		var c := cells[i]
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Board3DAssembler.cell_to_world(c, y_pos)))
-
-
-## 纯离线提取现役关卡场景数据，不触发 Level._ready() 的 HUD/剧情/遥测。
+## 纯离线提取现役关卡场景数据（含 WiltingBlooms 机关 B），不触发 Level._ready()。
 func _extract_level_scene_data(scene_path: String, perspective: String) -> Dictionary:
 	var packed := load(scene_path) as PackedScene
 	var inst := packed.instantiate()
 	var ground := inst.get_node_or_null("World/Ground") as TileMapLayer
 	var obstacles := inst.get_node_or_null("World/Obstacles") as TileMapLayer
+	var wilting := inst.get_node_or_null("World/WiltingBlooms") as TileMapLayer
 	var floor_cells: Array[Vector2i] = []
 	if ground != null:
 		floor_cells.assign(ground.get_used_cells())
 	var obstacle_cells: Array[Vector2i] = []
 	if obstacles != null:
 		obstacle_cells.assign(obstacles.get_used_cells())
+	var wilting_cells: Array[Vector2i] = []
+	if wilting != null:
+		wilting_cells.assign(wilting.get_used_cells())
 	var foods: Array[Vector2i] = []
 	var mechs: Array[Vector2i] = []
 	var mech_levels: Array[int] = []
@@ -419,6 +405,7 @@ func _extract_level_scene_data(scene_path: String, perspective: String) -> Dicti
 		"perspective": perspective,
 		"floor_cells": floor_cells,
 		"obstacle_cells": obstacle_cells,
+		"wilting_cells": wilting_cells,
 		"spawn": spawn,
 		"goal": goal,
 		"food_cells": foods,
@@ -439,7 +426,6 @@ func _build_stress_16x16_data(perspective: String) -> Dictionary:
 	var floor_cells: Array[Vector2i] = []
 	var holes: Dictionary = {}
 	if perspective == "elevated":
-		# 两个内部镂空洞口，验证高架桥侧与洞口内壁
 		for hy in range(5, 8):
 			for hx in range(5, 8):
 				holes[Vector2i(hx, hy)] = true
@@ -453,18 +439,26 @@ func _build_stress_16x16_data(perspective: String) -> Dictionary:
 				floor_cells.append(c)
 	var obs_cells: Array[Vector2i] = [
 		Vector2i(3, 2), Vector2i(4, 2), Vector2i(9, 1), Vector2i(10, 4),
-		Vector2i(2, 6), Vector2i(2, 7), Vector2i(13, 3), Vector2i(14, 3),
-		Vector2i(6, 11), Vector2i(7, 11), Vector2i(8, 12), Vector2i(3, 13),
-		Vector2i(13, 12), Vector2i(14, 13), Vector2i(9, 9), Vector2i(1, 10),
+		Vector2i(2, 6), Vector2i(2, 7), Vector2i(13, 2), Vector2i(14, 2),
+		Vector2i(13, 3), Vector2i(14, 3), Vector2i(6, 11), Vector2i(7, 11),
+		Vector2i(8, 12), Vector2i(3, 13), Vector2i(13, 12), Vector2i(14, 13),
+		Vector2i(9, 9), Vector2i(1, 10),
 	]
 	var foods: Array[Vector2i] = [Vector2i(4, 4), Vector2i(11, 2), Vector2i(8, 10), Vector2i(12, 14)]
 	var mechs: Array[Vector2i] = [Vector2i(11, 6), Vector2i(4, 10)]
-	var mech_levels: Array[int] = [0, 0]
+	var mech_levels: Array[int] = [0, -2]
+	var wilting_cells: Array[Vector2i] = []
+	if perspective == "elevated":
+		wilting_cells.assign([
+			Vector2i(9, 5), Vector2i(9, 6), Vector2i(9, 7),
+			Vector2i(10, 5), Vector2i(10, 6), Vector2i(10, 7),
+		])
 	return {
-		"name": "16x16 压测图",
+		"name": "16x16 第2幕高架切片" if perspective == "elevated" else "16x16 密林压测图",
 		"perspective": perspective,
 		"floor_cells": floor_cells,
 		"obstacle_cells": obs_cells,
+		"wilting_cells": wilting_cells,
 		"spawn": Vector2i(1, 1),
 		"goal": Vector2i(14, 14),
 		"food_cells": foods,
@@ -472,7 +466,7 @@ func _build_stress_16x16_data(perspective: String) -> Dictionary:
 		"mech_levels": mech_levels,
 		"origin": Vector2i.ZERO,
 		"size": Vector2i(16, 16),
-		"max_len": 24,
+		"max_len": 26,
 		"growth_interval": 4,
 		"food_len_gain": 3,
 		"mech_cap": 3,

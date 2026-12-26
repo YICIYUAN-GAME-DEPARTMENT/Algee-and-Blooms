@@ -18,9 +18,15 @@ func _ready() -> void:
 	_test_greedy_meshing_solid()
 	_test_greedy_meshing_and_edges_with_holes()
 	_test_mtoon_addon_available()
+	_test_phase1_glb_assets()
+	_test_act2_road_and_props()
+	_test_flora_mech_b_states()
 	_test_ribbon_geometry()
 	_test_quality_scaling()
 	await _test_rebuild_leak_safety()
+	await _test_level08_act2_v3_end_to_end()
+	Stage3DTextures.clear_cache()
+	Stage3DMeshLib.clear_cache()
 	print("=== Stage3DFoundationTests: %d checks passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -126,6 +132,111 @@ func _test_mtoon_addon_available() -> void:
 	_check(ResourceLoader.exists(shader_path), "Godot-MToon-Shader mtoon.gdshader exists")
 	var sh := load(shader_path) as Shader
 	_check(sh != null, "Godot-MToon-Shader mtoon.gdshader loads cleanly")
+
+
+func _test_phase1_glb_assets() -> void:
+	var glb_paths := [
+		Props3DView.GLB_BARRIER_1X1, Props3DView.GLB_BARRIER_2X1, Props3DView.GLB_GUARDRAIL_2X1,
+		Props3DView.GLB_RUINWALL_2X1, Props3DView.GLB_RUIN_2X2, Props3DView.GLB_LAMP_1X1,
+		Props3DView.GLB_PILLAR_1X1, Props3DView.GLB_EBOX_1X1,
+		Flora3DView.GLB_PINK_RANGE, Flora3DView.GLB_PINK_BUD, Flora3DView.GLB_PINK_BLOOM,
+		Flora3DView.GLB_MECHB_INTACT, Flora3DView.GLB_MECHB_WILTED,
+	]
+	for p: String in glb_paths:
+		var m := Stage3DMeshLib.get_mesh(p)
+		_check(m != null and m.get_surface_count() > 0, "GLB mesh extracted cleanly: %s" % p.get_file())
+
+
+func _test_act2_road_and_props() -> void:
+	var holes := {Vector2i(5, 5): true, Vector2i(6, 5): true, Vector2i(5, 6): true, Vector2i(6, 6): true}
+	var floor_cells: Array[Vector2i] = []
+	var floor_set := {}
+	for y in range(12):
+		for x in range(12):
+			var c := Vector2i(x, y)
+			if not holes.has(c):
+				floor_cells.append(c)
+				floor_set[c] = true
+	var root := Node3D.new()
+	add_child(root)
+	var road := Road3DBuilder.new()
+	var r_stats := road.build(root, {
+		"floor_cells": floor_cells,
+		"board_origin": Vector2i.ZERO,
+		"board_size": Vector2i(12, 12),
+		"seed_salt": 4242,
+	})
+	_check(bool(r_stats.get("enabled", false)) and int(r_stats.get("road_tris", 0)) > 0, "Act 2 static 3D road generated")
+	var asphalt_node := root.get_node_or_null("RoadAsphaltMesh") as MeshInstance3D
+	_check(asphalt_node != null and asphalt_node.mesh != null, "RoadAsphaltMesh attached")
+	if asphalt_node != null and asphalt_node.mesh != null:
+		var rverts: PackedVector3Array = asphalt_node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var hole_hit := false
+		for v: Vector3 in rverts:
+			var cx := int(floor(v.x + 0.5))
+			var cy := int(floor(v.z + 0.5))
+			if holes.has(Vector2i(cx, cy)) and absf(v.x - float(cx)) < 0.45 and absf(v.z - float(cy)) < 0.45:
+				hole_hit = true
+		_check(not hole_hit, "Act 2 static road strictly clipped away from interior holes")
+
+	var props := Props3DView.new()
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(8, 3), Vector2i(9, 3), Vector2i(10, 8), Vector2i(3, 9),
+	]
+	var p_stats := props.build(root, {
+		"obstacle_cells": obs,
+		"surface_zones": r_stats.get("surface_zones", {}),
+		"seed_salt": 4242,
+	})
+	_check(int(p_stats.get("prop_count", 0)) > 0 and int(p_stats.get("draw_batches", 0)) <= 8, "Act 2 Props3DView built within batch budget")
+	var faded := props.update_occlusion([Vector2i(1, 0), Vector2i(8, 2)])
+	_check(faded >= 1, "Props3DView triggers Dither occlusion for actors north of tall props (faded=%d)" % faded)
+	road.dispose(root)
+	props.dispose(root)
+	remove_child(root)
+	root.free()
+
+
+func _test_flora_mech_b_states() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	var flora := Flora3DView.new()
+	flora.attach(self, root, Color("#1F2D3A"))
+	var init_w: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]
+	var empty_w: Array[Vector2i] = []
+	flora.sync_wilting(init_w, empty_w)
+	_check(flora.get_wilting_counts() == Vector2i(3, 0), "Mech B starts with 3 intact, 0 wilted")
+	var one_w: Array[Vector2i] = [Vector2i(4, 3)]
+	flora.sync_wilting(init_w, one_w)
+	_check(flora.get_wilting_counts() == Vector2i(2, 1), "Mech B transitions to 2 intact, 1 wilted")
+	flora.dispose()
+	remove_child(root)
+	root.free()
+
+
+func _test_level08_act2_v3_end_to_end() -> void:
+	GameManager.automation_run = true
+	var packed := load("res://Scenes/Levels/Level_08_NewBloomButWilting.tscn") as PackedScene
+	_check(packed != null, "Level_08 scene loads")
+	if packed == null:
+		return
+	var lvl := packed.instantiate()
+	add_child(lvl)
+	await get_tree().process_frame
+	var stage := lvl.get_node_or_null("Stage3D") as LevelStage3D
+	var world2d := lvl.get_node_or_null("World") as Node2D
+	_check(stage != null, "Level_08 (act_id=2) mounts Stage3D automatically")
+	_check(world2d != null and not world2d.visible, "Level_08 hides legacy 2D World when Stage3D is active")
+	# 走真实步数踏上 WiltingBlooms 触发机关 B 凋谢
+	lvl.call("_step", Vector2i.RIGHT)
+	lvl.call("_step", Vector2i.RIGHT)
+	await get_tree().process_frame
+	_check(lvl.state.steps == 2, "Level_08 real _step advances state under Stage3D (steps=%d)" % lvl.state.steps)
+	_check(lvl.state.get_wilted_cells().size() >= 1, "Level_08 step wilts Mech B cleanly (wilted=%d)" % lvl.state.get_wilted_cells().size())
+	remove_child(lvl)
+	lvl.queue_free()
+	await get_tree().process_frame
 
 
 func _test_ribbon_geometry() -> void:

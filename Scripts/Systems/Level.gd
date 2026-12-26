@@ -87,6 +87,7 @@ var _growth_interval: int = 6
 ## 本关唯一 LevelSpec 适配对象（手编关由场景数据构造 / 生成关来自传入 JSON）；规则、盘面与遥测共用。
 var _level_spec: LevelSpecAdapter = null
 var _decorator: LevelDecorator = LevelDecorator.new()
+var _stage3d: LevelStage3D = null
 
 ## Level 专属表现层 helper（组合持有；只接收节点引用/数据，不参与规则判定）
 var _board: LevelBoardBuilder = LevelBoardBuilder.new()
@@ -320,6 +321,8 @@ func _compute_board_rect() -> void:
 
 ## 相机自适应构图：按棋盘包围盒居中缩放并避开顶栏 HUD，背景同步覆盖视口。
 func _fit_camera_to_board() -> void:
+	if _use_v3_stage():
+		return
 	_board.fit_camera_to_board(self, _board_origin, _board_size)
 
 
@@ -397,6 +400,10 @@ func _place_player() -> void:
 	_start_food_idle_fx()
 
 
+func _use_v3_stage() -> bool:
+	return act_id == 2
+
+
 func _is_reduced_motion() -> bool:
 	var val: Variant = SettingsManager.get("reduced_motion")
 	return bool(val) if val != null else false
@@ -411,10 +418,15 @@ func _sync_all_mech_layers() -> void:
 	_actor_view.sync_all_mech_layers(state.get_future_range_cells(), state.get_next_growth_cells(),
 			state.get_regular_claimed_cells(), _is_mech_urgent(), _is_reduced_motion(),
 			state.get_triggered_claimed_cells())
+	if _stage3d != null:
+		_stage3d.sync_flora(state.get_future_range_cells(), state.get_next_growth_cells(),
+				state.get_regular_claimed_cells(), _is_mech_urgent(), _is_reduced_motion())
 
 
 func _sync_mech_urgency() -> void:
 	_actor_view.sync_mech_urgency(_is_mech_urgent(), _is_reduced_motion())
+	if _stage3d != null:
+		_stage3d.sync_urgency(_is_mech_urgent(), _is_reduced_motion())
 
 
 ## 同步机关核心颜色与多角度纯花纹理（空机关时保持原早退，不额外读状态）。
@@ -422,6 +434,8 @@ func _sync_mech_levels() -> void:
 	if _mechanisms.is_empty():
 		return
 	_actor_view.sync_mech_levels(state.get_mech_levels(), state.get_regular_claimed_cells())
+	if _stage3d != null:
+		_stage3d.sync_mech_cores(state.get_mech_levels(), state.get_regular_claimed_cells())
 
 
 ## 同步凋谢花丛双层瓦片表现（完好层 + 枯萎底痕层）。
@@ -429,13 +443,18 @@ func _sync_wilting_blooms() -> void:
 	if _initial_wilting_cells.is_empty():
 		return
 	_board.paint_wilting_layers(_initial_wilting_cells, state.get_wilted_cells())
+	if _stage3d != null:
+		_stage3d.sync_wilting(_initial_wilting_cells, state.get_wilted_cells())
 
 
 ## 响应单格凋谢事件（重涂双层瓦片、刷新机关预警层并播放枯叶粒子反馈，不判定规则）。
 func _apply_wilted_fx(cell: Vector2i) -> void:
 	_sync_wilting_blooms()
 	_sync_all_mech_layers()
-	_fx.play_wilt_fx(cell, _is_reduced_motion())
+	if _stage3d != null:
+		_stage3d.on_wilted(cell, _initial_wilting_cells, state.get_wilted_cells(), _is_reduced_motion())
+	else:
+		_fx.play_wilt_fx(cell, _is_reduced_motion())
 
 
 ## 同步一次性触发绽放花（机关 A1）的已触发态与运行时范围预览。
@@ -469,17 +488,25 @@ func _sync_doors() -> void:
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
 func _sync_player_layer(animate_head: bool = true) -> void:
 	_actor_view.sync_player_layer(trail, animate_head, _is_reduced_motion())
-	_update_prop_occlusion()
+	if _stage3d != null:
+		var rem_urgent := 1.0 if state.get_remaining_steps() <= 2 else 0.0
+		_stage3d.sync_player(trail, animate_head, rem_urgent, _is_reduced_motion())
+	else:
+		_update_prop_occlusion()
 
 
 func _setup_fx_layers_and_shaders() -> void:
 	var reduced := _is_reduced_motion()
 	_actor_view.setup_layers_and_shaders(reduced)
-	_fx.setup_ambient_spores(_board_origin, _board_size, reduced)
+	if not _use_v3_stage():
+		_fx.setup_ambient_spores(_board_origin, _board_size, reduced)
 
 
 func _pop_mech_cells(cells: Array) -> void:
-	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion())
+	if _stage3d != null:
+		_stage3d.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion())
+	else:
+		_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion())
 
 
 func _pop_triggered_cells(cells: Array) -> void:
@@ -505,15 +532,21 @@ func _spawn_hose_extend_fx(prev_head: Vector2i, new_head: Vector2i, dir: Vector2
 
 
 func _spawn_truncation_fx(prev_trail: Array[Vector2i]) -> void:
-	_fx.spawn_truncation_fx(prev_trail, trail.size(), state.head)
+	if _stage3d != null:
+		_stage3d.on_truncated(prev_trail, trail.size())
+	else:
+		_fx.spawn_truncation_fx(prev_trail, trail.size(), state.head)
 
 
 func _start_food_idle_fx() -> void:
-	_fx.start_food_idle_fx(_foods, _is_reduced_motion())
+	if not _use_v3_stage():
+		_fx.start_food_idle_fx(_foods, _is_reduced_motion())
 
 
 func _remove_food_node(cell: Vector2i) -> void:
 	_fx.remove_food_node(_foods, cell, _is_reduced_motion())
+	if _stage3d != null:
+		_stage3d.on_food_eaten(cell, _is_reduced_motion())
 
 
 # ── 输入（回合制单步）──────────────────────────────────────────
@@ -707,9 +740,12 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		await _overlay.play_story(level_id, story_fail, _can_restore_hint_after_story)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
-		var world := get_node_or_null("World") as Node2D
-		if world != null:
-			create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
+		if _stage3d != null:
+			_stage3d.on_fail()
+		else:
+			var world := get_node_or_null("World") as Node2D
+			if world != null:
+				create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
 		_hud.show_fail_banner()
 
 
@@ -727,12 +763,28 @@ func _can_restore_hint_after_story() -> bool:
 	return not finished and not _generated_route_pending
 
 
-## 显示 / 隐藏解法提示；路线只做视觉引导，不移动玩家、不改变规则（覆盖层细节在 LevelOverlayFlow）。
+## 显示 / 隐藏解法提示；路线只做视觉引导，不移动玩家、不改变规则（覆盖层细节在 LevelOverlayFlow / LevelStage3D）。
 func toggle_hint() -> void:
+	if _stage3d != null:
+		if finished or _story_active:
+			return
+		if _stage3d.is_hint_visible():
+			_stage3d.hide_hint()
+			_hud.set_hint_active(false)
+			return
+		var route := _route_for_hint()
+		if route.is_empty():
+			_hud.set_hint_available(false)
+			return
+		_stage3d.show_hint(route, state.spawn_cell, state.head)
+		_hud.set_hint_active(true)
+		return
 	_overlay.toggle_hint(finished, _story_active, _route_for_hint, state.spawn_cell, state.head, state.steps)
 
 
 func _hide_hint() -> void:
+	if _stage3d != null:
+		_stage3d.hide_hint()
 	_overlay.hide_hint()
 
 
@@ -761,6 +813,8 @@ func build_spec_snapshot() -> Dictionary:
 
 
 func _exit_tree() -> void:
+	if _stage3d != null and is_instance_valid(_stage3d):
+		_stage3d.dispose_stage()
 	# 编辑器导入 / 场景预览时 Autoload 可能是占位实例，不能访问。
 	if Engine.is_editor_hint() or GameManager.automation_run:
 		return
@@ -796,6 +850,9 @@ func _apply_act_ground_tileset() -> void:
 
 
 func _apply_decorator() -> void:
+	if _use_v3_stage():
+		_init_v3_stage()
+		return
 	if _decorator == null:
 		_decorator = LevelDecorator.new()
 	var floor_cells: Array[Vector2i] = []
@@ -847,6 +904,48 @@ func _apply_decorator() -> void:
 		"reduced_motion": _is_reduced_motion(),
 	})
 	_update_prop_occlusion()
+
+
+func _init_v3_stage() -> void:
+	var floor_cells: Array[Vector2i] = []
+	for raw in grid.floor_cells.keys():
+		floor_cells.append(raw as Vector2i)
+	var obstacle_cells: Array[Vector2i] = []
+	for raw in grid.obstacles.keys():
+		obstacle_cells.append(raw as Vector2i)
+	var mech_centers: Array[Vector2i] = []
+	for m in _mechanisms:
+		mech_centers.append(m.cell)
+	var fallback_seed: int = GameManager.generated_seed if generated_active else (level_id * 1009 + act_id * 97)
+	var seed_info: Dictionary = LevelDecorator.resolve_decor_seed(
+			GameManager.generated_decor_code if generated_active else decor_seed_code, fallback_seed)
+	var world := get_node_or_null("World") as Node2D
+	if world != null:
+		world.visible = false
+	var cam2d := get_node_or_null("Cam") as Camera2D
+	if cam2d != null:
+		cam2d.enabled = false
+	if _stage3d == null:
+		_stage3d = LevelStage3D.new()
+		add_child(_stage3d)
+		move_child(_stage3d, 0)
+	_stage3d.setup_stage({
+		"act_id": act_id,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obstacle_cells,
+		"board_origin": _board_origin,
+		"board_size": _board_size,
+		"spawn_cell": _spawn.cell if _spawn != null else Vector2i.ZERO,
+		"goal_cell": _goal.cell if _goal != null else Vector2i.ZERO,
+		"food_cells": _initial_food_cells,
+		"mech_centers": mech_centers,
+		"seed_salt": int(seed_info["seed"]),
+		"special_rules": seed_info["rules"],
+		"reduced_motion": _is_reduced_motion(),
+	})
+	_sync_all_mech_layers()
+	_sync_mech_levels()
+	_sync_wilting_blooms()
 
 
 func _update_prop_occlusion() -> void:
