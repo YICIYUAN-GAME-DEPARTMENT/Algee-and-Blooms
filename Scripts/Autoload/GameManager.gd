@@ -38,6 +38,11 @@ const LOADING_SCENE := "res://Scenes/UI/LoadingScreen.tscn"
 const LOADING_RETRIES := 5
 
 var generated_mode := false
+var generated_act_id := 0 # 0 = 主菜单自由随机模式；1..4 = 对应章节随机采集区
+var current_chapter_id := 1
+var last_played_level_id := 0
+var pending_map_relay: Dictionary = {}
+var _catalog: LevelCatalog = LevelCatalog.new()
 var generated_seed := 0
 var generated_decor_code := ""
 var generated_tier := "normal"
@@ -149,8 +154,21 @@ func _load_balance() -> void:
 func start_level(scene_path: String, exit_result: String = "") -> void:
 	_pending_exit_result = exit_result
 	current_level_scene = scene_path
+	var entry := _catalog.find_entry_by_path(scene_path)
+	if not entry.is_empty():
+		current_chapter_id = int(entry.get("act_id", 1))
+		last_played_level_id = int(entry.get("id", 0))
 	state = State.PLAYING
 	change_scene(scene_path)
+
+
+## 选关大地图读取并清空待播放的「下一关」过场接力信息（方案 ②）。
+func consume_map_relay() -> Dictionary:
+	if pending_map_relay.is_empty():
+		return {}
+	var copy := pending_map_relay.duplicate()
+	pending_map_relay = {}
+	return copy
 
 
 ## Level 退出时调用；返回并清空本次场景切换原因。
@@ -176,7 +194,11 @@ func restart_level() -> void:
 # ── 随机关卡（S7）─────────────────────────────────────────────
 ## 主菜单入口：按所选难度/障碍模型/生成模型起步，接力继续沿难度阶梯升档。
 ## 默认走身体×花海演化生成器（evolution）；其余模型仍可通过参数或命令行指定。
-func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "evolution") -> void:
+func start_generated_mode(tier: String = "normal", model: String = "", generator: String = "evolution",
+		act_id: int = 0) -> void:
+	generated_act_id = act_id if ChapterCatalog.has_chapter(act_id) else 0
+	if generated_act_id > 0:
+		current_chapter_id = generated_act_id
 	generated_base_tier = tier if tier in ["easy", "normal", "hard", "expert"] else "normal"
 	if not model.is_empty():
 		generated_obstacle_model = model
@@ -184,6 +206,14 @@ func start_generated_mode(tier: String = "normal", model: String = "", generator
 		generated_generator_model = generator
 	generated_index = 0
 	start_generated_level(_random_seed(), generated_base_tier)
+
+
+## 章节内随机采集区入口：绑定 act_id，通关后给对应幕次记 +1 蓝花并切到对应幕次装饰。
+func start_chapter_random(act_id: int, tier: String = "normal") -> void:
+	if not ChapterCatalog.has_chapter(act_id):
+		push_warning("GameManager: 未知章节 act_id=%d" % act_id)
+		return
+	start_generated_mode(tier, generated_obstacle_model, generated_generator_model, act_id)
 
 
 ## 请求生成一张随机关卡：先进入加载场景，实际生成由 LoadingScreen 分帧驱动。
@@ -528,6 +558,7 @@ func _run_generated_smoke() -> void:
 func back_to_level_select() -> void:
 	_stop_generated_prefetch()
 	generated_mode = false
+	generated_act_id = 0
 	generated_spec_json = ""
 	generated_route = ""
 	generated_route_status = "found"
@@ -544,6 +575,7 @@ func back_to_level_select() -> void:
 func back_to_main_menu() -> void:
 	_stop_generated_prefetch()
 	generated_mode = false
+	generated_act_id = 0
 	generated_spec_json = ""
 	generated_route = ""
 	generated_route_status = "found"
@@ -552,69 +584,63 @@ func back_to_main_menu() -> void:
 	generated_certificate = {}
 	generated_scoring_version = 0
 	generated_decor_code = ""
+	pending_map_relay = {}
 	_pending_exit_result = "exit"
 	state = State.MENU
 	change_scene(main_menu_scene)
 
 
-# ── 关卡列表 / 下一关 ─────────────────────────────────────────
-## 扫描 Scenes/Levels 下的可玩关卡，按 level_id 升序。每项 = {id, name, path}
-## （LevelSelect 列表、"下一关"跳转共用同一来源）。
+# ── 关卡列表 / 章节目录 / 下一关 ──────────────────────────────
+## 委托 LevelCatalog 扫描 Scenes/Levels 下的可玩关卡，按 level_id 升序。
 func list_levels() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var dir := DirAccess.open(LEVELS_DIR)
-	if dir == null:
-		return out
-	dir.list_dir_begin()
-	var fname := dir.get_next()
-	while fname != "":
-		if not dir.current_is_dir():
-			# 导出后 PCK 内的场景以 "<名>.tscn.remap" 条目列出（编辑器为原始名），
-			# 统一剥掉 .remap 再过滤，保证导出包里也能扫到关卡。
-			var scene_name := fname.trim_suffix(".remap")
-			if scene_name.begins_with("Level_") and scene_name.ends_with(".tscn") \
-					and scene_name != "LevelTemplate.tscn":
-				var path := LEVELS_DIR.path_join(scene_name)
-				var ps := load(path) as PackedScene
-				if ps != null:
-					var root := ps.instantiate()
-					var id := int(root.get("level_id")) if root.get("level_id") != null else 0
-					var display_name := str(root.get("level_name")) if root.get("level_name") != null else ""
-					var decor_code := str(root.get("decor_seed_code")) if root.get("decor_seed_code") != null else ""
-					root.free()
-					if display_name.is_empty():
-						display_name = scene_name.get_basename().trim_prefix("Level_")
-					out.append({"id": id, "name": display_name, "path": path, "decor_seed_code": decor_code})
-		fname = dir.get_next()
-	dir.list_dir_end()
-	out.sort_custom(func(a, b): return a.id < b.id)
-	return out
+	return _catalog.list_levels()
 
 
-## "下一关"：生成模式沿 seed+1 接力并按局数升档；手编关卡走列表下一位。
+func list_chapters() -> Array[Dictionary]:
+	return ChapterCatalog.all_chapters()
+
+
+func list_levels_in_chapter(act_id: int) -> Array[Dictionary]:
+	return _catalog.list_levels_in_chapter(act_id)
+
+
+func handmade_level_ids_in_chapter(act_id: int) -> Array[int]:
+	return _catalog.handmade_level_ids_in_chapter(act_id)
+
+
+func tutorial_level_ids_in_chapter(act_id: int) -> Array[int]:
+	return _catalog.tutorial_level_ids_in_chapter(act_id)
+
+
+## "下一关"：生成模式沿 seed+1 接力并按局数升档；手编关卡优先走同章下一位。
 func start_next_level() -> void:
 	if generated_mode:
 		generated_index += 1
 		start_generated_level(generated_seed + 1, _tier_for_generated_index(generated_index),
 				false, "", "", true, "next")
 		return
-	var levels := list_levels()
-	if levels.is_empty():
+	var cs := get_tree().current_scene
+	var cur := cs.scene_file_path if cs != null else ""
+	var cur_entry := _catalog.find_entry_by_path(cur)
+	var next_path := _catalog.find_next_in_chapter(cur)
+	if next_path.is_empty():
 		back_to_level_select()
 		return
-	var cur := ""
-	var cs := get_tree().current_scene
-	if cs != null:
-		cur = cs.scene_file_path
-	var idx := -1
-	for i in levels.size():
-		if levels[i].path == cur:
-			idx = i
-			break
-	if idx >= 0 and idx < levels.size() - 1:
-		start_level(levels[idx + 1].path, "next")
-	else:
-		back_to_level_select()
+	if automation_run or DisplayServer.get_name() == "headless" or _is_reduced_motion():
+		start_level(next_path, "next")
+		return
+	var next_entry := _catalog.find_entry_by_path(next_path)
+	var act_id := int(cur_entry.get("act_id", current_chapter_id))
+	pending_map_relay = {
+		"from_id": int(cur_entry.get("id", 0)),
+		"to_id": int(next_entry.get("id", 0)),
+		"to_path": next_path,
+		"act_id": act_id,
+	}
+	current_chapter_id = act_id
+	_pending_exit_result = "next"
+	state = State.MENU
+	change_scene(level_select_scene)
 
 
 ## 特殊种子辨认码路由：匹配手工关（LEVEL_01 / LEVEL_1 / LEVEL1 / 关卡 decor_seed_code），绝不劫持纯数字种子。

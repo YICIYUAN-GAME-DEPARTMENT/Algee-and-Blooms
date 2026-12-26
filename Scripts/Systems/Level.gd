@@ -31,6 +31,10 @@ extends Node2D
 @export var level_name: String = "关卡"
 @export var map_size: Vector2i = Vector2i(32, 32)
 @export_range(1, 4) var act_id: int = 1
+## 花枝树状选关节点角色：main_tutorial（线性主干）/ branch（自由支线）/ finale（章末收束）
+@export_enum("main_tutorial", "branch", "finale") var node_role: String = "branch"
+## 同章前置关卡 level_id 列表（留空 = 本章开放即玩）
+@export var prereq_level_ids: Array[int] = []
 ## 装饰种子辨认码：支持纯数字、英文辨认码（FNV-1a 跨平台固定哈希）或特殊种子预设（留空沿用默认公式）
 @export var decor_seed_code: String = ""
 
@@ -152,6 +156,8 @@ func _ready() -> void:
 			_actor_view.clear_preview_layers, _wilting_blooms_layer)
 	generated_active = GameManager.generated_mode and not GameManager.generated_spec_json.is_empty()
 	if generated_active:
+		if GameManager.generated_act_id > 0:
+			act_id = GameManager.generated_act_id
 		_build_generated_board()
 	_collect_entities()
 	_bind_view_helpers()
@@ -204,8 +210,10 @@ func _ready() -> void:
 			_board_size, _board_origin, grid.floor_cells.size(), _foods.size(), _mechanisms.size(),
 			state.max_len, state.trail.size(), state.goal_cell, zoom_value])
 	EventManager.level_loaded.emit(level_id)
-	# 开场剧情：先播完再解锁操作（await 期间场景可能被 R 重开，需判存活）
-	if not story_start.is_empty():
+	# 开场剧情：单关仅首次进入自动播放，按 R 重开或二次进入自动跳过（暂停菜单可调 replay_start_story 重看）
+	var start_story_key := "start:%d:%s" % [level_id, story_start]
+	if not story_start.is_empty() and not SaveManager.has_seen_story(start_story_key):
+		SaveManager.mark_story_seen(start_story_key)
 		_story_active = true
 		await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
 		_story_active = false
@@ -433,6 +441,7 @@ func _apply_wilted_fx(cell: Vector2i) -> void:
 func _sync_triggered_blooms(update_previews: bool = false) -> void:
 	if _triggered_bloom_pairs.is_empty():
 		return
+	_actor_view.ensure_triggered_bloom_layer()
 	for i in _triggered_bloom_pairs.size():
 		var pair: TriggeredBloomPair = _triggered_bloom_pairs[i]
 		if update_previews:
@@ -667,7 +676,11 @@ func _win() -> void:
 	_fx.play_win_fx(_goal, _is_reduced_motion())
 	_telemetry.finalize("win", state.steps, _overlay.hint_used_count())
 	if not generated_active:
-		SaveManager.record_result("level_%d" % level_id, steps)
+		SaveManager.record_handmade_clear(level_id, act_id, steps,
+				GameManager.handmade_level_ids_in_chapter(act_id))
+	elif GameManager.generated_act_id > 0:
+		SaveManager.record_random_clear(GameManager.generated_act_id, GameManager.generated_seed,
+				GameManager.handmade_level_ids_in_chapter(GameManager.generated_act_id))
 	EventManager.level_cleared.emit(level_id, steps)
 	# 胜利剧情：先播完（含跳过）再弹结算面板；await 期间 R 重开则不再显示
 	if not story_win.is_empty():
@@ -686,8 +699,10 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 	_failed = true
 	_telemetry.finalize("deadlock", state.steps, _overlay.hint_used_count())
 	EventManager.level_failed.emit(level_id)
-	# 失败剧情：先播完（含跳过）再提示；await 期间 R 重开则不再显示
-	if not story_fail.is_empty():
+	# 失败剧情：单关仅首次失败触发，避免反复卡关弹窗打扰
+	var fail_story_key := "fail:%d:%s" % [level_id, story_fail]
+	if not story_fail.is_empty() and not SaveManager.has_seen_story(fail_story_key):
+		SaveManager.mark_story_seen(fail_story_key)
 		await _overlay.play_story(level_id, story_fail, _can_restore_hint_after_story)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
@@ -695,6 +710,15 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		if world != null:
 			create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
 		_hud.show_fail_banner()
+
+
+## 供暂停菜单调用：主动重看本关开场剧情。
+func replay_start_story() -> void:
+	if story_start.is_empty() or _story_active:
+		return
+	_story_active = true
+	await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
+	_story_active = false
 
 
 ## 剧情播完后是否恢复提示可用（原 _on_story_done 内的条件，由 Level 提供）。
@@ -718,7 +742,7 @@ func _route_for_hint() -> String:
 	if _hint_cache_ready:
 		return _hint_route
 	_hint_cache_ready = true
-	var solved: Dictionary = state.solve_exact(6_000_000)
+	var solved: Dictionary = state.solve_astar(6_000_000)
 	var status := str(solved.get("status", ""))
 	if status == "SOLVABLE":
 		_hint_route = str(solved.get("route", ""))
