@@ -313,18 +313,27 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 	var d := ELEVATED_DECK_DEPTH
 	_build_drop_walls(st, outer, d)
 	_build_drop_walls(st, holes, d)
-	# 仅对外缘南侧按节律落桥墩（洞口内不乱落柱）
+	# 仅对外缘南侧按节律落混凝土桥墩与顶沿厚唇 + 局部外露细钢筋
 	var south_runs: Array = outer.get("south", [])
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
 		var x1: float = float(seg["end"]) - 0.5
+		# 顶部混凝土挑檐厚唇（凸显高架桥板断面层次）
+		_add_box(st, Vector3((x0 + x1) * 0.5, -0.07, z + 0.04), Vector3(x1 - x0, 0.14, 0.10))
 		var span: int = int(seg["end"]) - int(seg["start"])
+		# 间歇裸露细钢筋条（零额外 DrawCall）
+		for k in range(span):
+			if ((int(seg["start"]) + k) * 7 + int(seg["line"]) * 13) % 3 == 0:
+				var rx: float = float(seg["start"]) + float(k) + 0.18
+				_add_box(st, Vector3(rx, -0.44, z + 0.12), Vector3(0.035, 0.035, 0.26))
 		if span >= 2:
 			var offset: int = 0
 			while offset < span:
 				var cx: float = float(seg["start"]) + float(offset)
 				if cx + 0.35 <= x1:
-					_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.38), Vector3(0.56, d - ELEVATED_PIER_BOTTOM, 0.56))
+					_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.38), Vector3(0.58, d - ELEVATED_PIER_BOTTOM, 0.58))
+					_add_box(st, Vector3(cx, -d - 0.14, z - 0.38), Vector3(0.84, 0.28, 0.76))
 				offset += ELEVATED_PIER_STEP
 
 
@@ -444,7 +453,8 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(shell_node)
 
-	if not obstacle_cells.is_empty():
+	var skip_default_obs: bool = bool(config.get("skip_default_obstacles", false))
+	if not skip_default_obs and not obstacle_cells.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -479,6 +489,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		abyss.position = Vector3(center.x, -6.5, center.z)
 		abyss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(abyss)
+		_build_abyss_buildings(root, origin, board_size)
 
 	if mist_enabled:
 		var mist := MeshInstance3D.new()
@@ -580,7 +591,7 @@ static func fit_camera(
 func dispose(root: Node3D) -> void:
 	if root == null:
 		return
-	for node_name: String in ["FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh", "AbyssBackdrop", "AtmosMistPlane"]:
+	for node_name: String in ["FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh", "AbyssBackdrop", "AbyssBuildingsMMI", "AtmosMistPlane"]:
 		var child := root.get_node_or_null(node_name)
 		if child != null:
 			root.remove_child(child)
@@ -621,6 +632,39 @@ func _ensure_materials(shadow_tint: Color, floor_color: Color, prop_color: Color
 		_abyss_mat = StandardMaterial3D.new()
 		_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_abyss_mat.albedo_color = Color(0.16, 0.21, 0.24, 1.0)
+
+
+func _build_abyss_buildings(root: Node3D, origin: Vector2i, board_size: Vector2i) -> void:
+	var center := board_center_world(origin, board_size)
+	var half_x := float(maxi(board_size.x, 4)) * 0.5 + 3.2
+	var half_z := float(maxi(board_size.y, 4)) * 0.5 + 3.2
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var box := BoxMesh.new()
+	box.size = Vector3(1.0, 1.0, 1.0)
+	mm.mesh = box
+	var count := 18
+	mm.instance_count = count
+	for i in range(count):
+		var ang := TAU * float(i) / float(count) + 0.18
+		var rx := half_x + 2.6 + float((i * 5) % 4) * 1.4
+		var rz := half_z + 2.2 + float((i * 3) % 4) * 1.3
+		var wx := center.x + cos(ang) * rx
+		var wz := center.z + sin(ang) * rz
+		var bw := 2.2 + float((i * 7) % 4) * 0.85
+		var bd := 2.0 + float((i * 11) % 3) * 0.90
+		var bh := 2.4 + float((i * 13) % 5) * 0.75
+		var xf := Transform3D(Basis.from_scale(Vector3(bw, bh, bd)), Vector3(wx, -6.5 + bh * 0.5, wz))
+		mm.set_instance_transform(i, xf)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.19, 0.24, 0.28, 1.0)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "AbyssBuildingsMMI"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mmi)
 
 
 static func _count_mesh_tris(mesh: ArrayMesh) -> int:

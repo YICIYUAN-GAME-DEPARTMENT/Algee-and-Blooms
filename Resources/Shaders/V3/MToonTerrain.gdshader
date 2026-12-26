@@ -19,6 +19,7 @@ uniform vec4 grid_line_color : source_color = vec4(0.24, 0.27, 0.23, 1.0);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool use_albedo_tex = false;
+uniform bool use_vertex_color = false;
 uniform float uv_scale = 0.5;
 
 varying vec3 v_world_pos;
@@ -31,6 +32,9 @@ void vertex() {
 
 void fragment() {
 	vec3 col = base_color.rgb;
+	if (use_vertex_color) {
+		col *= COLOR.rgb;
+	}
 	if (use_albedo_tex) {
 		vec2 tex_uv = v_world_pos.xz * uv_scale;
 		if (abs(v_world_normal.y) < 0.5) {
