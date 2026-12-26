@@ -18,7 +18,7 @@ uniform vec2 frame_coord = vec2(0.0, 0.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.02, 1.0, 0.96, 1.0);
 uniform float shading_toony : hint_range(0.0, 0.995) = 0.92;
-uniform float shading_shift : hint_range(-1.0, 1.0) = -0.04;
+uniform float shading_shift : hint_range(-1.0, 1.0) = -0.12;
 uniform vec4 cyan_glow_color : source_color = vec4(0.271, 0.847, 0.910, 1.0);
 uniform vec4 urgent_color : source_color = vec4(0.949, 0.620, 0.373, 1.0);
 uniform float emission_strength : hint_range(0.0, 1.5) = 0.36;
@@ -154,10 +154,10 @@ void fragment() {
 		vec2 p = sub_uv * 2.0 - 1.0; // -1..1, +Y 向上对应 v 减小
 		vec3 mn = vec3(0.0, 0.0, 1.0);
 		if (shape_mode == 0) {
-			// 阿吉：光滑胶囊/头盔球面法线
-			float x = clamp(p.x * 0.82, -0.82, 0.82);
-			float y = clamp((-p.y) * 0.62, -0.62, 0.62);
-			float z = sqrt(max(0.18, 1.0 - x * x - y * y));
+			// 阿吉：光滑圆柱 + 顶部头盔微凸法线（Y 分量恒向上，避免下半身朝地背光发黑）
+			float x = clamp(p.x * 0.72, -0.72, 0.72);
+			float y = mix(0.18, 0.42, clamp(1.0 - sub_uv.y, 0.0, 1.0));
+			float z = sqrt(max(0.25, 1.0 - x * x - y * y * 0.5));
 			mn = normalize(vec3(x, y, z));
 		} else if (shape_mode == 1) {
 			// 查理：128×128 三面切角方盒法线贴图
@@ -193,9 +193,10 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float light_intensity = min(ndl, ATTENUATION * 2.0 - 1.0);
-	float feather = max(0.010, 1.0 - clamp(shading_toony, 0.0, 0.995));
-	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, ndl);
+	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.46, 0.50, 0.49), shadow_tint.rgb * 1.45 + vec3(0.28), 0.72);
 	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 }

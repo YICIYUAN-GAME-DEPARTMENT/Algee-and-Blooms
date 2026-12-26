@@ -211,6 +211,20 @@ func set_shadow_tint(tint: Color) -> void:
 		_blob_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.34)
 
 
+## 按主光照射前进方向把投影代理体移至立牌背光侧，杜绝自阴影盖住立牌下半身。
+func set_light_direction(light_forward_world: Vector3) -> void:
+	var horiz := Vector3(light_forward_world.x, 0.0, light_forward_world.z)
+	if horiz.length_squared() < 0.0001:
+		horiz = Vector3(-0.45, 0.0, -0.54)
+	horiz = horiz.normalized()
+	if _algee_proxy != null:
+		_algee_proxy.position = Vector3(horiz.x * 0.28, 0.38, horiz.z * 0.28 - 0.06)
+	if _charlie_proxy != null:
+		_charlie_proxy.position = Vector3(horiz.x * 0.30, 0.19, horiz.z * 0.28 + 0.02)
+	if _goal_proxy != null:
+		_goal_proxy.position = Vector3(horiz.x * 0.26, 0.36, horiz.z * 0.26 - 0.04)
+
+
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
 	for m: Material in [_algee_mat, _charlie_mat, _goal_mat, _petal_mat, _ribbon.get_material()]:
@@ -298,11 +312,11 @@ func _build_algee() -> void:
 	_algee_pivot.add_child(_algee_mesh)
 
 	var cap := CapsuleMesh.new()
-	cap.radius = 0.24
-	cap.height = 1.05
+	cap.radius = 0.18
+	cap.height = 0.78
 	cap.radial_segments = 10
 	cap.rings = 4
-	_algee_proxy = _make_shadow_proxy(cap, Vector3(0.0, 0.52, -0.06))
+	_algee_proxy = _make_shadow_proxy(cap, Vector3(-0.18, 0.38, -0.26))
 	_algee_pivot.add_child(_algee_proxy)
 
 	_algee_blob = _make_contact_blob(0.36)
@@ -320,8 +334,8 @@ func _build_charlie() -> void:
 	_charlie_pivot.add_child(_charlie_mesh)
 
 	var box := BoxMesh.new()
-	box.size = Vector3(0.62, 0.56, 0.52)
-	_charlie_proxy = _make_shadow_proxy(box, Vector3(0.0, 0.28, 0.02))
+	box.size = Vector3(0.52, 0.38, 0.40)
+	_charlie_proxy = _make_shadow_proxy(box, Vector3(-0.20, 0.19, -0.18))
 	_charlie_pivot.add_child(_charlie_proxy)
 
 	_charlie_blob = _make_contact_blob(0.42)
@@ -340,11 +354,11 @@ func _build_goal() -> void:
 	_goal_pivot.add_child(_goal_mesh)
 
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.14
-	cyl.bottom_radius = 0.34
-	cyl.height = 0.95
+	cyl.top_radius = 0.12
+	cyl.bottom_radius = 0.28
+	cyl.height = 0.72
 	cyl.radial_segments = 10
-	_goal_proxy = _make_shadow_proxy(cyl, Vector3(0.0, 0.48, 0.0))
+	_goal_proxy = _make_shadow_proxy(cyl, Vector3(-0.16, 0.36, -0.22))
 	_goal_pivot.add_child(_goal_proxy)
 
 	_goal_blob = _make_contact_blob(0.44)

@@ -64,10 +64,11 @@ void fragment() {
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	// 对齐 MToon 硬阴影阶跃：同时接收自明暗与 3D 实时投射硬影（ATTENUATION 映射至 [-1, 1] 与 ndl 取小）
-	float light_intensity = min(ndl, ATTENUATION * 2.0 - 1.0);
-	float feather = max(0.008, 1.0 - clamp(shading_toony, 0.0, 0.995));
-	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	// PCF-then-Threshold：先由 Soft Low 滤波消除阴影图纹素锯齿，再由 MToon 阈值收紧为干净笔直的硬影
+	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, ndl);
+	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.32, 0.36, 0.34), shadow_tint.rgb * 1.65 + vec3(0.14), 0.78);
 	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
 }

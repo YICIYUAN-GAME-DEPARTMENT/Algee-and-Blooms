@@ -166,6 +166,24 @@ func _test_ribbon_geometry() -> void:
 		var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		_check(verts.size() == (pts.size() - 1) * 6, "ribbon mesh vertex count matches segments")
 
+	# 48° 正交俯角下横竖管道屏幕宽度相等性验证
+	var sin_p := sin(deg_to_rad(UmbilicalRibbon3D.CAMERA_PITCH_DEG))
+	var horiz_t: Array[Vector2i] = [Vector2i(0, 0), Vector2i(3, 0)]
+	var vert_t: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 3)]
+	var hm := UmbilicalRibbon3D.build_ribbon_mesh(UmbilicalRibbon3D.build_centerline(horiz_t))
+	var vm := UmbilicalRibbon3D.build_ribbon_mesh(UmbilicalRibbon3D.build_centerline(vert_t))
+	var h_verts: PackedVector3Array = hm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var v_verts: PackedVector3Array = vm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var hz_min := h_verts[0].z; var hz_max := h_verts[0].z
+	for v: Vector3 in h_verts:
+		hz_min = minf(hz_min, v.z); hz_max = maxf(hz_max, v.z)
+	var vx_min := v_verts[0].x; var vx_max := v_verts[0].x
+	for v: Vector3 in v_verts:
+		vx_min = minf(vx_min, v.x); vx_max = maxf(vx_max, v.x)
+	var h_screen_w := (hz_max - hz_min) * sin_p
+	var v_screen_w := vx_max - vx_min
+	_check(absf(h_screen_w - v_screen_w) < 0.002, "ribbon horizontal & vertical screen widths match (h=%.4f v=%.4f)" % [h_screen_w, v_screen_w])
+
 
 func _test_quality_scaling() -> void:
 	var s1 := Stage3DQuality.compute_3d_scale(1800, Stage3DQuality.QUALITY_STANDARD)

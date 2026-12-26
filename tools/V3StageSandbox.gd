@@ -49,6 +49,8 @@ var _flora_claimed_mmi: MultiMeshInstance3D = null
 func _ready() -> void:
 	_setup_flora_materials()
 	_standees.attach(self, _actor_root, Color("#2A3328"))
+	if _sun != null:
+		_standees.set_light_direction(-_sun.global_transform.basis.z)
 	_apply_quality()
 	_load_preset(1)
 	if not _prewarmed:

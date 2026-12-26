@@ -45,9 +45,10 @@ void fragment() {
 
 void light() {
 	float raw_ndl = dot(NORMAL, LIGHT);
-	float light_intensity = min(raw_ndl, ATTENUATION * 2.0 - 1.0);
-	float feather = max(0.008, 1.0 - clamp(shading_toony, 0.0, 0.995));
-	float lit = smoothstep(shading_shift - feather, shading_shift + feather, light_intensity);
+	float feather = max(0.02, 1.0 - clamp(shading_toony, 0.0, 0.98));
+	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, raw_ndl);
+	float lit_sh = smoothstep(0.42, 0.58, ATTENUATION);
+	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.38, 0.32, 0.38), shadow_tint.rgb * 1.65 + vec3(0.18), 0.78);
 	float back_rim = pow(clamp(1.0 - max(dot(NORMAL, VIEW), 0.0), 0.0, 1.0), 2.5);
 	float sss = back_rim * smoothstep(-0.35, 0.6, -raw_ndl) * sss_strength;

@@ -6,6 +6,8 @@
 param(
     [string]$Godot = $env:GODOT_BIN,
     [string]$Version = '0.12.0',
+    [ValidateSet('forward_plus', 'mobile')]
+    [string]$Renderer = 'forward_plus',
     [switch]$SkipAudit
 )
 
@@ -41,9 +43,14 @@ New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'godot export failed' }
 
 Write-Host '[5/7] assemble portable package'
-$pkg = Join-Path $root "build/AlgeeAndBlooms-$Version-win64"
+$pkgSuffix = if ($Renderer -eq 'mobile') { '-win64-mobile' } else { '-win64' }
+$pkg = Join-Path $root "build/AlgeeAndBlooms-$Version$pkgSuffix"
 if (Test-Path $pkg) { Remove-Item -LiteralPath $pkg -Recurse -Force }
 Copy-Item -LiteralPath $releaseDir -Destination $pkg -Recurse
+if ($Renderer -eq 'mobile') {
+    $overrideContent = "[rendering]`nrenderer/rendering_method=`"mobile`"`n"
+    [System.IO.File]::WriteAllText((Join-Path $pkg 'override.cfg'), $overrideContent, (New-Object System.Text.UTF8Encoding($false)))
+}
 $files = @(
     @('README.txt', 'packaging/README.txt'),
     @('PRIVACY.txt', 'packaging/PRIVACY.txt'),
@@ -66,7 +73,7 @@ $shaFile = Join-Path $pkg 'SHA256SUMS.txt'
 [System.IO.File]::WriteAllLines($shaFile, $shaLines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host '[6/7] zip + outer checksum'
-$zip = Join-Path $root "build/AlgeeAndBlooms-$Version-win64.zip"
+$zip = Join-Path $root "build/AlgeeAndBlooms-$Version$pkgSuffix.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -LiteralPath $pkg -DestinationPath $zip
 $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

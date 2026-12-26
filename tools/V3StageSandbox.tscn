@@ -31,9 +31,9 @@ transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.05
 shadow_enabled = true
-shadow_bias = 0.03
-shadow_normal_bias = 1.2
-shadow_blur = 0.15
+shadow_bias = 0.06
+shadow_normal_bias = 1.8
+shadow_blur = 0.85
 directional_shadow_mode = 0
 directional_shadow_max_distance = 28.0
 

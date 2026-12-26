@@ -45,8 +45,8 @@ static func get_charlie_box_normal_texture() -> ImageTexture:
 	var size := 128
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
 	var n_top := Vector3(0.0, 0.78, 0.625).normalized()
-	var n_left := Vector3(-0.68, 0.14, 0.72).normalized()
-	var n_front := Vector3(0.18, 0.06, 0.98).normalized()
+	var n_left := Vector3(-0.52, 0.34, 0.78).normalized()
+	var n_front := Vector3(0.14, 0.28, 0.95).normalized()
 	for y in range(size):
 		var v := float(y) / float(size - 1)
 		for x in range(size):

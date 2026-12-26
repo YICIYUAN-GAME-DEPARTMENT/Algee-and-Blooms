@@ -17,19 +17,26 @@ const STANDEE_SHADER := preload("res://Resources/Shaders/V3/Standee25D.gdshader"
 const PIPE_Y := 0.028
 const CORNER_RADIUS := 0.44
 const ARC_SEGMENTS := 6
-const HALF_WIDTH := 0.19
+const HALF_WIDTH := 0.165
+const CAMERA_PITCH_DEG := 48.0
 const DISSOLVE_SEC := 0.20
 
 var _mesh_node: MeshInstance3D = null
 var _material: ShaderMaterial = null
 
 
-## 纯数据构建连续圆角中心线与累计弧长（便于 headless 单元测试断言）。
-static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y) -> Dictionary:
+## 按相机俯角计算 Z 轴反投影宽度补偿系数（48° ≈ 1.3456），保证 360° 屏幕管道绝对等宽。
+static func get_z_width_compensation(pitch_deg: float = CAMERA_PITCH_DEG) -> float:
+	return 1.0 / maxf(sin(deg_to_rad(pitch_deg)), 0.25)
+
+
+## 纯数据构建连续圆角中心线与累计弧长（含屏幕等距弧长 screen_arc_lengths 供荧光环均匀排布）。
+static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y, pitch_deg: float = CAMERA_PITCH_DEG) -> Dictionary:
 	var points := PackedVector3Array()
 	var arc_lengths := PackedFloat32Array()
+	var screen_arc_lengths := PackedFloat32Array()
 	if trail.size() < 2:
-		return {"points": points, "arc_lengths": arc_lengths, "total_length": 0.0}
+		return {"points": points, "arc_lengths": arc_lengths, "screen_arc_lengths": screen_arc_lengths, "total_length": 0.0, "total_screen_length": 0.0}
 
 	var raw_pts: Array[Vector3] = []
 	for c: Vector2i in trail:
@@ -67,24 +74,41 @@ static func build_centerline(trail: Array[Vector2i], y: float = PIPE_Y) -> Dicti
 		points.append(raw_pts[raw_pts.size() - 1])
 
 	var total := 0.0
+	var total_screen := 0.0
+	var sin_pitch := maxf(sin(deg_to_rad(pitch_deg)), 0.25)
 	arc_lengths.append(0.0)
+	screen_arc_lengths.append(0.0)
 	for i in range(1, points.size()):
-		total += points[i].distance_to(points[i - 1])
+		var dp := points[i] - points[i - 1]
+		total += dp.length()
+		total_screen += sqrt(dp.x * dp.x + (dp.z * sin_pitch) * (dp.z * sin_pitch))
 		arc_lengths.append(total)
+		screen_arc_lengths.append(total_screen)
 
-	return {"points": points, "arc_lengths": arc_lengths, "total_length": total}
+	return {
+		"points": points,
+		"arc_lengths": arc_lengths,
+		"screen_arc_lengths": screen_arc_lengths,
+		"total_length": total,
+		"total_screen_length": total_screen,
+	}
 
 
-## 从中心线挤出单一无缝贴地 ArrayMesh（1 个 surface = 1 DrawCall）。
-static func build_ribbon_mesh(centerline: Dictionary, half_width: float = HALF_WIDTH) -> ArrayMesh:
+## 从中心线挤出单一无缝贴地 ArrayMesh（1 Surface = 1 DrawCall，含俯角反投影等宽补偿）。
+static func build_ribbon_mesh(
+	centerline: Dictionary,
+	half_width: float = HALF_WIDTH,
+	pitch_deg: float = CAMERA_PITCH_DEG
+) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	var points: PackedVector3Array = centerline.get("points", PackedVector3Array())
-	var arc_lengths: PackedFloat32Array = centerline.get("arc_lengths", PackedFloat32Array())
-	var total_len: float = float(centerline.get("total_length", 0.0))
+	var screen_arcs: PackedFloat32Array = centerline.get("screen_arc_lengths", centerline.get("arc_lengths", PackedFloat32Array()))
+	var total_len: float = float(centerline.get("total_screen_length", centerline.get("total_length", 0.0)))
 	var count := points.size()
 	if count < 2:
 		return mesh
 
+	var z_comp := get_z_width_compensation(pitch_deg)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var packed_len := clampf(total_len / 64.0, 0.0, 1.0)
@@ -109,11 +133,12 @@ static func build_ribbon_mesh(centerline: Dictionary, half_width: float = HALF_W
 		if tangent.length() < 0.0001:
 			tangent = Vector3.RIGHT
 		tangent = tangent.normalized()
-		# 在 XZ 平面向右法线：tangent × UP
+		# 在 XZ 平面向右法线：tangent × UP；按 1/sin(pitch) 对 Z 分量反投影补偿以保持屏幕等宽
 		var right := tangent.cross(Vector3.UP).normalized()
-		var left_v := points[i] - right * half_width
-		var right_v := points[i] + right * half_width
-		var s := arc_lengths[i]
+		var offset := Vector3(right.x * half_width, 0.0, right.z * half_width * z_comp)
+		var left_v := points[i] - offset
+		var right_v := points[i] + offset
+		var s := screen_arcs[i]
 		var col := Color(right.x * 0.5 + 0.5, 0.0, right.z * 0.5 + 0.5, packed_len)
 
 		if i > 0:
@@ -142,6 +167,7 @@ func attach(parent: Node3D, shadow_tint: Color) -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = STANDEE_SHADER
 	_material.set_shader_parameter("shape_mode", 4)
+	_material.set_shader_parameter("shading_shift", 0.02)
 	_material.set_shader_parameter("shadow_tint", shadow_tint)
 	_material.set_shader_parameter("pipe_alpha", 1.0)
 	_mesh_node = MeshInstance3D.new()
