@@ -11,9 +11,18 @@ const SETTINGS_PATH := "user://growth_settings.cfg"
 const MANAGED_ACTIONS := ["move_up", "move_down", "move_left", "move_right", "restart", "pause"]
 const DEFAULT_MASTER := 0.8
 const DEFAULT_SFX := 0.8
+const QUALITY_POWER_SAVE := Stage3DQuality.QUALITY_POWER_SAVE
+const QUALITY_STANDARD := Stage3DQuality.QUALITY_STANDARD
+const QUALITY_HIGH := Stage3DQuality.QUALITY_HIGH
+const FPS_CAP_OPTIONS: Array[int] = [30, 60, 0]
+
+signal video_settings_changed
 
 var fullscreen := false
 var vsync := true
+var quality_preset: int = QUALITY_STANDARD
+var fps_cap: int = 60
+var reduced_motion := false
 var master_volume := DEFAULT_MASTER
 var sfx_volume := DEFAULT_SFX
 
@@ -31,6 +40,10 @@ func _ready() -> void:
 	_load_settings()
 	_apply_video()
 	_apply_audio()
+	if DisplayServer.get_name() != "headless":
+		var vp := get_viewport()
+		if vp != null and not vp.size_changed.is_connected(_on_viewport_size_changed):
+			vp.size_changed.connect(_on_viewport_size_changed)
 
 
 func _capture_default_inputs() -> void:
@@ -55,10 +68,36 @@ func set_fullscreen(value: bool) -> void:
 func set_vsync(value: bool) -> void:
 	vsync = value
 	_apply_video()
+	video_settings_changed.emit()
 	_save_settings()
 
 
+func set_quality_preset(value: int) -> void:
+	quality_preset = clampi(value, QUALITY_POWER_SAVE, QUALITY_HIGH)
+	_apply_video()
+	video_settings_changed.emit()
+	_save_settings()
+
+
+func set_fps_cap(value: int) -> void:
+	fps_cap = value if value in FPS_CAP_OPTIONS else 60
+	_apply_video()
+	video_settings_changed.emit()
+	_save_settings()
+
+
+func set_reduced_motion(value: bool) -> void:
+	reduced_motion = value
+	video_settings_changed.emit()
+	_save_settings()
+
+
+func _on_viewport_size_changed() -> void:
+	Stage3DQuality.apply_viewport_scaling(get_viewport(), quality_preset)
+
+
 func _apply_video() -> void:
+	Engine.max_fps = fps_cap
 	if DisplayServer.get_name() == "headless":
 		return
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
@@ -66,6 +105,7 @@ func _apply_video() -> void:
 		DisplayServer.window_set_mode(mode)
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Stage3DQuality.apply_viewport_scaling(get_viewport(), quality_preset)
 
 
 # ── 声音 ───────────────────────────────────────────────────────
@@ -171,6 +211,10 @@ func _load_settings() -> void:
 		return
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	vsync = bool(cfg.get_value("video", "vsync", vsync))
+	quality_preset = clampi(int(cfg.get_value("video", "quality_preset", quality_preset)), QUALITY_POWER_SAVE, QUALITY_HIGH)
+	var loaded_fps := int(cfg.get_value("video", "fps_cap", fps_cap))
+	fps_cap = loaded_fps if loaded_fps in FPS_CAP_OPTIONS else 60
+	reduced_motion = bool(cfg.get_value("video", "reduced_motion", reduced_motion))
 	master_volume = clampf(float(cfg.get_value("audio", "master", master_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
 	for action: String in MANAGED_ACTIONS:
@@ -191,6 +235,9 @@ func _save_settings() -> void:
 	cfg.set_value("privacy", "telemetry_consent_at", telemetry_consent_at)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "vsync", vsync)
+	cfg.set_value("video", "quality_preset", quality_preset)
+	cfg.set_value("video", "fps_cap", fps_cap)
+	cfg.set_value("video", "reduced_motion", reduced_motion)
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	for action: String in MANAGED_ACTIONS:

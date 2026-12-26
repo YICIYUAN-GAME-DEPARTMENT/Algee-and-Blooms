@@ -80,7 +80,7 @@ size_flags_vertical = 3
 
 [node name="Video" type="VBoxContainer" parent="Center/Panel/Content/Tabs"]
 layout_mode = 2
-theme_override_constants/separation = 28
+theme_override_constants/separation = 18
 
 [node name="FullscreenRow" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Video"]
 layout_mode = 2
@@ -109,6 +109,53 @@ text = "垂直同步"
 vertical_alignment = 1
 
 [node name="VsyncToggle" type="CheckButton" parent="Center/Panel/Content/Tabs/Video/VsyncRow"]
+layout_mode = 2
+focus_mode = 0
+
+[node name="QualityRow" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Video"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="QualityLabel" type="Label" parent="Center/Panel/Content/Tabs/Video/QualityRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "画面品质"
+vertical_alignment = 1
+
+[node name="QualityOption" type="OptionButton" parent="Center/Panel/Content/Tabs/Video/QualityRow"]
+custom_minimum_size = Vector2(300, 48)
+layout_mode = 2
+focus_mode = 0
+
+[node name="FpsCapRow" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Video"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="FpsCapLabel" type="Label" parent="Center/Panel/Content/Tabs/Video/FpsCapRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "帧率上限"
+vertical_alignment = 1
+
+[node name="FpsCapOption" type="OptionButton" parent="Center/Panel/Content/Tabs/Video/FpsCapRow"]
+custom_minimum_size = Vector2(300, 48)
+layout_mode = 2
+focus_mode = 0
+
+[node name="ReducedMotionRow" type="HBoxContainer" parent="Center/Panel/Content/Tabs/Video"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="ReducedMotionLabel" type="Label" parent="Center/Panel/Content/Tabs/Video/ReducedMotionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "减少动态效果"
+vertical_alignment = 1
+
+[node name="ReducedMotionToggle" type="CheckButton" parent="Center/Panel/Content/Tabs/Video/ReducedMotionRow"]
 layout_mode = 2
 focus_mode = 0
 

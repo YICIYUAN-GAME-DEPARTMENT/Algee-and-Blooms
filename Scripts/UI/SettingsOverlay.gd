@@ -28,11 +28,16 @@ const KEY_DISPLAY_MAP := {
 	"Enter": "Enter",
 }
 
+const FPS_LABELS: Array[String] = ["30 FPS", "60 FPS", "不限"]
+
 @onready var _dim: ColorRect = $Dim
 @onready var _panel: PanelContainer = $Center/Panel
 @onready var _tabs: TabContainer = $Center/Panel/Content/Tabs
 @onready var _fullscreen: CheckButton = $Center/Panel/Content/Tabs/Video/FullscreenRow/FullscreenToggle
 @onready var _vsync: CheckButton = $Center/Panel/Content/Tabs/Video/VsyncRow/VsyncToggle
+@onready var _quality: OptionButton = $Center/Panel/Content/Tabs/Video/QualityRow/QualityOption
+@onready var _fps_cap: OptionButton = $Center/Panel/Content/Tabs/Video/FpsCapRow/FpsCapOption
+@onready var _reduced_motion: CheckButton = $Center/Panel/Content/Tabs/Video/ReducedMotionRow/ReducedMotionToggle
 @onready var _master: HSlider = $Center/Panel/Content/Tabs/Audio/MasterRow/MasterSlider
 @onready var _master_value: Label = $Center/Panel/Content/Tabs/Audio/MasterRow/MasterValue
 @onready var _sfx: HSlider = $Center/Panel/Content/Tabs/Audio/SfxRow/SfxSlider
@@ -75,6 +80,15 @@ func _ready() -> void:
 		button.pressed.connect(_on_rebind_pressed.bind(action))
 	_fullscreen.toggled.connect(_on_fullscreen_toggled)
 	_vsync.toggled.connect(_on_vsync_toggled)
+	_quality.clear()
+	for label: String in Stage3DQuality.PRESET_LABELS:
+		_quality.add_item(label)
+	_quality.item_selected.connect(_on_quality_selected)
+	_fps_cap.clear()
+	for label: String in FPS_LABELS:
+		_fps_cap.add_item(label)
+	_fps_cap.item_selected.connect(_on_fps_cap_selected)
+	_reduced_motion.toggled.connect(_on_reduced_motion_toggled)
 	_master.value_changed.connect(_on_master_changed)
 	_sfx.value_changed.connect(_on_sfx_changed)
 	_reset_keys.pressed.connect(_on_reset_keys)
@@ -132,6 +146,10 @@ func _refresh() -> void:
 	_refreshing = true
 	_fullscreen.button_pressed = SettingsManager.fullscreen
 	_vsync.button_pressed = SettingsManager.vsync
+	_quality.select(clampi(SettingsManager.quality_preset, 0, Stage3DQuality.PRESET_LABELS.size() - 1))
+	var fps_idx := SettingsManager.FPS_CAP_OPTIONS.find(SettingsManager.fps_cap)
+	_fps_cap.select(fps_idx if fps_idx >= 0 else 1)
+	_reduced_motion.button_pressed = SettingsManager.reduced_motion
 	_master.value = roundf(SettingsManager.master_volume * 100.0)
 	_sfx.value = roundf(SettingsManager.sfx_volume * 100.0)
 	_refreshing = false
@@ -151,6 +169,25 @@ func _on_vsync_toggled(pressed: bool) -> void:
 	if _refreshing:
 		return
 	SettingsManager.set_vsync(pressed)
+
+
+func _on_quality_selected(index: int) -> void:
+	if _refreshing:
+		return
+	SettingsManager.set_quality_preset(index)
+
+
+func _on_fps_cap_selected(index: int) -> void:
+	if _refreshing:
+		return
+	if index >= 0 and index < SettingsManager.FPS_CAP_OPTIONS.size():
+		SettingsManager.set_fps_cap(SettingsManager.FPS_CAP_OPTIONS[index])
+
+
+func _on_reduced_motion_toggled(pressed: bool) -> void:
+	if _refreshing:
+		return
+	SettingsManager.set_reduced_motion(pressed)
 
 
 func _on_master_changed(value: float) -> void:
