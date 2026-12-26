@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <!-- Hand-drawn dashed charcoal survey perimeter circle (holds canonical blue petals inside) -->
+  <path d="M45 33 A58 58 0 0 1 76 22" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M94 24 A58 58 0 0 1 122 40" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M132 54 A58 58 0 0 1 138 82" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M134 100 A58 58 0 0 1 116 125" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M101 134 A58 58 0 0 1 68 137" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M51 130 A58 58 0 0 1 30 110" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M23 93 A58 58 0 0 1 26 61" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <path d="M33 45 A58 58 0 0 1 40 37" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4" stroke-linecap="round"/>
+  <!-- Tiny organic ink ticks -->
+  <circle cx="85" cy="22" r="2.2" fill="#332E29" fill-opacity="0.58"/>
+  <circle cx="136" cy="91" r="2.2" fill="#332E29" fill-opacity="0.58"/>
+  <circle cx="60" cy="134" r="2.2" fill="#332E29" fill-opacity="0.58"/>
+  <circle cx="29" cy="53" r="2.2" fill="#332E29" fill-opacity="0.58"/>
+</svg>

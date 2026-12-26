@@ -1,0 +1,116 @@
+{
+  "acts": {
+    "1": [
+      {
+        "id": "zone_01_camp",
+        "title": "林间营地",
+        "texture": "res://Art/UI/Maps/Landmarks/Act1/zone_01_camp.png",
+        "is_survey": false,
+        "rect_uv": [
+          0,
+          0.611556,
+          0.2615,
+          0.382222
+        ],
+        "center_uv": [
+          0.122215,
+          0.805043
+        ],
+        "edges": {
+          "left": true,
+          "right": false,
+          "top": false,
+          "bottom": false
+        }
+      },
+      {
+        "id": "zone_02_bridge",
+        "title": "倒木溪谷",
+        "texture": "res://Art/UI/Maps/Landmarks/Act1/zone_02_bridge.png",
+        "is_survey": false,
+        "rect_uv": [
+          0.2275,
+          0.456,
+          0.357,
+          0.405333
+        ],
+        "center_uv": [
+          0.392206,
+          0.628556
+        ],
+        "edges": {
+          "left": false,
+          "right": false,
+          "top": false,
+          "bottom": false
+        }
+      },
+      {
+        "id": "zone_03_stump",
+        "title": "古树桩林地",
+        "texture": "res://Art/UI/Maps/Landmarks/Act1/zone_03_stump.png",
+        "is_survey": false,
+        "rect_uv": [
+          0.518,
+          0.24,
+          0.315,
+          0.324444
+        ],
+        "center_uv": [
+          0.6632,
+          0.405168
+        ],
+        "edges": {
+          "left": false,
+          "right": false,
+          "top": false,
+          "bottom": false
+        }
+      },
+      {
+        "id": "zone_04_overpass",
+        "title": "断裂高架口",
+        "texture": "res://Art/UI/Maps/Landmarks/Act1/zone_04_overpass.png",
+        "is_survey": false,
+        "rect_uv": [
+          0.776,
+          0.059556,
+          0.224,
+          0.272889
+        ],
+        "center_uv": [
+          0.904835,
+          0.17677
+        ],
+        "edges": {
+          "left": false,
+          "right": true,
+          "top": false,
+          "bottom": false
+        }
+      },
+      {
+        "id": "zone_survey_glade",
+        "title": "未勘探花海",
+        "texture": "res://Art/UI/Maps/Landmarks/Act1/zone_survey_glade.png",
+        "is_survey": true,
+        "rect_uv": [
+          0.631,
+          0.526222,
+          0.314,
+          0.268444
+        ],
+        "center_uv": [
+          0.799772,
+          0.663803
+        ],
+        "edges": {
+          "left": false,
+          "right": false,
+          "top": false,
+          "bottom": false
+        }
+      }
+    ]
+  }
+}

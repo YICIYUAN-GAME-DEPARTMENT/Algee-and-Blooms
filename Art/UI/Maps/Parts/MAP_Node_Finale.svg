@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <!-- Charlie's hand-drawn charcoal double-circle emphasis mark (zero ribbon/laurel clutter) -->
+  <path d="M81 26 C112 27 134 49 133 80 C132 110 109 134 79 133 C49 132 26 108 27 78 C28 48 51 25 81 26"
+        fill="none" stroke="#332E29" stroke-opacity="0.72" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M76 18 C111 16 142 44 142 79 C142 115 114 142 80 142 C45 142 18 114 19 80 C20 53 38 30 62 21"
+        fill="none" stroke="#332E29" stroke-opacity="0.46" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

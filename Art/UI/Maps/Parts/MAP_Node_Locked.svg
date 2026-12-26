@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Quiet dashed charcoal-sepia marker for locked survey points -->
+  <circle cx="64" cy="64" r="22" fill="#F5E6D0" fill-opacity="0.22" stroke="none"/>
+  <path d="M51 46 A22 22 0 0 1 77 46" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M84 55 A22 22 0 0 1 82 77" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M72 84 A22 22 0 0 1 50 81" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M43 70 A22 22 0 0 1 45 53" fill="none" stroke="#332E29" stroke-opacity="0.68" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="4" fill="#332E29" fill-opacity="0.62"/>
+</svg>
