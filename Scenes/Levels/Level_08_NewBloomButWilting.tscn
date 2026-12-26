@@ -18,6 +18,7 @@
 script = ExtResource("1_eopan")
 level_id = 8
 level_name = "新的会凋零的花！"
+act_id = 2
 growth_step_interval_override = 3
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]

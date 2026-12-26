@@ -113,6 +113,10 @@ func build_outskirt_rim(
 	seed_salt: int
 ) -> void:
 	_state.outskirt_rim_count = 0
+	var rim_style: String = str(preset.get("rim_style", "forest_recessed"))
+	if rim_style == "elevated_overpass":
+		_build_elevated_overpass_rim(world, ground, floor_set, preset, dist_info, seed_salt)
+		return
 	var rim_paths: Dictionary = preset.get("rim_assets", {})
 	if rim_paths.is_empty():
 		return
@@ -388,6 +392,155 @@ func _spawn_rim_sprite(
 		sh.scale = Vector2(float(tex.get_width()) / 64.0 * 1.05, float(tex.get_height()) / 64.0 * 0.55)
 		sp.add_child(sh)
 	return sp
+
+
+## 第 2 幕高架凸台完整做法 A 外围封边：南缘下伸桥墩 + 镂空洞口暗路 + 外围暗化断匝道/矮楼顶/下层树冠
+func _build_elevated_overpass_rim(
+	world: Node2D,
+	ground: TileMapLayer,
+	floor_set: Dictionary,
+	preset: Dictionary,
+	dist_info: Dictionary,
+	seed_salt: int
+) -> void:
+	if floor_set.is_empty():
+		return
+	var rim_paths: Dictionary = preset.get("rim_assets", {})
+	var rim_tex: Dictionary = {}
+	for key_var: Variant in rim_paths.keys():
+		var key: String = str(key_var)
+		var path: String = str(rim_paths[key])
+		if not path.is_empty() and ResourceLoader.exists(path):
+			var loaded: Texture2D = load(path) as Texture2D
+			if loaded != null:
+				rim_tex[key] = loaded
+
+	var pier_tex: Texture2D = rim_tex.get("pier", DecorTextures.prototype_elevated_rim(_state, "pier")) as Texture2D
+	var hole_tex: Texture2D = rim_tex.get("underpass_hole", DecorTextures.prototype_elevated_rim(_state, "underpass_hole")) as Texture2D
+	var ramp_texs: Array[Texture2D] = []
+	for rk: String in ["ramp_diag_a", "ramp_diag_b"]:
+		if rim_tex.has(rk):
+			ramp_texs.append(rim_tex[rk] as Texture2D)
+	if ramp_texs.is_empty():
+		ramp_texs.append(DecorTextures.prototype_elevated_rim(_state, "ramp"))
+	var roof_texs: Array[Texture2D] = []
+	for rfk: String in ["rooftop_a", "rooftop_b"]:
+		if rim_tex.has(rfk):
+			roof_texs.append(rim_tex[rfk] as Texture2D)
+	if roof_texs.is_empty():
+		roof_texs.append(DecorTextures.prototype_elevated_rim(_state, "rooftop"))
+	var canopy_texs: Array[Texture2D] = []
+	for ck: String in ["lower_canopy_a", "lower_canopy_b"]:
+		if rim_tex.has(ck):
+			canopy_texs.append(rim_tex[ck] as Texture2D)
+	if canopy_texs.is_empty():
+		canopy_texs.append(DecorTextures.prototype_elevated_rim(_state, "lower_canopy"))
+
+	var rim_shader: Shader = DecorTextures.load_shader(_state, DecorPreset.SHADER_RIM_VOID_FADE)
+	var rim_back_mat: ShaderMaterial = null
+	if rim_shader != null and dist_info.has("tex"):
+		rim_back_mat = ShaderMaterial.new()
+		rim_back_mat.shader = rim_shader
+		rim_back_mat.set_shader_parameter("board_dist_tex", dist_info["tex"])
+		rim_back_mat.set_shader_parameter("mask_origin_world", dist_info["origin_world"])
+		rim_back_mat.set_shader_parameter("mask_size_world", dist_info["size_world"])
+		rim_back_mat.set_shader_parameter("void_color", preset.get("void_color", Color("#000000")))
+		rim_back_mat.set_shader_parameter("darken_start", 0.10)
+		rim_back_mat.set_shader_parameter("darken_end", 0.78)
+		rim_back_mat.set_shader_parameter("fade_start", 0.38)
+		rim_back_mat.set_shader_parameter("fade_end", 0.96)
+
+	var back_root: Node2D = Node2D.new()
+	back_root.name = "OutskirtRimBack"
+	back_root.z_index = -2
+	back_root.y_sort_enabled = true
+	world.add_child(back_root)
+	world.move_child(back_root, ground.get_index())
+
+	# 1. 棋盘边界统计与南缘桥墩（按连续南暴露边每 2–3 格稳健落墩）
+	var floor_keys: Array[Vector2i] = DecorPreset.sorted_cell_keys(floor_set)
+	var min_c: Vector2i = floor_keys[0]
+	var max_c: Vector2i = floor_keys[0]
+	var south_edges: Array[Vector2i] = []
+	for c: Vector2i in floor_keys:
+		min_c = Vector2i(mini(min_c.x, c.x), mini(min_c.y, c.y))
+		max_c = Vector2i(maxi(max_c.x, c.x), maxi(max_c.y, c.y))
+		if not floor_set.has(c + Vector2i.DOWN):
+			south_edges.append(c)
+
+	var pier_placed_x: Dictionary = {}
+	for c: Vector2i in south_edges:
+		var span_left: bool = floor_set.has(c + Vector2i.LEFT) and not floor_set.has(c + Vector2i.LEFT + Vector2i.DOWN)
+		var span_right: bool = floor_set.has(c + Vector2i.RIGHT) and not floor_set.has(c + Vector2i.RIGHT + Vector2i.DOWN)
+		var is_isolated_tip: bool = not span_left and not span_right
+		var on_cadence: bool = posmod(c.x - min_c.x, 3) == 1
+		if not (is_isolated_tip or on_cadence):
+			continue
+		if pier_placed_x.has(c.x) and int(pier_placed_x[c.x]) == c.y - 1:
+			continue
+		pier_placed_x[c.x] = c.y
+		var p_pos: Vector2 = GridMetrics.cell_center(c) + Vector2(0.0, float(GridMetrics.CELL_PX) * 0.42 + float(pier_tex.get_height()) * 0.42)
+		_spawn_rim_sprite(back_root, pier_tex, p_pos, Vector2.ZERO, 1.0, false, Color(0.92, 0.94, 0.95, 1.0), rim_back_mat, null, Color.TRANSPARENT)
+		_state.outskirt_rim_count += 1
+
+	# 2. 棋盘内部镂空洞口（被 3+ 邻边或对边地板包围的非地板格）：垫下层暗路阴影
+	for gy: int in range(min_c.y, max_c.y + 1):
+		for gx: int in range(min_c.x, max_c.x + 1):
+			var c: Vector2i = Vector2i(gx, gy)
+			if floor_set.has(c):
+				continue
+			var n_count: int = 0
+			var has_n: bool = floor_set.has(c + Vector2i.UP)
+			var has_s: bool = floor_set.has(c + Vector2i.DOWN)
+			var has_l: bool = floor_set.has(c + Vector2i.LEFT)
+			var has_r: bool = floor_set.has(c + Vector2i.RIGHT)
+			if has_n:
+				n_count += 1
+			if has_s:
+				n_count += 1
+			if has_l:
+				n_count += 1
+			if has_r:
+				n_count += 1
+			if n_count >= 3 or (has_n and has_s) or (has_l and has_r):
+				var h_pos: Vector2 = GridMetrics.cell_center(c)
+				_spawn_rim_sprite(back_root, hole_tex, h_pos, Vector2.ZERO, 0.88, false, Color(0.90, 0.92, 0.94, 1.0), null, null, Color.TRANSPARENT)
+				_state.outskirt_rim_count += 1
+
+	# 3. 外围暗化城市剪影（断匝道 / 矮楼顶 / 爬藤树冠，稀疏分布并通过 RimVoidFade 羽化进纯黑）
+	var cell_px: float = float(GridMetrics.CELL_PX)
+	var center_px: Vector2 = (Vector2(min_c) + Vector2(max_c + Vector2i.ONE)) * 0.5 * cell_px
+	var ring_slots: Array[Vector2] = [
+		Vector2(float(min_c.x - 2) * cell_px, float(min_c.y - 1) * cell_px),
+		Vector2(float(max_c.x + 2) * cell_px, float(min_c.y - 1) * cell_px),
+		Vector2(float(min_c.x - 2) * cell_px, float(max_c.y + 1) * cell_px),
+		Vector2(float(max_c.x + 2) * cell_px, float(max_c.y + 1) * cell_px),
+		Vector2(center_px.x - cell_px * 2.2, float(min_c.y - 2) * cell_px),
+		Vector2(center_px.x + cell_px * 2.2, float(min_c.y - 2) * cell_px),
+		Vector2(float(min_c.x - 2) * cell_px, center_px.y),
+		Vector2(float(max_c.x + 2) * cell_px, center_px.y),
+	]
+	for i: int in range(ring_slots.size()):
+		var base_p: Vector2 = ring_slots[i]
+		var jx: float = (DecorPreset.hash_01(i, min_c.x, seed_salt ^ 0x3E2A11) * 2.0 - 1.0) * 28.0
+		var jy: float = (DecorPreset.hash_01(i, max_c.y, seed_salt ^ 0x5B4C22) * 2.0 - 1.0) * 22.0
+		var pick: int = posmod(i + int(DecorPreset.hash_01(i, 7, seed_salt ^ 0x8F11) * 3.0), 3)
+		var tex: Texture2D
+		var sc: float = 1.0
+		var tint: Color = Color(0.84, 0.87, 0.88, 0.96)
+		if pick == 0:
+			tex = ramp_texs[posmod(i + seed_salt, ramp_texs.size())]
+			sc = 1.05
+		elif pick == 1:
+			tex = roof_texs[posmod(i + seed_salt, roof_texs.size())]
+			sc = 1.02
+		else:
+			tex = canopy_texs[posmod(i + seed_salt, canopy_texs.size())]
+			sc = 0.95
+			tint = Color(0.76, 0.82, 0.78, 0.94)
+		var flip_h: bool = DecorPreset.hash_01(i, 19, seed_salt ^ 0x77AA) > 0.5
+		_spawn_rim_sprite(back_root, tex, base_p + Vector2(jx, jy), Vector2.ZERO, sc, flip_h, tint, rim_back_mat, null, Color.TRANSPARENT)
+		_state.outskirt_rim_count += 1
 
 
 func build_morning_atmosphere(

@@ -15,6 +15,8 @@ var outskirt_rim_count: int = 0
 var path_blend_cells: Dictionary = {}       # Vector2i -> {mask, col, alt}
 var decal_placements: Array[Dictionary] = []  # {cell, offset, rotation, flip_h, scale, variant}
 var matched_prop_slots: Array[Dictionary] = []  # {size, origin_cell, rule_id, tex, overhang_px, flip_h, scale_var, jitter}
+var road_layout: Dictionary = {}
+var surface_zones: Dictionary = {}  # Vector2i -> "asphalt" | "curb" | "sidewalk"
 
 var dappled_mat: ShaderMaterial = null
 var motion_mats: Array[ShaderMaterial] = []
@@ -34,3 +36,5 @@ func reset_runtime_state() -> void:
 	path_blend_cells.clear()
 	decal_placements.clear()
 	matched_prop_slots.clear()
+	road_layout.clear()
+	surface_zones.clear()

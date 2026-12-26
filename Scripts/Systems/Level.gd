@@ -163,6 +163,7 @@ func _ready() -> void:
 	_bind_view_helpers()
 	_compute_board_rect()
 	grid.setup(_board_origin, _board_size)
+	_apply_act_ground_tileset()
 	_board.fill_ground_fallback(grid, _board_origin, _board_size)
 	# 阻挡墙 blob47（TerrainWall.tres 就地换源为 47 blob 图集）：用实际涂格几何
 	# 确定性重涂贴边，旧场景里按 4 角掩码存的瓦片坐标运行时自动换成 blob 列号
@@ -780,6 +781,18 @@ func _on_rating_submitted(score: int, confidence: String, notes: String) -> void
 	if _telemetry.submit_rating(score, confidence, notes, result, state.steps, _overlay.hint_used_count()):
 		if is_instance_valid(_hud):
 			_hud.set_rating_recorded(score)
+
+
+func _apply_act_ground_tileset() -> void:
+	var preset: Dictionary = DecorPreset.get_act_preset(act_id)
+	var ts_path: String = str(preset.get("ground_tileset", ""))
+	if ts_path.is_empty() or not ResourceLoader.exists(ts_path):
+		return
+	if _ground.tile_set != null and _ground.tile_set.resource_path == ts_path:
+		return
+	var ts: TileSet = load(ts_path) as TileSet
+	if ts != null:
+		_ground.tile_set = ts
 
 
 func _apply_decorator() -> void:

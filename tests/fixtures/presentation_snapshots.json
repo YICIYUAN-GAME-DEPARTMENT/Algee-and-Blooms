@@ -1152,11 +1152,11 @@
 			"views": {
 				"decorator": {
 					"decal_placement_count": 6,
-					"decal_placements_digest": "fe705b17006277901285df591515c727d9fb92adfb06de5a38e40b66ab86fa47",
+					"decal_placements_digest": "41175e4f25fc89c699e023d0a877fa4f0157c63ca83c6fe7f9d0db581d895710",
 					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-					"outskirt_rim_count": 0,
+					"outskirt_rim_count": 14,
 					"path_blend_cell_count": 15,
 					"path_blend_cells_digest": "d6f6ce11cdb5cfeeb45bb5af2b4b0dffa3bc754b75d7e0f42aab0b61e5441ef3",
 					"props_only_obstacles_active": false
@@ -1220,17 +1220,17 @@
 					"HSlider": 2,
 					"Label": 38,
 					"LineEdit": 3,
-					"Node2D": 9,
+					"Node2D": 10,
 					"OptionButton": 3,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 49,
+					"Sprite2D": 55,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11
 				},
-				"node_count": 228,
+				"node_count": 235,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1241,7 +1241,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "4d1cbfa35a3865b79900a2029c07ff2681d505882b490d6e69a991fb40f33352"
+				"world_node_digest": "1596b3fb4e82913da1b36068e7f90485fba8976300f945efddc3533df32529cf"
 			}
 		},
 		"level_04_act3_seed_195948557": {

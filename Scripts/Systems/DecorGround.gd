@@ -114,7 +114,8 @@ func build_ground_decals(
 	goal_cell: Vector2i,
 	trail_dir: Vector2i,
 	preset: Dictionary,
-	seed_salt: int
+	seed_salt: int,
+	surface_zones: Dictionary = {}
 ) -> Node2D:
 	_state.decal_placements.clear()
 
@@ -159,9 +160,14 @@ func build_ground_decals(
 	)
 
 	var placed_decal_cells: Dictionary = {}
+	var zone_map: Dictionary = preset.get("decal_zone_variants", {})
 	for c: Vector2i in sorted_floors:
 		if blocked_cells.has(c):
 			continue
+		if not surface_zones.is_empty() and not zone_map.is_empty():
+			var pre_zone: String = str(surface_zones.get(c, "sidewalk"))
+			if zone_map.has(pre_zone) and (zone_map[pre_zone] as Array).is_empty():
+				continue
 		if DecorPreset.has_adjacent_in_set([c], placed_decal_cells):
 			continue
 		var weight: float = 0.015
@@ -183,6 +189,11 @@ func build_ground_decals(
 		var ox: float = (DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x55AA1234) * 2.0 - 1.0) * 7.0
 		var oy: float = (DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x7F4A7C15) * 2.0 - 1.0) * 7.0
 		var variant: int = posmod((c.x * 73856093) ^ (c.y * 19349663) ^ seed_salt, 8)
+		if not surface_zones.is_empty() and not zone_map.is_empty():
+			var cell_zone: String = str(surface_zones.get(c, "sidewalk"))
+			var z_vars: Array = zone_map.get(cell_zone, [])
+			if not z_vars.is_empty():
+				variant = int(z_vars[posmod(variant, z_vars.size())])
 		var is_upright: bool = DecorPreset.UPRIGHT_DECAL_VARIANTS.has(variant)
 		var max_tilt: float = 0.08 if is_upright else 0.35
 		var rot: float = (DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x9E3779B9) * 2.0 - 1.0) * max_tilt
@@ -248,6 +259,7 @@ func build_wall_ao_layer(
 	var half_cell: float = float(GridMetrics.CELL_PX) * 0.5
 	var strip_half_h: float = float(strip_tex.get_height()) * 0.5
 
+	var perspective: String = str(preset.get("perspective", "recessed"))
 	for k: Variant in floor_set.keys():
 		var c: Vector2i = k as Vector2i
 		if obstacle_set.has(c):
@@ -273,16 +285,23 @@ func build_wall_ao_layer(
 					scale_y = 0.80
 					alpha_mul = 0.70
 			elif against_dropoff:
-				# 下沉空地透视：北侧坡壁落影加深，南侧前景收口柔化
-				if dir == Vector2i.UP:
-					scale_y = 0.88
-					alpha_mul = 0.64
-				elif dir == Vector2i.DOWN:
-					scale_y = 0.38
-					alpha_mul = 0.24
+				if perspective == "elevated":
+					# 高架凸台透视（往桥上看）：南侧为外露桥侧断面不叠凹坑阴影，北/东西仅极淡切边暗色
+					if dir == Vector2i.DOWN:
+						continue
+					scale_y = 0.28
+					alpha_mul = 0.16
 				else:
-					scale_y = 0.54
-					alpha_mul = 0.42
+					# 下沉空地透视：北侧坡壁落影加深，南侧前景收口柔化
+					if dir == Vector2i.UP:
+						scale_y = 0.88
+						alpha_mul = 0.64
+					elif dir == Vector2i.DOWN:
+						scale_y = 0.38
+						alpha_mul = 0.24
+					else:
+						scale_y = 0.54
+						alpha_mul = 0.42
 
 			var sp: Sprite2D = Sprite2D.new()
 			sp.texture = strip_tex
@@ -316,7 +335,8 @@ func apply_watercolor_shader(
 	board_size: Vector2i,
 	spawn_cell: Vector2i,
 	goal_cell: Vector2i,
-	seed_salt: int
+	seed_salt: int,
+	road_layout: Dictionary = {}
 ) -> void:
 	var shader: Shader = DecorTextures.load_shader(_state, DecorPreset.SHADER_BOARD_WATERCOLOR)
 	if shader == null:
@@ -332,6 +352,7 @@ func apply_watercolor_shader(
 	base_mat.set_shader_parameter("paper_scale", float(preset.get("paper_scale", 0.085)))
 	base_mat.set_shader_parameter("grass_blend_enabled", 0.0)
 	base_mat.set_shader_parameter("obs_shade_enabled", 0.0)
+	base_mat.set_shader_parameter("road_enabled", 0.0)
 
 	obstacles.material = base_mat
 	if blend_layer != null:
@@ -342,27 +363,29 @@ func apply_watercolor_shader(
 		grass_tex = load(str(preset.get("grass_seamless_tex", ""))) as Texture2D
 	var splat_active: bool = use_splat and grass_tex != null
 	var has_obs_shade: bool = not obstacle_set.is_empty()
+	var road_active: bool = bool(road_layout.get("enabled", false))
 
-	if not splat_active and not has_obs_shade:
+	if not splat_active and not has_obs_shade and not road_active:
 		ground.material = base_mat
 		_state.grass_splat_active = false
 		return
 
-	var splat_tex: ImageTexture = build_grass_splat_texture(
-		floor_set,
-		obstacle_set,
-		board_origin,
-		board_size,
-		spawn_cell,
-		goal_cell,
-		seed_salt
-	)
 	var ground_mat: ShaderMaterial = base_mat.duplicate() as ShaderMaterial
-	var splat_origin_local: Vector2 = Vector2(board_origin - Vector2i.ONE) * float(GridMetrics.CELL_PX)
-	var splat_size_local: Vector2 = Vector2(board_size + Vector2i(2, 2)) * float(GridMetrics.CELL_PX)
-	ground_mat.set_shader_parameter("splat_tex", splat_tex)
-	ground_mat.set_shader_parameter("splat_origin_world", ground.to_global(splat_origin_local))
-	ground_mat.set_shader_parameter("splat_size_world", splat_size_local * ground.global_scale.abs())
+	if splat_active or has_obs_shade:
+		var splat_tex: ImageTexture = build_grass_splat_texture(
+			floor_set,
+			obstacle_set,
+			board_origin,
+			board_size,
+			spawn_cell,
+			goal_cell,
+			seed_salt
+		)
+		var splat_origin_local: Vector2 = Vector2(board_origin - Vector2i.ONE) * float(GridMetrics.CELL_PX)
+		var splat_size_local: Vector2 = Vector2(board_size + Vector2i(2, 2)) * float(GridMetrics.CELL_PX)
+		ground_mat.set_shader_parameter("splat_tex", splat_tex)
+		ground_mat.set_shader_parameter("splat_origin_world", ground.to_global(splat_origin_local))
+		ground_mat.set_shader_parameter("splat_size_world", splat_size_local * ground.global_scale.abs())
 	if splat_active:
 		ground_mat.set_shader_parameter("grass_blend_enabled", 1.0)
 		ground_mat.set_shader_parameter("grass_tex", grass_tex)
@@ -378,7 +401,65 @@ func apply_watercolor_shader(
 		ground_mat.set_shader_parameter("obs_shade_strength", 0.36)
 	else:
 		ground_mat.set_shader_parameter("obs_shade_enabled", 0.0)
+
+	if road_active:
+		_bind_road_shader_params(ground_mat, preset, road_layout)
+
 	ground.material = ground_mat
+
+
+func _bind_road_shader_params(mat: ShaderMaterial, preset: Dictionary, road_layout: Dictionary) -> void:
+	var raw_pts: PackedVector2Array = road_layout.get("points", PackedVector2Array())
+	var raw_s: PackedFloat32Array = road_layout.get("arc_lengths", PackedFloat32Array())
+	var pt_count: int = mini(DecorRoad.MAX_POLYLINE_POINTS, raw_pts.size())
+	if pt_count < 2:
+		mat.set_shader_parameter("road_enabled", 0.0)
+		return
+
+	var padded_pts: PackedVector2Array = PackedVector2Array()
+	var padded_s: PackedFloat32Array = PackedFloat32Array()
+	padded_pts.resize(DecorRoad.MAX_POLYLINE_POINTS)
+	padded_s.resize(DecorRoad.MAX_POLYLINE_POINTS)
+	var last_pt: Vector2 = raw_pts[pt_count - 1]
+	var last_s: float = raw_s[pt_count - 1] if raw_s.size() >= pt_count else 0.0
+	for i: int in range(DecorRoad.MAX_POLYLINE_POINTS):
+		if i < pt_count:
+			padded_pts[i] = raw_pts[i]
+			padded_s[i] = raw_s[i] if i < raw_s.size() else last_s
+		else:
+			padded_pts[i] = last_pt
+			padded_s[i] = last_s
+
+	var asphalt_path: String = str(preset.get("road_asphalt_tex", ""))
+	var asphalt_tex: Texture2D = null
+	if not asphalt_path.is_empty() and ResourceLoader.exists(asphalt_path):
+		asphalt_tex = load(asphalt_path) as Texture2D
+	if asphalt_tex == null:
+		asphalt_tex = DecorTextures.prototype_asphalt(_state)
+
+	var curb_path: String = str(preset.get("road_curb_tex", ""))
+	var curb_tex: Texture2D = null
+	if not curb_path.is_empty() and ResourceLoader.exists(curb_path):
+		curb_tex = load(curb_path) as Texture2D
+	if curb_tex == null:
+		curb_tex = DecorTextures.prototype_curb(_state)
+
+	mat.set_shader_parameter("road_enabled", 1.0)
+	mat.set_shader_parameter("road_pt_count", pt_count)
+	mat.set_shader_parameter("road_pts", padded_pts)
+	mat.set_shader_parameter("road_s", padded_s)
+	mat.set_shader_parameter("road_half_width", float(road_layout.get("half_width_px", 144.0)))
+	mat.set_shader_parameter("road_curb_width", float(road_layout.get("curb_width_px", 20.0)))
+	mat.set_shader_parameter("road_lane_count", int(road_layout.get("lane_count", 2)))
+	mat.set_shader_parameter("road_lane_width", float(road_layout.get("lane_width_px", 144.0)))
+	mat.set_shader_parameter("road_asphalt_tex", asphalt_tex)
+	mat.set_shader_parameter("road_curb_tex", curb_tex)
+	mat.set_shader_parameter("road_asphalt_scale", 0.0035)
+	mat.set_shader_parameter("road_curb_len", float(preset.get("road_curb_len_px", 384.0)))
+	if road_layout.has("deck_mask_tex"):
+		mat.set_shader_parameter("road_deck_mask_tex", road_layout["deck_mask_tex"])
+		mat.set_shader_parameter("road_mask_origin_world", road_layout["mask_origin_world"])
+		mat.set_shader_parameter("road_mask_size_world", road_layout["mask_size_world"])
 
 
 func build_grass_splat_texture(

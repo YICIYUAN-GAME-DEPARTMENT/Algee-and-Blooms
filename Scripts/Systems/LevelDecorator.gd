@@ -70,11 +70,22 @@ var matched_prop_slots: Array[Dictionary]:
 		return _state.matched_prop_slots
 	set(value):
 		_state.matched_prop_slots = value
+var road_layout: Dictionary:
+	get:
+		return _state.road_layout
+	set(value):
+		_state.road_layout = value
+var surface_zones: Dictionary:
+	get:
+		return _state.surface_zones
+	set(value):
+		_state.surface_zones = value
 
 var _state: DecorState
 var _ground: DecorGround
 var _props: DecorProps
 var _atmo: DecorAtmosphere
+var _road: DecorRoad
 
 
 func _init() -> void:
@@ -82,6 +93,7 @@ func _init() -> void:
 	_ground = DecorGround.new(_state)
 	_props = DecorProps.new(_state)
 	_atmo = DecorAtmosphere.new(_state)
+	_road = DecorRoad.new()
 
 
 ## 兼容静态入口：原样转发到 DecorPreset（外部调用方无需改动）。
@@ -162,23 +174,25 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	_atmo.build_void_backdrop(level_root, world, preset)
 	var dist_info: Dictionary = _atmo.build_board_dist_texture(ground, floor_set, board_origin, board_size)
 
-	# 1. Layer 2: Splatmap 双材质草土混合（首选）或 Dual-Grid 回退
+	# 1. Layer 2: Splatmap 双材质草土混合（首选）或 Dual-Grid 回退；道路幕次计算中心线与地表分区
 	var use_splat: bool = _ground.has_grass_splat(preset)
 	var blend_layer: TileMapLayer = null
 	if not use_splat:
 		blend_layer = _ground.build_path_blend(world, ground, floor_set, obstacle_set, board_origin, board_size, preset, seed_salt)
 		if blend_layer != null:
 			blend_layer.z_index = -1
+	_state.road_layout = _road.build_road_layout(world, ground, floor_set, obstacle_set, board_origin, board_size, preset, seed_salt, special_rules)
+	_state.surface_zones = _state.road_layout.get("surface_zones", {})
 
 	# 2. Layer 3: GroundDecals + 出生点履带印 + 终点蓝花底光
-	var decals_root: Node2D = _ground.build_ground_decals(world, ground, blend_layer, floor_set, obstacle_set, blocked_decal_cells, spawn_cell, goal_cell, trail_dir, preset, seed_salt)
+	var decals_root: Node2D = _ground.build_ground_decals(world, ground, blend_layer, floor_set, obstacle_set, blocked_decal_cells, spawn_cell, goal_cell, trail_dir, preset, seed_salt, _state.surface_zones)
 	decals_root.z_index = -1
 
-	# 3. Layer 4: 有序规则多格覆盖栈 ObstacleProps（位于 Obstacles 之上）
+	# 3. Layer 4: 有序规则多格覆盖栈 ObstacleProps（位于 Obstacles 之上；道路幕次按地表分区过滤图包 A/B）
 	var obstacle_list: Array[Vector2i] = []
 	for k: Variant in obstacle_set.keys():
 		obstacle_list.append(k as Vector2i)
-	_state.matched_prop_slots = _props.match_obstacle_props(obstacle_list, seed_salt, act_id, protected_beacons, special_rules, mech_center_set)
+	_state.matched_prop_slots = _props.match_obstacle_props(obstacle_list, seed_salt, act_id, protected_beacons, special_rules, mech_center_set, _state.surface_zones)
 	_state.props_only_obstacles_active = _props.build_obstacle_props(world, obstacles, _state.matched_prop_slots, preset)
 	if _state.props_only_obstacles_active:
 		obstacles.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -188,11 +202,11 @@ func apply(level_root: Node, config: Dictionary) -> void:
 	# 4. 墙根/悬崖 2D 伪 AO（纯道具模式下跳过方形障碍 AO，改由道具自身柔和接触投影表现）
 	_ground.build_wall_ao_layer(world, decals_root, obstacles, floor_set, obstacle_set, preset, _state.props_only_obstacles_active)
 
-	# 4.5. RPG Maker 式双圈密林外围封边（贴棋盘边界生长，外缘渐暗羽化融入纯黑背景）
+	# 4.5. RPG Maker 式双圈外围封边（按幕次 rim_style 路由：密林围墙 / 高架桥墩与城市剪影）
 	_atmo.build_outskirt_rim(world, ground, obstacles, floor_set, preset, dist_info, seed_salt)
 
-	# 5. 世界空间水彩晕染 + 纸纹 Shader（Ground 叠加 Splatmap 草土混合）
-	_ground.apply_watercolor_shader(ground, obstacles, blend_layer, preset, use_splat, floor_set, obstacle_set, board_origin, board_size, spawn_cell, goal_cell, seed_salt)
+	# 5. 世界空间水彩晕染 + 纸纹 Shader（Ground 叠加 Splatmap 草土混合或中心线宽马路）
+	_ground.apply_watercolor_shader(ground, obstacles, blend_layer, preset, use_splat, floor_set, obstacle_set, board_origin, board_size, spawn_cell, goal_cell, seed_salt, _state.road_layout)
 
 	# 6. 偏色接触阴影（Algee / Charlie / Goal / Food / Mechanism）
 	_ground.apply_contact_shadows(config, preset)
@@ -262,6 +276,7 @@ func match_obstacle_props(
 	act_id: int = 1,
 	protected_beacons: Dictionary = {},
 	special_rules: Dictionary = {},
-	mech_center_set: Dictionary = {}
+	mech_center_set: Dictionary = {},
+	surface_zones: Dictionary = {}
 ) -> Array[Dictionary]:
-	return _props.match_obstacle_props(obstacle_cells, seed_salt, act_id, protected_beacons, special_rules, mech_center_set)
+	return _props.match_obstacle_props(obstacle_cells, seed_salt, act_id, protected_beacons, special_rules, mech_center_set, surface_zones)

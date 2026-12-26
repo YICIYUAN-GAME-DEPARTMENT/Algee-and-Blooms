@@ -23,7 +23,8 @@ func match_obstacle_props(
 	act_id: int = 1,
 	protected_beacons: Dictionary = {},
 	special_rules: Dictionary = {},
-	mech_center_set: Dictionary = {}
+	mech_center_set: Dictionary = {},
+	surface_zones: Dictionary = {}
 ) -> Array[Dictionary]:
 	var low_props_only: bool = bool(special_rules.get("low_props_only", false))
 	var preset: Dictionary = DecorPreset.get_act_preset(act_id)
@@ -74,7 +75,11 @@ func match_obstacle_props(
 			if not _can_place_footprint(fp, obs_set, occupied):
 				continue
 			var center_v := Vector2(c) + Vector2(0.5, 0.5)
-			var chosen_2x2: Dictionary = _pick_prop_token_bucket(pool_2x2, center_v, bucket_state, seed_salt ^ 0x1100, true)
+			var z_2x2: String = _resolve_footprint_zone(fp, surface_zones)
+			var zpool_2x2: Array = _filter_pool_by_zone(pool_2x2, z_2x2, false)
+			if zpool_2x2.is_empty():
+				continue
+			var chosen_2x2: Dictionary = _pick_prop_token_bucket(zpool_2x2, center_v, bucket_state, seed_salt ^ 0x1100, true)
 			if chosen_2x2.is_empty():
 				continue
 			_mark_occupied(fp, occupied)
@@ -108,7 +113,11 @@ func match_obstacle_props(
 			if matched_fp.is_empty():
 				continue
 			var center_l := Vector2(c) + Vector2(0.5, 0.5)
-			var chosen_l: Dictionary = _pick_prop_token_bucket(pool_l, center_l, bucket_state, seed_salt ^ 0x1500, true)
+			var z_l: String = _resolve_footprint_zone(matched_fp, surface_zones)
+			var zpool_l: Array = _filter_pool_by_zone(pool_l, z_l, false)
+			if zpool_l.is_empty():
+				continue
+			var chosen_l: Dictionary = _pick_prop_token_bucket(zpool_l, center_l, bucket_state, seed_salt ^ 0x1500, true)
 			if chosen_l.is_empty():
 				continue
 			_mark_occupied(matched_fp, occupied)
@@ -135,7 +144,11 @@ func match_obstacle_props(
 			if not _can_place_footprint(fp_3x1, obs_set, occupied):
 				continue
 			var center_3 := Vector2(c) + Vector2(1.0, 0.0)
-			var chosen_3: Dictionary = _pick_prop_token_bucket(pool_3x1, center_3, bucket_state, seed_salt ^ 0x1800, true)
+			var z_3: String = _resolve_footprint_zone(fp_3x1, surface_zones)
+			var zpool_3: Array = _filter_pool_by_zone(pool_3x1, z_3, false)
+			if zpool_3.is_empty():
+				continue
+			var chosen_3: Dictionary = _pick_prop_token_bucket(zpool_3, center_3, bucket_state, seed_salt ^ 0x1800, true)
 			if chosen_3.is_empty():
 				continue
 			_mark_occupied(fp_3x1, occupied)
@@ -174,6 +187,10 @@ func match_obstacle_props(
 			avail_2x1.append(sd)
 		if avail_2x1.is_empty():
 			continue
+		var z_2x1: String = _resolve_footprint_zone(fp_2x1, surface_zones)
+		avail_2x1 = _filter_pool_by_zone(avail_2x1, z_2x1, false)
+		if avail_2x1.is_empty():
+			continue
 		var chosen_2x1: Dictionary = _pick_prop_token_bucket(avail_2x1, center_2, bucket_state, seed_salt ^ 0x2200, true)
 		if chosen_2x1.is_empty():
 			continue
@@ -203,7 +220,11 @@ func match_obstacle_props(
 			if not _can_place_footprint(fp_1x2, obs_set, occupied):
 				continue
 			var center_v := Vector2(c) + Vector2(0.0, 0.5)
-			var chosen_v: Dictionary = _pick_prop_token_bucket(pool_1x2, center_v, bucket_state, seed_salt ^ 0x2900, true)
+			var z_1x2: String = _resolve_footprint_zone(fp_1x2, surface_zones)
+			var zpool_1x2: Array = _filter_pool_by_zone(pool_1x2, z_1x2, false)
+			if zpool_1x2.is_empty():
+				continue
+			var chosen_v: Dictionary = _pick_prop_token_bucket(zpool_1x2, center_v, bucket_state, seed_salt ^ 0x2900, true)
 			if chosen_v.is_empty():
 				continue
 			_mark_occupied(fp_1x2, occupied)
@@ -244,6 +265,8 @@ func match_obstacle_props(
 				candidates_1x1.append(t_spec)
 		if not is_mech_cell and not landmark_1x1.is_empty() and sign_count < 2:
 			candidates_1x1.append(landmark_1x1)
+		var z_1x1: String = _resolve_footprint_zone(fp_1x1, surface_zones)
+		candidates_1x1 = _filter_pool_by_zone(candidates_1x1, z_1x1, true)
 		if candidates_1x1.is_empty():
 			candidates_1x1.append(spec_1x1_fallback)
 
@@ -550,6 +573,31 @@ static func _prop_overhang_hits_beacons(origin: Vector2i, sz: Vector2i, overhang
 		if beacons.has(origin + Vector2i(-1, -1)) or beacons.has(origin + Vector2i(sz.x, -1)):
 			return true
 	return false
+
+
+static func _resolve_footprint_zone(fp: Array[Vector2i], surface_zones: Dictionary) -> String:
+	if surface_zones.is_empty() or fp.is_empty():
+		return ""
+	var first: String = str(surface_zones.get(fp[0], "sidewalk"))
+	for i: int in range(1, fp.size()):
+		var cur: String = str(surface_zones.get(fp[i], "sidewalk"))
+		if cur != first:
+			return "curb"
+	return first
+
+
+static func _filter_pool_by_zone(pool: Array, zone: String, allow_fallback: bool) -> Array:
+	if zone.is_empty() or pool.is_empty():
+		return pool
+	var matched: Array = []
+	for raw: Variant in pool:
+		var spec: Dictionary = raw as Dictionary
+		var zlist: Array = spec.get("zones", [])
+		if zlist.is_empty() or zlist.has(zone):
+			matched.append(spec)
+	if not matched.is_empty():
+		return matched
+	return pool if allow_fallback else []
 
 
 static func _footprint_hits_set(fp: Array[Vector2i], cell_set: Dictionary) -> bool:
