@@ -1,0 +1,540 @@
+class_name Board3DAssembler
+extends RefCounted
+## ============================================================================
+## Board3DAssembler — V3 轻量化 3D 棋盘组装器（贪心合并 + 暴露边界 + MultiMesh）
+## ----------------------------------------------------------------------------
+## 职责：
+##   · 提供逻辑格 (cx, cy) ↔ 3D 世界坐标 (cx, y, cy) 的唯一映射；
+##   · 地板顶面 2D 贪心矩形合并（Greedy Meshing）生成单一 ArrayMesh（1 DrawCall）；
+##   · 仅对暴露边缘与内部镂空洞口生成 3D 立面（recessed 下沉凹坑 / elevated 高架凸台）；
+##   · 静态障碍与远景剪影按品类走 MultiMeshInstance3D，并挂载贴图化光雾平面；
+##   · 管理相机 48° 正交 / 窄 FOV 透视自适应框景与显式资源释放。
+## 不负责：
+##   · 任何玩法规则判定（由 C# RuleState 唯一决定）；
+##   · 2.5D 希望阵营与供氧管道（Standee25DView / UmbilicalRibbon3D）。
+## 对外入口：cell_to_world / board_center_world / greedy_merge_rects / collect_exposed_edges
+##           build_floor_mesh / build_shell_mesh / assemble / fit_camera / dispose
+## ============================================================================
+
+const TERRAIN_SHADER := preload("res://Resources/Shaders/V3/MToonTerrain.gdshader")
+const PROP_SHADER := preload("res://Resources/Shaders/V3/MToonProp.gdshader")
+const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
+const MIST_SHADER := preload("res://Resources/Shaders/V3/AtmosMistLight.gdshader")
+
+const RECESSED_WALL_HEIGHT := 1.35
+const RECESSED_WALL_FLARE := 0.52
+const RECESSED_LIP_HEIGHT := 0.14
+const ELEVATED_DECK_DEPTH := 0.72
+const ELEVATED_PIER_BOTTOM := -7.8
+const ELEVATED_PIER_STEP := 3
+
+var _floor_mat: ShaderMaterial = null
+var _prop_mat: ShaderMaterial = null
+var _outline_mat: ShaderMaterial = null
+var _mist_mat: ShaderMaterial = null
+var _abyss_mat: StandardMaterial3D = null
+
+
+static func cell_to_world(cell: Vector2i, y: float = 0.0) -> Vector3:
+	return Vector3(float(cell.x), y, float(cell.y))
+
+
+static func board_center_world(origin: Vector2i, size: Vector2i) -> Vector3:
+	return Vector3(
+		float(origin.x) + float(maxi(size.x, 1)) * 0.5 - 0.5,
+		0.0,
+		float(origin.y) + float(maxi(size.y, 1)) * 0.5 - 0.5
+	)
+
+
+## 2D 贪心矩形合并：把相邻共面地板格合并为尽量少的极大矩形（零底面、零内部隔墙）。
+static func greedy_merge_rects(floor_cells: Array[Vector2i]) -> Array[Rect2i]:
+	var rects: Array[Rect2i] = []
+	if floor_cells.is_empty():
+		return rects
+	var cell_set: Dictionary = {}
+	var min_x: int = floor_cells[0].x
+	var max_x: int = floor_cells[0].x
+	var min_y: int = floor_cells[0].y
+	var max_y: int = floor_cells[0].y
+	for c: Vector2i in floor_cells:
+		cell_set[c] = true
+		if c.x < min_x: min_x = c.x
+		if c.x > max_x: max_x = c.x
+		if c.y < min_y: min_y = c.y
+		if c.y > max_y: max_y = c.y
+
+	var visited: Dictionary = {}
+	for y in range(min_y, max_y + 1):
+		for x in range(min_x, max_x + 1):
+			var start := Vector2i(x, y)
+			if not cell_set.has(start) or visited.has(start):
+				continue
+			var w := 1
+			while x + w <= max_x:
+				var probe := Vector2i(x + w, y)
+				if not cell_set.has(probe) or visited.has(probe):
+					break
+				w += 1
+			var h := 1
+			var can_expand := true
+			while y + h <= max_y and can_expand:
+				for dx in range(w):
+					var probe := Vector2i(x + dx, y + h)
+					if not cell_set.has(probe) or visited.has(probe):
+						can_expand = false
+						break
+				if can_expand:
+					h += 1
+			for dy in range(h):
+				for dx in range(w):
+					visited[Vector2i(x + dx, y + dy)] = true
+			rects.append(Rect2i(x, y, w, h))
+	return rects
+
+
+## 收集并 1D 合并四方向暴露边界（自动涵盖外缘与内部镂空洞口四壁）。
+static func collect_exposed_edges(floor_cells: Array[Vector2i]) -> Dictionary:
+	var cell_set: Dictionary = {}
+	for c: Vector2i in floor_cells:
+		cell_set[c] = true
+	var north_map: Dictionary = {}
+	var south_map: Dictionary = {}
+	var west_map: Dictionary = {}
+	var east_map: Dictionary = {}
+
+	for c: Vector2i in floor_cells:
+		if not cell_set.has(c + Vector2i.UP):
+			_append_coord(north_map, c.y, c.x)
+		if not cell_set.has(c + Vector2i.DOWN):
+			_append_coord(south_map, c.y + 1, c.x)
+		if not cell_set.has(c + Vector2i.LEFT):
+			_append_coord(west_map, c.x, c.y)
+		if not cell_set.has(c + Vector2i.RIGHT):
+			_append_coord(east_map, c.x + 1, c.y)
+
+	return {
+		"north": _merge_1d_runs(north_map),
+		"south": _merge_1d_runs(south_map),
+		"west": _merge_1d_runs(west_map),
+		"east": _merge_1d_runs(east_map),
+	}
+
+
+static func _append_coord(bucket: Dictionary, line: int, pos: int) -> void:
+	if not bucket.has(line):
+		var arr: Array[int] = [pos]
+		bucket[line] = arr
+	else:
+		(bucket[line] as Array[int]).append(pos)
+
+
+static func _merge_1d_runs(bucket: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var lines: Array = bucket.keys()
+	lines.sort()
+	for line_v: Variant in lines:
+		var line: int = int(line_v)
+		var coords: Array[int] = bucket[line]
+		coords.sort()
+		var run_start: int = coords[0]
+		var run_end: int = coords[0] + 1
+		for i in range(1, coords.size()):
+			var p: int = coords[i]
+			if p == run_end:
+				run_end += 1
+			elif p > run_end:
+				out.append({"line": line, "start": run_start, "end": run_end})
+				run_start = p
+				run_end = p + 1
+		out.append({"line": line, "start": run_start, "end": run_end})
+	return out
+
+
+## 根据贪心合并后的矩形列表生成单一地板顶面 ArrayMesh（朝 +Y，共面 y=0.0）。
+static func build_floor_mesh(rects: Array[Rect2i]) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var up := Vector3.UP
+	for r: Rect2i in rects:
+		var x0: float = float(r.position.x) - 0.5
+		var x1: float = float(r.end.x) - 0.5
+		var z0: float = float(r.position.y) - 0.5
+		var z1: float = float(r.end.y) - 0.5
+		_add_quad(
+			st,
+			Vector3(x0, 0.0, z0),
+			Vector3(x1, 0.0, z0),
+			Vector3(x1, 0.0, z1),
+			Vector3(x0, 0.0, z1),
+			up,
+			Vector2(x0, z0),
+			Vector2(x1, z1)
+		)
+	var mesh := st.commit()
+	return mesh if mesh != null else ArrayMesh.new()
+
+
+## 根据暴露边界生成 3D 立面壳体 ArrayMesh（recessed 下沉凹坑 / elevated 高架凸台与桥墩）。
+static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var north_runs: Array = edges.get("north", [])
+	var south_runs: Array = edges.get("south", [])
+	var west_runs: Array = edges.get("west", [])
+	var east_runs: Array = edges.get("east", [])
+
+	if perspective_mode == "elevated":
+		_build_elevated_shell(st, north_runs, south_runs, west_runs, east_runs)
+	else:
+		_build_recessed_shell(st, north_runs, south_runs, west_runs, east_runs)
+
+	var mesh := st.commit()
+	return mesh if mesh != null else ArrayMesh.new()
+
+
+static func _build_recessed_shell(
+	st: SurfaceTool,
+	north_runs: Array,
+	south_runs: Array,
+	west_runs: Array,
+	east_runs: Array
+) -> void:
+	var h := RECESSED_WALL_HEIGHT
+	var f := RECESSED_WALL_FLARE
+	var rim := 0.55
+	for seg: Dictionary in north_runs:
+		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
+		var x1: float = float(seg["end"]) - 0.5
+		var n := Vector3(0.0, f, h).normalized()
+		_add_quad(st, Vector3(x0, h, z - f), Vector3(x1, h, z - f), Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), n, Vector2(x0, 0.0), Vector2(x1, h))
+		_add_quad(st, Vector3(x0 - f, h, z - f - rim), Vector3(x1 + f, h, z - f - rim), Vector3(x1 + f, h, z - f), Vector3(x0 - f, h, z - f), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, rim))
+	for seg: Dictionary in west_runs:
+		var x: float = float(seg["line"]) - 0.5
+		var z0: float = float(seg["start"]) - 0.5
+		var z1: float = float(seg["end"]) - 0.5
+		var n := Vector3(h, f, 0.0).normalized()
+		_add_quad(st, Vector3(x - f, h, z1), Vector3(x - f, h, z0), Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), n, Vector2(z0, 0.0), Vector2(z1, h))
+		_add_quad(st, Vector3(x - f - rim, h, z0 - f), Vector3(x - f, h, z0 - f), Vector3(x - f, h, z1 + f), Vector3(x - f - rim, h, z1 + f), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+	for seg: Dictionary in east_runs:
+		var x: float = float(seg["line"]) - 0.5
+		var z0: float = float(seg["start"]) - 0.5
+		var z1: float = float(seg["end"]) - 0.5
+		var n := Vector3(-h, f, 0.0).normalized()
+		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f, h, z1), Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), n, Vector2(z0, 0.0), Vector2(z1, h))
+		_add_quad(st, Vector3(x + f, h, z0 - f), Vector3(x + f + rim, h, z0 - f), Vector3(x + f + rim, h, z1 + f), Vector3(x + f, h, z1 + f), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+	# 南侧仅做低矮收口唇 + 前裙边，避免遮挡最南行棋格
+	for seg: Dictionary in south_runs:
+		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
+		var x1: float = float(seg["end"]) - 0.5
+		var lip := RECESSED_LIP_HEIGHT
+		_add_quad(st, Vector3(x0, lip, z + 0.16), Vector3(x1, lip, z + 0.16), Vector3(x1, -0.28, z + 0.16), Vector3(x0, -0.28, z + 0.16), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, 0.42))
+		_add_quad(st, Vector3(x0, lip, z), Vector3(x1, lip, z), Vector3(x1, lip, z + 0.16), Vector3(x0, lip, z + 0.16), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, 0.16))
+
+
+static func _build_elevated_shell(
+	st: SurfaceTool,
+	north_runs: Array,
+	south_runs: Array,
+	west_runs: Array,
+	east_runs: Array
+) -> void:
+	var d := ELEVATED_DECK_DEPTH
+	for seg: Dictionary in south_runs:
+		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
+		var x1: float = float(seg["end"]) - 0.5
+		_add_quad(st, Vector3(x0, 0.0, z), Vector3(x1, 0.0, z), Vector3(x1, -d, z), Vector3(x0, -d, z), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, d))
+		# 桥墩按节律落柱（避开最窄单格重复叠加）
+		var span: int = int(seg["end"]) - int(seg["start"])
+		if span >= 2:
+			var offset: int = 0
+			while offset < span:
+				var cx: float = float(seg["start"]) + float(offset)
+				if cx + 0.35 <= x1:
+					_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.38), Vector3(0.56, d - ELEVATED_PIER_BOTTOM, 0.56))
+				offset += ELEVATED_PIER_STEP
+	for seg: Dictionary in north_runs:
+		var z: float = float(seg["line"]) - 0.5
+		var x0: float = float(seg["start"]) - 0.5
+		var x1: float = float(seg["end"]) - 0.5
+		_add_quad(st, Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), Vector3(x0, -d, z), Vector3(x1, -d, z), Vector3.FORWARD, Vector2(x0, 0.0), Vector2(x1, d))
+	for seg: Dictionary in west_runs:
+		var x: float = float(seg["line"]) - 0.5
+		var z0: float = float(seg["start"]) - 0.5
+		var z1: float = float(seg["end"]) - 0.5
+		_add_quad(st, Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), Vector3(x, -d, z1), Vector3(x, -d, z0), Vector3.LEFT, Vector2(z0, 0.0), Vector2(z1, d))
+	for seg: Dictionary in east_runs:
+		var x: float = float(seg["line"]) - 0.5
+		var z0: float = float(seg["start"]) - 0.5
+		var z1: float = float(seg["end"]) - 0.5
+		_add_quad(st, Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), Vector3(x, -d, z0), Vector3(x, -d, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, d))
+
+
+static func _add_box(st: SurfaceTool, center: Vector3, size: Vector3) -> void:
+	var h := size * 0.5
+	var x0 := center.x - h.x
+	var x1 := center.x + h.x
+	var y0 := center.y - h.y
+	var y1 := center.y + h.y
+	var z0 := center.z - h.z
+	var z1 := center.z + h.z
+	_add_quad(st, Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.BACK, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3.FORWARD, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x0, y0, z1), Vector3(x0, y0, z0), Vector3.LEFT, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3.RIGHT, Vector2(0, 0), Vector2(1, 1))
+
+
+static func _add_quad(
+	st: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+	outward_normal: Vector3,
+	uv_min: Vector2,
+	uv_max: Vector2
+) -> void:
+	var n := outward_normal.normalized()
+	var pb := b
+	var pd := d
+	# Godot 4 默认顺时针（CW）为正面：(c-a) × (b-a) 与外法线同向
+	if (c - a).cross(pb - a).dot(n) < 0.0:
+		pb = d
+		pd = b
+	var ua := Vector2(uv_min.x, uv_min.y)
+	var ub := Vector2(uv_max.x, uv_min.y)
+	var uc := Vector2(uv_max.x, uv_max.y)
+	var ud := Vector2(uv_min.x, uv_max.y)
+	if pb == d:
+		ub = Vector2(uv_min.x, uv_max.y)
+		ud = Vector2(uv_max.x, uv_min.y)
+
+	st.set_normal(n); st.set_uv(ua); st.add_vertex(a)
+	st.set_normal(n); st.set_uv(ub); st.add_vertex(pb)
+	st.set_normal(n); st.set_uv(uc); st.add_vertex(c)
+
+	st.set_normal(n); st.set_uv(ua); st.add_vertex(a)
+	st.set_normal(n); st.set_uv(uc); st.add_vertex(c)
+	st.set_normal(n); st.set_uv(ud); st.add_vertex(pd)
+
+
+## 装配完整 3D 棋盘舞台（地板 + 暴露立面 + 障碍 MultiMesh + 深渊背景 + 光雾平面）。
+func assemble(root: Node3D, config: Dictionary) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	dispose(root)
+	if root == null:
+		return {}
+
+	var floor_cells: Array[Vector2i] = []
+	floor_cells.assign(config.get("floor_cells", []))
+	var obstacle_cells: Array[Vector2i] = []
+	obstacle_cells.assign(config.get("obstacle_cells", []))
+	var origin: Vector2i = config.get("board_origin", Vector2i.ZERO)
+	var board_size: Vector2i = config.get("board_size", Vector2i(8, 8))
+	var perspective: String = str(config.get("perspective", "recessed"))
+	var shadow_tint: Color = config.get("shadow_tint", Color("#2A3328"))
+	var floor_color: Color = config.get("floor_color", Color(0.68, 0.72, 0.62) if perspective == "recessed" else Color(0.70, 0.72, 0.73))
+	var wall_color: Color = config.get("wall_color", floor_color.darkened(0.22))
+	var prop_color: Color = config.get("prop_color", Color(0.42, 0.45, 0.44))
+	var reduced_motion: bool = bool(config.get("reduced_motion", false))
+	var mist_enabled: bool = bool(config.get("enable_mist", true))
+
+	_ensure_materials(shadow_tint, floor_color, prop_color, reduced_motion)
+
+	var rects := greedy_merge_rects(floor_cells)
+	var edges := collect_exposed_edges(floor_cells)
+	var floor_mesh := build_floor_mesh(rects)
+	var shell_mesh := build_shell_mesh(edges, perspective)
+
+	var floor_node := MeshInstance3D.new()
+	floor_node.name = "FloorMesh"
+	floor_node.mesh = floor_mesh
+	floor_node.material_override = _floor_mat
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(floor_node)
+
+	var shell_mat := _floor_mat.duplicate() as ShaderMaterial
+	shell_mat.set_shader_parameter("base_color", wall_color)
+	shell_mat.set_shader_parameter("grid_line_strength", 0.0)
+	var shell_node := MeshInstance3D.new()
+	shell_node.name = "BoundaryShellMesh"
+	shell_node.mesh = shell_mesh
+	shell_node.material_override = shell_mat
+	shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(shell_node)
+
+	if not obstacle_cells.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var box := BoxMesh.new()
+		box.size = Vector3(0.84, 1.0, 0.84)
+		mm.mesh = box
+		mm.instance_count = obstacle_cells.size()
+		for i in range(obstacle_cells.size()):
+			var c: Vector2i = obstacle_cells[i]
+			var h_hash: int = absi((c.x * 73856093) ^ (c.y * 19349663))
+			var is_tall: bool = (h_hash % 5) == 0
+			var height_s: float = 1.45 if is_tall else (0.58 + float(h_hash % 3) * 0.14)
+			var xf := Transform3D(Basis.from_scale(Vector3(1.0, height_s, 1.0)), cell_to_world(c, height_s * 0.5))
+			mm.set_instance_transform(i, xf)
+			var shade: float = 0.88 if is_tall else 0.96 + float(h_hash % 3) * 0.05
+			mm.set_instance_color(i, Color(shade, shade * 1.01, shade, 1.0))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "ObstaclesMultiMesh"
+		mmi.multimesh = mm
+		mmi.material_override = _prop_mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(mmi)
+
+	var center := board_center_world(origin, board_size)
+	if perspective == "elevated":
+		var abyss := MeshInstance3D.new()
+		abyss.name = "AbyssBackdrop"
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(maxf(float(board_size.x) * 3.8, 48.0), maxf(float(board_size.y) * 3.8, 48.0))
+		abyss.mesh = plane
+		abyss.material_override = _abyss_mat
+		abyss.position = Vector3(center.x, -6.5, center.z)
+		abyss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(abyss)
+
+	if mist_enabled:
+		var mist := MeshInstance3D.new()
+		mist.name = "AtmosMistPlane"
+		var mp := PlaneMesh.new()
+		mp.size = Vector2(float(board_size.x) + 10.0, float(board_size.y) + 10.0)
+		mist.mesh = mp
+		mist.material_override = _mist_mat
+		mist.position = Vector3(center.x, 1.65 if perspective == "recessed" else -1.8, center.z)
+		mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mist)
+
+	var build_ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	var floor_tris: int = rects.size() * 2
+	var shell_tris: int = _count_mesh_tris(shell_mesh)
+	return {
+		"floor_rect_count": rects.size(),
+		"floor_tri_count": floor_tris,
+		"shell_tri_count": shell_tris,
+		"obstacle_count": obstacle_cells.size(),
+		"build_ms": build_ms,
+	}
+
+
+func update_atmosphere(reduced_motion: bool, mist_enabled: bool, root: Node3D) -> void:
+	if _mist_mat != null:
+		_mist_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+	if root != null:
+		var mist := root.get_node_or_null("AtmosMistPlane") as Node3D
+		if mist != null:
+			mist.visible = mist_enabled
+
+
+func get_shared_materials() -> Array[Material]:
+	var out: Array[Material] = []
+	for m: Material in [_floor_mat, _prop_mat, _outline_mat, _mist_mat]:
+		if m != null:
+			out.append(m)
+	return out
+
+
+## 按固定俯角（默认 48°）自适应居中框住棋盘包围盒，并预留 HUD 顶栏净空。
+static func fit_camera(
+	cam: Camera3D,
+	origin: Vector2i,
+	board_size: Vector2i,
+	viewport_size: Vector2,
+	use_orthographic: bool = true,
+	pitch_deg: float = 48.0,
+	fov_deg: float = 24.0
+) -> void:
+	if cam == null:
+		return
+	var aspect: float = maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 0.5)
+	var pitch_rad: float = deg_to_rad(pitch_deg)
+	var center := board_center_world(origin, board_size)
+	# 向北略微偏移焦点，使棋盘整体处于顶栏 HUD 下方的视觉正中
+	var target := center + Vector3(0.0, 0.0, -0.45)
+
+	var board_w := float(maxi(board_size.x, 1)) + 2.6
+	var board_d := float(maxi(board_size.y, 1)) + 2.6
+	var proj_h := board_d * sin(pitch_rad) + 1.8
+	var ortho_size := maxf(proj_h, board_w / aspect) * 1.10
+
+	cam.rotation_degrees = Vector3(-pitch_deg, 0.0, 0.0)
+	var forward := -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3(0.0, -sin(pitch_rad), -cos(pitch_rad)).normalized()
+	if use_orthographic:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = ortho_size
+		cam.near = 0.1
+		cam.far = 120.0
+		cam.position = target - forward * 30.0
+	else:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov = fov_deg
+		var dist := (ortho_size * 0.5) / maxf(tan(deg_to_rad(fov_deg * 0.5)), 0.05)
+		cam.near = 0.5
+		cam.far = maxf(dist * 3.0, 120.0)
+		cam.position = target - forward * dist
+
+
+## 显式释放由本组装器挂载的子节点，防切关与 50 次重建泄漏。
+func dispose(root: Node3D) -> void:
+	if root == null:
+		return
+	for node_name: String in ["FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh", "AbyssBackdrop", "AtmosMistPlane"]:
+		var child := root.get_node_or_null(node_name)
+		if child != null:
+			root.remove_child(child)
+			child.queue_free()
+
+
+func _ensure_materials(shadow_tint: Color, floor_color: Color, prop_color: Color, reduced_motion: bool) -> void:
+	var noise_tex := Stage3DTextures.get_seamless_noise_texture()
+	if _floor_mat == null:
+		_floor_mat = ShaderMaterial.new()
+		_floor_mat.shader = TERRAIN_SHADER
+		_floor_mat.set_shader_parameter("noise_tex", noise_tex)
+	_floor_mat.set_shader_parameter("base_color", floor_color)
+	_floor_mat.set_shader_parameter("shadow_tint", shadow_tint)
+
+	if _outline_mat == null:
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = OUTLINE_SHADER
+		_outline_mat.set_shader_parameter("outline_width", 0.022)
+		_outline_mat.set_shader_parameter("use_uv2_normal", false)
+
+	if _prop_mat == null:
+		_prop_mat = ShaderMaterial.new()
+		_prop_mat.shader = PROP_SHADER
+		_prop_mat.set_shader_parameter("struct_tex", Stage3DTextures.get_default_prop_struct_texture())
+		_prop_mat.set_shader_parameter("noise_tex", noise_tex)
+		_prop_mat.next_pass = _outline_mat
+	_prop_mat.set_shader_parameter("base_color", prop_color)
+	_prop_mat.set_shader_parameter("shadow_tint", shadow_tint)
+
+	if _mist_mat == null:
+		_mist_mat = ShaderMaterial.new()
+		_mist_mat.shader = MIST_SHADER
+		_mist_mat.set_shader_parameter("noise_tex", noise_tex)
+	_mist_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+
+	if _abyss_mat == null:
+		_abyss_mat = StandardMaterial3D.new()
+		_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_abyss_mat.albedo_color = Color(0.16, 0.21, 0.24, 1.0)
+
+
+static func _count_mesh_tris(mesh: ArrayMesh) -> int:
+	if mesh == null or mesh.get_surface_count() == 0:
+		return 0
+	var arrays := mesh.surface_get_arrays(0)
+	if arrays.is_empty():
+		return 0
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	@warning_ignore("integer_division")
+	return verts.size() / 3
