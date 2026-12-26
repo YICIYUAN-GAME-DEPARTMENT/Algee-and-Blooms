@@ -11,12 +11,12 @@ internal enum RuleEventKind
     Moved,
     Truncated,
     FoodEaten,
-    Wilted,
-    TriggeredBloom,
-    KeyCollected,
     Grew,
     Won,
     Deadlocked,
+    Wilted,
+    TriggeredBloom,
+    KeyCollected,
 }
 
 /// <summary>

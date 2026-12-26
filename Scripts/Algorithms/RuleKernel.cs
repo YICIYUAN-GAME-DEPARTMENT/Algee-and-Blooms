@@ -510,6 +510,22 @@ internal static class RuleKernel
         where TShield : struct, IShieldLookup
         where TExtra : struct, IExtraBlockedLookup
     {
+        return EvaluatePathWithKeyClosure(grid, from, to, spawn, goal, coverStep, growth, shielded, extraBlocked,
+            remainingKeys, doors, collectedCounts, out _);
+    }
+
+    /// <summary>
+    /// 与 HasPathWithKeyClosure 共用唯一实现：同时输出第 1 轮（初始锁定门集合下）的连通分量，
+    /// 供求解器缓存同一分量内所有格子的闭包可达结果。
+    /// </summary>
+    internal static bool EvaluatePathWithKeyClosure<TShield, TExtra>(GridModel grid, Cell from, Cell to, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts,
+        out HashSet<Cell> initialComponent)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        initialComponent = null;
         if (doors == null || doors.Count == 0)
         {
             return HasPath(grid, from, to, spawn, goal, coverStep, growth, shielded, extraBlocked);
@@ -521,6 +537,7 @@ internal static class RuleKernel
         var simCounts = collectedCounts != null ? new Dictionary<int, int>(collectedCounts) : new Dictionary<int, int>();
         bool[] picked = remainingKeys != null && remainingKeys.Count > 0 ? new bool[remainingKeys.Count] : Array.Empty<bool>();
         var lockedDoors = new HashSet<Cell>();
+        bool isFirstRound = true;
         while (true)
         {
             lockedDoors.Clear();
@@ -540,6 +557,14 @@ internal static class RuleKernel
                 return false;
             }
             HashSet<Cell> reached = BfsRegion(grid, from, spawn, goal, coverStep, growth, shielded, combined);
+            if (isFirstRound)
+            {
+                isFirstRound = false;
+                if (!IsBlocked(grid, from, spawn, goal, coverStep, growth, shielded, combined))
+                {
+                    initialComponent = reached;
+                }
+            }
             if (reached.Contains(to))
             {
                 return true;
@@ -570,14 +595,12 @@ internal static class RuleKernel
     }
 
     /// <summary>
-    /// 满身长时的钥匙门身长闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
-    /// 从 spawn 出发在 maxLen - 1 步半径内迭代收集可达钥匙并解锁对应门；
-    /// 一旦在不动点前触达 goal 或任一未吃食物即返回 true（未死局），否则返回 false（OutOfReach）。
+    /// 满身长时的钥匙门不动点距离图（从 spawn 出发，在 maxLen - 1 步半径内迭代收集可达钥匙并解锁门）。
+    /// 供 CanReachGoalOrFoodWithKeyClosure 与求解器距离图缓存共用唯一实现。
     /// </summary>
-    internal static bool CanReachGoalOrFoodWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
+    internal static Dictionary<Cell, int> BfsDistancesWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
         IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
-        int maxLen, IReadOnlyList<Cell> remainingFoods,
-        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        int maxLen, IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
         where TShield : struct, IShieldLookup
         where TExtra : struct, IExtraBlockedLookup
     {
@@ -602,20 +625,6 @@ internal static class RuleKernel
             }
             var combined = new CombinedExtraBlockedLookup<TExtra, ExtraBlockedSetLookup>(extraBlocked, new ExtraBlockedSetLookup(lockedDoors));
             Dictionary<Cell, int> dist = BfsDistances(grid, spawn, spawn, goal, coverStep, growth, shielded, combined);
-            if (WithinReach(dist, goal, limit))
-            {
-                return true;
-            }
-            if (remainingFoods != null)
-            {
-                for (int i = 0; i < remainingFoods.Count; i++)
-                {
-                    if (WithinReach(dist, remainingFoods[i], limit))
-                    {
-                        return true;
-                    }
-                }
-            }
             bool progressed = false;
             if (remainingKeys != null)
             {
@@ -636,9 +645,41 @@ internal static class RuleKernel
             }
             if (!progressed)
             {
-                return false;
+                return dist;
             }
         }
+    }
+
+    /// <summary>
+    /// 满身长时的钥匙门身长闭包（RuleState.CheckDeadlock 与 ExactBfsSolver.AliveAfterMove 共用唯一口径）：
+    /// 从 spawn 出发在 maxLen - 1 步半径内迭代收集可达钥匙并解锁对应门；
+    /// 一旦在不动点前触达 goal 或任一未吃食物即返回 true（未死局），否则返回 false（OutOfReach）。
+    /// </summary>
+    internal static bool CanReachGoalOrFoodWithKeyClosure<TShield, TExtra>(GridModel grid, Cell spawn, Cell goal,
+        IReadOnlyDictionary<Cell, int> coverStep, int growth, TShield shielded, TExtra extraBlocked,
+        int maxLen, IReadOnlyList<Cell> remainingFoods,
+        IReadOnlyList<KeySpec> remainingKeys, IReadOnlyList<DoorSpec> doors, IReadOnlyDictionary<int, int> collectedCounts)
+        where TShield : struct, IShieldLookup
+        where TExtra : struct, IExtraBlockedLookup
+    {
+        int limit = ReachLimit(maxLen);
+        Dictionary<Cell, int> dist = BfsDistancesWithKeyClosure(grid, spawn, goal, coverStep, growth,
+            shielded, extraBlocked, maxLen, remainingKeys, doors, collectedCounts);
+        if (WithinReach(dist, goal, limit))
+        {
+            return true;
+        }
+        if (remainingFoods != null)
+        {
+            for (int i = 0; i < remainingFoods.Count; i++)
+            {
+                if (WithinReach(dist, remainingFoods[i], limit))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // ── 静态 BFS（忽略机关时刻表；求解器预处理 / 启发式使用） ────

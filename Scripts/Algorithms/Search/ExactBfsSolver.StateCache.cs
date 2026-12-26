@@ -157,7 +157,69 @@ public partial class ExactBfsSolver : RefCounted
     private readonly List<int> _tnDepth = new();
     private readonly Dictionary<long, int> _tnMap = new();
 
+    private readonly struct DoorClosureKey : IEquatable<DoorClosureKey>
+    {
+        private readonly int _growth;
+        private readonly int _baseVersion;
+        private readonly ulong _keyMask;
+
+        public DoorClosureKey(int growth, int baseVersion, ulong keyMask)
+        {
+            _growth = growth;
+            _baseVersion = baseVersion;
+            _keyMask = keyMask;
+        }
+
+        public bool Equals(DoorClosureKey other) =>
+            _growth == other._growth && _baseVersion == other._baseVersion && _keyMask == other._keyMask;
+        public override bool Equals(object obj) => obj is DoorClosureKey other && Equals(other);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = _growth;
+                h = (h * 397) ^ _baseVersion;
+                h = (h * 397) ^ _keyMask.GetHashCode();
+                return h;
+            }
+        }
+    }
+
+    private readonly struct DoorLengthKey : IEquatable<DoorLengthKey>
+    {
+        private readonly int _growth;
+        private readonly int _baseVersion;
+        private readonly ulong _keyMask;
+        private readonly int _maxLen;
+
+        public DoorLengthKey(int growth, int baseVersion, ulong keyMask, int maxLen)
+        {
+            _growth = growth;
+            _baseVersion = baseVersion;
+            _keyMask = keyMask;
+            _maxLen = maxLen;
+        }
+
+        public bool Equals(DoorLengthKey other) =>
+            _growth == other._growth && _baseVersion == other._baseVersion
+            && _keyMask == other._keyMask && _maxLen == other._maxLen;
+        public override bool Equals(object obj) => obj is DoorLengthKey other && Equals(other);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = _growth;
+                h = (h * 397) ^ _baseVersion;
+                h = (h * 397) ^ _keyMask.GetHashCode();
+                h = (h * 397) ^ _maxLen;
+                return h;
+            }
+        }
+    }
+
     private readonly Dictionary<MechanismState, Connectivity> _connCache = new();
+    private readonly Dictionary<DoorClosureKey, Dictionary<Cell, bool>> _doorReachCache = new();
+    private readonly Dictionary<DoorLengthKey, Dictionary<Cell, int>> _doorDistCache = new();
     /// <summary>(shield 位图, A1 触发占格位图) → 版本号（同一轮搜索内双射；供 StateKey / _connCache 复用 MechanismState 键）。</summary>
     private readonly Dictionary<BlockedMasksKey, int> _shieldVersions = new();
     private int _nextShieldVersion;
@@ -278,6 +340,8 @@ public partial class ExactBfsSolver : RefCounted
         _initialLockedDoorsMask = ComputeLockedDoorsMask(0UL);
 
         _connCache.Clear();
+        _doorReachCache.Clear();
+        _doorDistCache.Clear();
         _shieldVersions.Clear();
         _shieldVersions[new BlockedMasksKey(0UL, 0UL, 0UL)] = 0;
         _nextShieldVersion = 1;
@@ -390,40 +454,85 @@ public partial class ExactBfsSolver : RefCounted
         }
         else
         {
-            var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
-            var triggered = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
-            var remainingKeys = new List<KeySpec>();
-            var collectedCounts = new Dictionary<int, int>();
-            for (int i = 0; i < _keySpecs.Count; i++)
+            int baseVersion = ShieldVersionOf(shieldedMask, triggeredCellsMask, 0UL);
+            var reachKey = new DoorClosureKey(g, baseVersion, keyMask);
+            if (!_doorReachCache.TryGetValue(reachKey, out Dictionary<Cell, bool> reachMap))
             {
-                KeySpec k = _keySpecs[i];
-                if ((keyMask & (1UL << i)) != 0UL)
-                {
-                    collectedCounts[k.KeyId] = (collectedCounts.TryGetValue(k.KeyId, out int c) ? c : 0) + 1;
-                }
-                else
-                {
-                    remainingKeys.Add(k);
-                }
+                reachMap = new Dictionary<Cell, bool>();
+                _doorReachCache[reachKey] = reachMap;
             }
-            hasPath = RuleKernel.HasPathWithKeyClosure(_grid, h, _goal, _spawn, _goal, _coverStep, g,
-                shield, triggered, remainingKeys, _doors, collectedCounts);
-            if (hasPath && trailLength >= ml)
+            List<KeySpec> remainingKeys = null;
+            Dictionary<int, int> collectedCounts = null;
+            if (!reachMap.TryGetValue(h, out hasPath))
             {
-                var remainingFoods = new List<Cell>();
-                for (int i = 0; i < _foodCells.Count; i++)
+                BuildKeyClosureInputs(keyMask, out remainingKeys, out collectedCounts);
+                var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
+                var triggered = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
+                hasPath = RuleKernel.EvaluatePathWithKeyClosure(_grid, h, _goal, _spawn, _goal, _coverStep, g,
+                    shield, triggered, remainingKeys, _doors, collectedCounts, out HashSet<Cell> initialComponent);
+                if (initialComponent != null)
                 {
-                    if ((foodMask & (1 << i)) == 0)
+                    foreach (Cell c in initialComponent)
                     {
-                        remainingFoods.Add(_foodCells[i]);
+                        reachMap[c] = hasPath;
                     }
                 }
-                goalWithinReach = RuleKernel.CanReachGoalOrFoodWithKeyClosure(_grid, _spawn, _goal, _coverStep, g,
-                    shield, triggered, ml, remainingFoods, remainingKeys, _doors, collectedCounts);
+                reachMap[h] = hasPath;
+            }
+            if (hasPath && trailLength >= ml)
+            {
+                var distKey = new DoorLengthKey(g, baseVersion, keyMask, ml);
+                if (!_doorDistCache.TryGetValue(distKey, out Dictionary<Cell, int> dist))
+                {
+                    if (remainingKeys == null)
+                    {
+                        BuildKeyClosureInputs(keyMask, out remainingKeys, out collectedCounts);
+                    }
+                    var shield = new RuleKernel.ShieldMaskLookup(_coverIndex, shieldedMask);
+                    var triggered = new RuleKernel.ExtraBlockedMaskLookup(_triggeredCellIndex, triggeredCellsMask);
+                    dist = RuleKernel.BfsDistancesWithKeyClosure(_grid, _spawn, _goal, _coverStep, g,
+                        shield, triggered, ml, remainingKeys, _doors, collectedCounts);
+                    _doorDistCache[distKey] = dist;
+                }
+                int limit = RuleKernel.ReachLimit(ml);
+                goalWithinReach = RuleKernel.WithinReach(dist, _goal, limit);
+                if (!goalWithinReach)
+                {
+                    for (int i = 0; i < _foodCells.Count; i++)
+                    {
+                        if ((foodMask & (1 << i)) != 0)
+                        {
+                            continue;
+                        }
+                        if (RuleKernel.WithinReach(dist, _foodCells[i], limit))
+                        {
+                            foodWithinReach = true;
+                            break;
+                        }
+                    }
+                }
             }
         }
         return RuleKernel.EvaluateDeadlock(false, false, true, hasPath, trailLength, ml,
             goalWithinReach, foodWithinReach) == RuleKernel.DeadlockKind.None;
+    }
+
+    private void BuildKeyClosureInputs(ulong keyMask, out List<KeySpec> remainingKeys, out Dictionary<int, int> collectedCounts)
+    {
+        remainingKeys = new List<KeySpec>();
+        collectedCounts = new Dictionary<int, int>();
+        for (int i = 0; i < _keySpecs.Count; i++)
+        {
+            KeySpec k = _keySpecs[i];
+            if ((keyMask & (1UL << i)) != 0UL)
+            {
+                collectedCounts[k.KeyId] = (collectedCounts.TryGetValue(k.KeyId, out int c) ? c : 0) + 1;
+            }
+            else
+            {
+                remainingKeys.Add(k);
+            }
+        }
     }
 
     private bool HasReachableNeighbor(Cell cell, HashSet<Cell> reachGoal)

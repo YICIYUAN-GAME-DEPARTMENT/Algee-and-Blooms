@@ -132,6 +132,15 @@ func ensure_mech_preview_layers() -> void:
 	_mech_next_layer.z_index = -1
 	if _triggered_bloom_cells_layer == null:
 		_triggered_bloom_cells_layer = world.get_node_or_null("TriggeredBloomCells") as TileMapLayer
+	if _triggered_bloom_cells_layer != null and _triggered_bloom_cells_layer.tile_set == null:
+		_triggered_bloom_cells_layer.tile_set = TERRAIN_TRIGGERED_BLOOM
+
+
+## 按需懒创建机关 A1 独立花层（不含 A1 的关卡不添加多余节点，保持 L1–L7 场景结构与快照一致）。
+func ensure_triggered_bloom_layer() -> void:
+	var world := _world
+	if _triggered_bloom_cells_layer == null:
+		_triggered_bloom_cells_layer = world.get_node_or_null("TriggeredBloomCells") as TileMapLayer
 	if _triggered_bloom_cells_layer == null:
 		_triggered_bloom_cells_layer = TileMapLayer.new()
 		_triggered_bloom_cells_layer.name = "TriggeredBloomCells"
@@ -140,6 +149,10 @@ func ensure_mech_preview_layers() -> void:
 		world.move_child(_triggered_bloom_cells_layer, _mechanism_cells_layer.get_index() + 1)
 	if _triggered_bloom_cells_layer.tile_set == null:
 		_triggered_bloom_cells_layer.tile_set = TERRAIN_TRIGGERED_BLOOM
+	_triggered_bloom_cells_layer.z_index = 0
+	_triggered_bloom_cells_layer.modulate = Color(1.0, 0.74, 0.52, 0.94)
+	_triggered_bloom_cells_layer.y_sort_enabled = true
+	_triggered_bloom_cells_layer.y_sort_origin = -18
 
 
 ## 统一 2.5D 接地 Y-Sort + 各层着色器材质安装（环境孢子由 LevelFx 随后装配）。
@@ -242,6 +255,8 @@ func sync_all_mech_layers(future_cells: Array[Vector2i], next_cells: Array[Vecto
 			_board.paint_auto(_mech_next_layer, next_cells, MECH_FRAME_NEXT)
 		sync_mech_urgency(is_urgent, reduced_motion)
 	_sync_mech_layer(claimed_cells)
+	if not triggered_claimed_cells.is_empty() and _triggered_bloom_cells_layer == null:
+		ensure_triggered_bloom_layer()
 	if _triggered_bloom_cells_layer != null:
 		if triggered_claimed_cells.is_empty():
 			_triggered_bloom_cells_layer.clear()

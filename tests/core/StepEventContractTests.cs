@@ -36,6 +36,7 @@ public partial class StepEventContractTests : Node
         TestGrowthEvents();
         TestWinAndGrowthWin();
         TestDeadlockAndGrowthDeadlock();
+        TestNewMechanicEvents();
         TestLevelStateEventBoundary();
         TestGodotDictionaryMatchesCore();
 
@@ -114,6 +115,9 @@ public partial class StepEventContractTests : Node
             RuleEventKind.Moved => "moved",
             RuleEventKind.Truncated => "truncated",
             RuleEventKind.FoodEaten => "food_eaten",
+            RuleEventKind.Wilted => "wilted",
+            RuleEventKind.TriggeredBloom => "triggered_bloom",
+            RuleEventKind.KeyCollected => "key_collected",
             RuleEventKind.Grew => "grew",
             RuleEventKind.Won => "won",
             RuleEventKind.Deadlocked => "deadlocked",
@@ -188,6 +192,15 @@ public partial class StepEventContractTests : Node
                         if (moveCount != 1 || foodCount != 0 || terminalCount != 0) orderOk = false;
                         ate = true; food = ev.Cell; foodCount++;
                         break;
+                    case RuleEventKind.Wilted:
+                        if (moveCount != 1 || growCount != 0 || terminalCount != 0) orderOk = false;
+                        break;
+                    case RuleEventKind.TriggeredBloom:
+                        if (moveCount != 1 || terminalCount != 0 || ev.AddedMechCells == null) orderOk = false;
+                        break;
+                    case RuleEventKind.KeyCollected:
+                        if (moveCount != 1 || growCount != 0 || terminalCount != 0 || ev.AddedMechCells == null) orderOk = false;
+                        break;
                     case RuleEventKind.Grew:
                         if (moveCount != 1 || growCount != 0 || terminalCount != 0) orderOk = false;
                         grew = true; added = ev.AddedMechCells; growCount++;
@@ -235,7 +248,20 @@ public partial class StepEventContractTests : Node
                 case RuleEventKind.Moved:
                 case RuleEventKind.Truncated:
                 case RuleEventKind.FoodEaten:
+                case RuleEventKind.Wilted:
                     sb.Append(ev.Cell.X).Append(',').Append(ev.Cell.Y);
+                    break;
+                case RuleEventKind.TriggeredBloom:
+                case RuleEventKind.KeyCollected:
+                    sb.Append(ev.Cell.X).Append(',').Append(ev.Cell.Y).Append(':');
+                    if (ev.AddedMechCells != null)
+                    {
+                        for (int i = 0; i < ev.AddedMechCells.Count; i++)
+                        {
+                            if (i > 0) sb.Append(',');
+                            sb.Append(ev.AddedMechCells[i].X).Append(':').Append(ev.AddedMechCells[i].Y);
+                        }
+                    }
                     break;
                 case RuleEventKind.Grew:
                     if (ev.AddedMechCells != null)
@@ -269,8 +295,31 @@ public partial class StepEventContractTests : Node
                 case "moved":
                 case "truncated":
                 case "food_eaten":
+                case "wilted":
                     Vector2I cell = d["cell"].AsVector2I();
                     sb.Append(cell.X).Append(',').Append(cell.Y);
+                    break;
+                case "triggered_bloom":
+                    Vector2I tCell = d["cell"].AsVector2I();
+                    sb.Append(tCell.X).Append(',').Append(tCell.Y).Append(':');
+                    Godot.Collections.Array tAdded = d["added_mech_cells"].AsGodotArray();
+                    for (int i = 0; i < tAdded.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        Vector2I c = tAdded[i].AsVector2I();
+                        sb.Append(c.X).Append(':').Append(c.Y);
+                    }
+                    break;
+                case "key_collected":
+                    Vector2I kCell = d["cell"].AsVector2I();
+                    sb.Append(kCell.X).Append(',').Append(kCell.Y).Append(':');
+                    Godot.Collections.Array unlocked = d["unlocked_doors"].AsGodotArray();
+                    for (int i = 0; i < unlocked.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        Vector2I c = unlocked[i].AsVector2I();
+                        sb.Append(c.X).Append(':').Append(c.Y);
+                    }
                     break;
                 case "grew":
                     Godot.Collections.Array added = d["added_mech_cells"].AsGodotArray();
@@ -304,7 +353,16 @@ public partial class StepEventContractTests : Node
                 case "moved":
                 case "truncated":
                 case "food_eaten":
+                case "wilted":
                     ok &= d.Count == 2 && d.ContainsKey("cell") && d["cell"].VariantType == Variant.Type.Vector2I;
+                    break;
+                case "triggered_bloom":
+                    ok &= d.Count == 3 && d.ContainsKey("cell") && d["cell"].VariantType == Variant.Type.Vector2I
+                          && d.ContainsKey("added_mech_cells") && d["added_mech_cells"].VariantType == Variant.Type.Array;
+                    break;
+                case "key_collected":
+                    ok &= d.Count == 3 && d.ContainsKey("cell") && d["cell"].VariantType == Variant.Type.Vector2I
+                          && d.ContainsKey("unlocked_doors") && d["unlocked_doors"].VariantType == Variant.Type.Array;
                     break;
                 case "grew":
                     ok &= d.Count == 2 && d.ContainsKey("added_mech_cells")
@@ -581,6 +639,97 @@ public partial class StepEventContractTests : Node
         RuleState.StepOutcome quietOutcome = quiet.StepCore(new Cell(1, 0));
         CheckKinds(quietOutcome, "SuppressDeadlockChecks", RuleEventKind.Moved, RuleEventKind.Grew);
         CheckOutcomeInvariants(quietOutcome, "SuppressDeadlockChecks");
+    }
+
+    // ── 6.5 新机关（B / A1 / C）事件顺序与载荷契约 ─────────────
+    private void TestNewMechanicEvents()
+    {
+        GDScript adapterScript = GD.Load<GDScript>("res://Scripts/Systems/LevelSpecAdapter.gd");
+        GDScript levelStateScript = GD.Load<GDScript>("res://Scripts/Systems/LevelState.gd");
+
+        // 机关 B：踏入未凋谢花丛 -> [moved, wilted]
+        LevelSpec bSpec = MakeSpec(4, 3, new Cell(0, 0), new Cell(3, 2), 6, 100, 2, 1);
+        bSpec.WiltingCells.Add(new Cell(1, 0));
+        var bCore = NewState(bSpec);
+        RuleState.StepOutcome bOut = bCore.StepCore(new Cell(1, 0));
+        CheckKinds(bOut, "机关B凋谢", RuleEventKind.Moved, RuleEventKind.Wilted);
+        CheckOutcomeInvariants(bOut, "机关B凋谢");
+        Check(bOut.Events[1].Cell.Equals(new Cell(1, 0)), "机关B凋谢: cell 载荷正确");
+        var bDictState = NewState(bSpec);
+        Godot.Collections.Dictionary bRes = bDictState.Step(new Vector2I(1, 0));
+        CheckStepDictContract(bRes, "Step 字典机关B", 13);
+        CheckStepDictMatchesOutcome(bOut, bRes, "机关B凋谢");
+        GodotObject bAdapter = adapterScript.Call("from_generated_json", bSpec.ToJson()).AsGodotObject();
+        GodotObject bLs = levelStateScript.New().AsGodotObject();
+        bLs.Call("setup_from_spec", bAdapter);
+        bLs.Call("start");
+        GodotObject bLsRes = bLs.Call("step", new Vector2I(1, 0)).AsGodotObject();
+        Godot.Collections.Array bEvs = bLsRes.Get("events").AsGodotArray();
+        Check(bEvs.Count == 2 && bEvs[1].AsGodotObject().Get("kind").AsInt32() == 6
+              && bEvs[1].AsGodotObject().Get("cell").AsVector2I() == new Vector2I(1, 0),
+            "GDScript StepEvent: 机关B WILTED 枚举=6 且 cell 正确");
+
+        // 机关 A1：踏入踏板 -> [moved, triggered_bloom]
+        LevelSpec aSpec = MakeSpec(5, 4, new Cell(0, 0), new Cell(4, 3), 8, 100, 2, 1);
+        aSpec.TriggeredBlooms.Add(new TriggeredBloomSpec { Trigger = new Cell(1, 0), Center = new Cell(3, 1), Level = 1 });
+        var aCore = NewState(aSpec);
+        RuleState.StepOutcome aOut = aCore.StepCore(new Cell(1, 0));
+        CheckKinds(aOut, "机关A1触发", RuleEventKind.Moved, RuleEventKind.TriggeredBloom);
+        CheckOutcomeInvariants(aOut, "机关A1触发");
+        Check(aOut.Events[1].Cell.Equals(new Cell(1, 0)) && aOut.Events[1].AddedMechCells.Count > 0,
+            "机关A1触发: 踏板 cell 与 added_mech_cells 非空");
+        var aDictState = NewState(aSpec);
+        Godot.Collections.Dictionary aRes = aDictState.Step(new Vector2I(1, 0));
+        CheckStepDictContract(aRes, "Step 字典机关A1", 13);
+        CheckStepDictMatchesOutcome(aOut, aRes, "机关A1触发");
+        GodotObject aAdapter = adapterScript.Call("from_generated_json", aSpec.ToJson()).AsGodotObject();
+        GodotObject aLs = levelStateScript.New().AsGodotObject();
+        aLs.Call("setup_from_spec", aAdapter);
+        aLs.Call("start");
+        GodotObject aLsRes = aLs.Call("step", new Vector2I(1, 0)).AsGodotObject();
+        Godot.Collections.Array aEvs = aLsRes.Get("events").AsGodotArray();
+        Check(aEvs.Count == 2 && aEvs[1].AsGodotObject().Get("kind").AsInt32() == 7
+              && aEvs[1].AsGodotObject().Get("added_mech_cells").AsGodotArray().Count == aOut.Events[1].AddedMechCells.Count,
+            "GDScript StepEvent: 机关A1 TRIGGERED_BLOOM 枚举=7 且载荷一致");
+
+        // 机关 C：第 1 把钥匙未开门 / 第 2 把钥匙解锁门 -> [moved, key_collected]
+        LevelSpec cSpec = MakeSpec(5, 3, new Cell(0, 0), new Cell(4, 2), 10, 100, 2, 1);
+        cSpec.Keys.Add(new KeySpec { Cell = new Cell(1, 0), KeyId = 1 });
+        cSpec.Keys.Add(new KeySpec { Cell = new Cell(2, 0), KeyId = 1 });
+        cSpec.Doors.Add(new DoorSpec { Cell = new Cell(4, 1), KeyId = 1, RequiredCount = 2 });
+        var cCore = NewState(cSpec);
+        RuleState.StepOutcome cOut1 = cCore.StepCore(new Cell(1, 0));
+        CheckKinds(cOut1, "机关C拾取(未开门)", RuleEventKind.Moved, RuleEventKind.KeyCollected);
+        CheckOutcomeInvariants(cOut1, "机关C拾取(未开门)");
+        Check(cOut1.Events[1].AddedMechCells.Count == 0, "机关C拾取(未开门): unlocked_doors 为空");
+        RuleState.StepOutcome cOut2 = cCore.StepCore(new Cell(1, 0));
+        CheckKinds(cOut2, "机关C拾取(开门)", RuleEventKind.Moved, RuleEventKind.KeyCollected);
+        CheckOutcomeInvariants(cOut2, "机关C拾取(开门)");
+        Check(cOut2.Events[1].AddedMechCells.Count == 1 && cOut2.Events[1].AddedMechCells[0].Equals(new Cell(4, 1)),
+            "机关C拾取(开门): unlocked_doors 含门格");
+
+        var cDictState = NewState(cSpec);
+        Godot.Collections.Dictionary cRes1 = cDictState.Step(new Vector2I(1, 0));
+        Godot.Collections.Dictionary cRes2 = cDictState.Step(new Vector2I(1, 0));
+        CheckStepDictContract(cRes1, "Step 字典机关C(1)", 13);
+        CheckStepDictContract(cRes2, "Step 字典机关C(2)", 13);
+        CheckStepDictMatchesOutcome(cOut1, cRes1, "机关C拾取(未开门)");
+        CheckStepDictMatchesOutcome(cOut2, cRes2, "机关C拾取(开门)");
+
+        GodotObject cAdapter = adapterScript.Call("from_generated_json", cSpec.ToJson()).AsGodotObject();
+        GodotObject cLs = levelStateScript.New().AsGodotObject();
+        cLs.Call("setup_from_spec", cAdapter);
+        cLs.Call("start");
+        GodotObject cLs1 = cLs.Call("step", new Vector2I(1, 0)).AsGodotObject();
+        GodotObject cLs2 = cLs.Call("step", new Vector2I(1, 0)).AsGodotObject();
+        Godot.Collections.Array cEvs1 = cLs1.Get("events").AsGodotArray();
+        Godot.Collections.Array cEvs2 = cLs2.Get("events").AsGodotArray();
+        Check(cEvs1.Count == 2 && cEvs1[1].AsGodotObject().Get("kind").AsInt32() == 8
+              && cEvs1[1].AsGodotObject().Get("unlocked_doors").AsGodotArray().Count == 0,
+            "GDScript StepEvent: 机关C KEY_COLLECTED(1) 枚举=8 且未解锁");
+        Check(cEvs2.Count == 2 && cEvs2[1].AsGodotObject().Get("kind").AsInt32() == 8
+              && cEvs2[1].AsGodotObject().Get("unlocked_doors").AsGodotArray().Count == 1,
+            "GDScript StepEvent: 机关C KEY_COLLECTED(2) 解锁门格");
     }
 
     // ── 7. GDScript LevelState 边界：snake_case → 具名 StepEvent，旧字段由事件填充 ──

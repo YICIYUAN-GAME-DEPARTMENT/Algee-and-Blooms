@@ -65,6 +65,21 @@ public partial class LevelSpecContractTests : Node
             Foods = new List<Cell> { new(1, 0), new(2, 1) },
             MechCenters = new List<Cell> { new(4, 4) },
             MechInitialLevels = new List<int> { 2 },
+            WiltingCells = new List<Cell> { new(1, 2), new(2, 2) },
+            TriggeredBlooms = new List<TriggeredBloomSpec>
+            {
+                new() { Trigger = new Cell(0, 1), Center = new Cell(5, 5), Level = 2 },
+            },
+            Keys = new List<KeySpec>
+            {
+                new() { Cell = new Cell(2, 0), KeyId = 1 },
+                new() { Cell = new Cell(3, 0), KeyId = 2 },
+            },
+            Doors = new List<DoorSpec>
+            {
+                new() { Cell = new Cell(6, 6), KeyId = 1, RequiredCount = 1 },
+                new() { Cell = new Cell(7, 6), KeyId = 2, RequiredCount = 0 },
+            },
             InitialMaxLen = 5,
             FoodLenGain = 3,
             GrowthInterval = 4,
@@ -126,6 +141,50 @@ public partial class LevelSpecContractTests : Node
         return arr;
     }
 
+    private static Godot.Collections.Array TriggeredArray(IEnumerable<TriggeredBloomSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (TriggeredBloomSpec tb in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "trigger", new Vector2I(tb.Trigger.X, tb.Trigger.Y) },
+                { "center", new Vector2I(tb.Center.X, tb.Center.Y) },
+                { "level", tb.Level },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array KeyArray(IEnumerable<KeySpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (KeySpec k in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", new Vector2I(k.Cell.X, k.Cell.Y) },
+                { "key_id", k.KeyId },
+            });
+        }
+        return arr;
+    }
+
+    private static Godot.Collections.Array DoorArray(IEnumerable<DoorSpec> items)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (DoorSpec d in items)
+        {
+            arr.Add(new Godot.Collections.Dictionary
+            {
+                { "cell", new Vector2I(d.Cell.X, d.Cell.Y) },
+                { "key_id", d.KeyId },
+                { "required_count", d.RequiredCount },
+            });
+        }
+        return arr;
+    }
+
     private LevelSpecOpsDocument LoadSceneDocument(LevelSpec spec)
     {
         var doc = new LevelSpecOpsDocument();
@@ -133,7 +192,9 @@ public partial class LevelSpecContractTests : Node
             new Vector2I(spec.Width, spec.Height), VecArray(spec.Floor), VecArray(spec.Obstacles),
             new Vector2I(spec.Spawn.X, spec.Spawn.Y), new Vector2I(spec.Goal.X, spec.Goal.Y),
             VecArray(spec.Foods), VecArray(spec.MechCenters), IntArray(spec.MechInitialLevels),
-            spec.InitialMaxLen, spec.GrowthInterval, spec.FoodLenGain, spec.MechanismCap);
+            spec.InitialMaxLen, spec.GrowthInterval, spec.FoodLenGain, spec.MechanismCap,
+            VecArray(spec.WiltingCells), TriggeredArray(spec.TriggeredBlooms),
+            KeyArray(spec.Keys), DoorArray(spec.Doors));
         Check(error == "", "LoadFromScene 应成功：" + error);
         Check(doc.Loaded, "LoadFromScene 后 Loaded=true");
         return doc;
@@ -151,6 +212,10 @@ public partial class LevelSpecContractTests : Node
         Check(!ReferenceEquals(src.Foods, clone.Foods), "Foods 新列表");
         Check(!ReferenceEquals(src.MechCenters, clone.MechCenters), "MechCenters 新列表");
         Check(!ReferenceEquals(src.MechInitialLevels, clone.MechInitialLevels), "MechInitialLevels 新列表");
+        Check(!ReferenceEquals(src.WiltingCells, clone.WiltingCells), "WiltingCells 新列表");
+        Check(!ReferenceEquals(src.TriggeredBlooms, clone.TriggeredBlooms), "TriggeredBlooms 新列表");
+        Check(!ReferenceEquals(src.Keys, clone.Keys), "Keys 新列表");
+        Check(!ReferenceEquals(src.Doors, clone.Doors), "Doors 新列表");
         Check(!ReferenceEquals(src.Tags, clone.Tags), "Tags 新列表");
         Check(!ReferenceEquals(src.TagEvidence, clone.TagEvidence), "TagEvidence 新字典");
         Check(src.Floor.Count == 3 && src.Tags.Count == 2 && src.TagEvidence.Count == 2, "源集合有数据可证伪");
@@ -160,16 +225,23 @@ public partial class LevelSpecContractTests : Node
         src.Foods[0] = new Cell(7, 7);
         src.MechCenters.Clear();
         src.MechInitialLevels[0] = 9;
+        src.WiltingCells.Add(new Cell(9, 9));
+        src.TriggeredBlooms[0].Level = 4;
+        src.Keys[0].KeyId = 99;
+        src.Doors[0].RequiredCount = 7;
         src.Tags.Add("mutated");
         src.TagEvidence["gate_sequence"] = "mutated";
         src.Name = "changed";
         src.Seed = 7;
         Check(clone.ToJson() == before, "修改源的全部集合/字段后 Clone 不受影响");
         Check(clone.Floor.Count == 3 && clone.Tags.Count == 2 && clone.TagEvidence["gate_sequence"] == "g=2", "Clone 深副本内容保持原值");
+        Check(clone.WiltingCells.Count == 2 && clone.TriggeredBlooms[0].Level == 2
+              && clone.Keys[0].KeyId == 1 && clone.Doors[0].RequiredCount == 1 && clone.Doors[1].RequiredCount == 0,
+            "Clone 新机关列表与元素深拷贝保持原值");
         Check(LevelSpecOps.Clone(null) == null, "Clone(null) 返回 null");
 
         int propCount = typeof(LevelSpec).GetProperties(BindingFlags.Public | BindingFlags.Instance).Length;
-        Check(propCount >= 26, $"LevelSpec 属性数量 {propCount} >= 26");
+        Check(propCount >= 30, $"LevelSpec 属性数量 {propCount} >= 30");
     }
 
     private void TestNormalizeAndValidate()
@@ -178,14 +250,17 @@ public partial class LevelSpecContractTests : Node
         {
             Name = null, Tier = null, GenerationSource = null, ParamSignature = null,
             Floor = null, Obstacles = null, Foods = null, MechCenters = null,
-            MechInitialLevels = null, Tags = null, TagEvidence = null,
+            MechInitialLevels = null, WiltingCells = null, TriggeredBlooms = null,
+            Keys = null, Doors = null, Tags = null, TagEvidence = null,
             Width = 11, Height = 12, InitialMaxLen = 5,
         };
         LevelSpec normalized = LevelSpecOps.Normalize(empty);
         Check(ReferenceEquals(empty, normalized), "Normalize 原地返回同一实例");
         Check(empty.Name == "" && empty.Tier == "" && empty.GenerationSource == "" && empty.ParamSignature == "", "空字符串默认值归一");
         Check(empty.Floor != null && empty.Obstacles != null && empty.Foods != null && empty.MechCenters != null, "空单元格列表归一");
-        Check(empty.MechInitialLevels != null && empty.Tags != null && empty.TagEvidence != null, "空等级/标签/证据容器归一");
+        Check(empty.MechInitialLevels != null && empty.WiltingCells != null && empty.TriggeredBlooms != null
+              && empty.Keys != null && empty.Doors != null && empty.Tags != null && empty.TagEvidence != null,
+            "空等级/新机关/标签/证据容器归一");
         Check(empty.Width == 11 && empty.Height == 12 && empty.InitialMaxLen == 5, "Normalize 不改数值");
         Check(LevelSpecOps.Validate(empty).Length == 0, "归一后的空关卡结构合法");
 
@@ -236,6 +311,10 @@ public partial class LevelSpecContractTests : Node
         Check(snapshot["seed"].AsInt64() == 1234567890123L, "快照 long seed 不丢精度");
         Check(snapshot["floor"].AsGodotArray().Count == 3, "快照 floor 数量");
         Check(snapshot["mech_initial_levels"].AsGodotArray().Count == 1, "快照 mech_initial_levels 数量");
+        Check(snapshot["wilting_cells"].AsGodotArray().Count == 2, "快照 wilting_cells 数量");
+        Check(snapshot["triggered_blooms"].AsGodotArray().Count == 1, "快照 triggered_blooms 数量");
+        Check(snapshot["keys"].AsGodotArray().Count == 2, "快照 keys 数量");
+        Check(snapshot["doors"].AsGodotArray().Count == 2, "快照 doors 数量");
         Check(snapshot["tags"].AsGodotArray().Count == 2, "快照 tags 数量");
         Check(snapshot["tag_evidence"].AsGodotDictionary()["gate_sequence"].AsString() == "g=2", "快照 tag_evidence 内容");
         LevelSpec fromSnapshot = LevelSpec.FromJson(Godot.Json.Stringify(snapshot));
@@ -272,6 +351,8 @@ public partial class LevelSpecContractTests : Node
         Check(doc.GetSpawn() == new Vector2I(0, 0) && doc.GetGoal() == new Vector2I(8, 7), "具名 getter: spawn/goal");
         Check(doc.GetFloorCells().Count == 3 && doc.GetObstacleCells().Count == 2, "具名 getter: floor/obstacles");
         Check(doc.GetMechInitialLevels().Count == 1 && doc.GetTier() == "handmade", "具名 getter: levels/tier");
+        Check(doc.GetWiltingCells().Count == 2 && doc.GetTriggeredBlooms().Count == 1
+              && doc.GetKeys().Count == 2 && doc.GetDoors().Count == 2, "具名 getter: B/A1/C 列表");
         Check(doc.GetInitialMaxLen() == 5 && doc.GetFoodLenGain() == 3 && doc.GetGrowthInterval() == 4 && doc.GetMechanismCap() == 2, "具名 getter: 规则数值");
 
         var snapshot = doc.ToDictionary();
