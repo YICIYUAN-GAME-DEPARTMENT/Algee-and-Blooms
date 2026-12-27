@@ -45,12 +45,12 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 5,
-					"decal_placements_digest": "8254270a1139120e96e63de2674cd5540b208243d89c921e0d8966e1b60bcd79",
-					"grass_splat_active": true,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-					"outskirt_rim_count": 130,
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
@@ -100,31 +100,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 11,
+					"MeshInstance3D": 15,
+					"MultiMeshInstance3D": 9,
+					"Node2D": 6,
+					"Node3D": 12,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 214,
+					"Sprite2D": 5,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 404,
+				"node_count": 224,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -135,7 +140,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "625dd0dacbb30611b7e36f24f5e9a3c98c47dfc145e8da986f31267e811a7088"
+				"world_node_digest": "f9c32b07bd3e28947fcb408c65f8254fe59cdad3d8fb713a637895e9801e420b"
 			}
 		},
 		"Level_02_petals": {
@@ -192,12 +197,12 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 7,
-					"decal_placements_digest": "9bfe8415ef95e78c29b518a20f6d5700c57127545b37db3b747300d0d75d74e3",
-					"grass_splat_active": true,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-					"outskirt_rim_count": 142,
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
@@ -247,31 +252,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 13,
+					"MeshInstance3D": 19,
+					"MultiMeshInstance3D": 9,
+					"Node2D": 8,
+					"Node3D": 14,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 240,
+					"Sprite2D": 7,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 432,
+				"node_count": 234,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -282,7 +292,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "00335a9a068913a0047d3ecb7ea4ac74e45002767e7d9991df84002f1af42d7e"
+				"world_node_digest": "1af2d21173eadb16b3d23d47b804fb7df08526a9366f04e37df9ff10e1a52ec4"
 			}
 		},
 		"Level_03_obstacles": {
@@ -339,15 +349,15 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 8,
-					"decal_placements_digest": "f0cc9e5974f66b536710f27eba17c9e4ce124c8cfbb86b01e612da5a362ac1c8",
-					"grass_splat_active": true,
-					"matched_prop_slot_count": 2,
-					"matched_prop_slots_digest": "dfe01a9d922394bc9e62da7b77316b6d6999ec464c838d1120bdd8921fada1d7",
-					"outskirt_rim_count": 150,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-					"props_only_obstacles_active": true
+					"props_only_obstacles_active": false
 				},
 				"head": {
 					"flip_h": false,
@@ -394,31 +404,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 13,
+					"MeshInstance3D": 19,
+					"MultiMeshInstance3D": 11,
+					"Node2D": 8,
+					"Node3D": 15,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 260,
+					"Sprite2D": 7,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 452,
+				"node_count": 237,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -429,7 +444,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "900782e878ab1d2bb1fb46233a323450dde5f0c5a4719ce92a123449d80a710b"
+				"world_node_digest": "301869085aaa942227f6b7e7fd051be74a54d96990a496cb4a55011dfdd58bf3"
 			}
 		},
 		"Level_04_GrowingFlowers": {
@@ -496,12 +511,12 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 12,
-					"decal_placements_digest": "405fb53f5a3ea9ec9f8417604c0d784b25de74b165a422ff0ecbf34b6af608f5",
-					"grass_splat_active": true,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-					"outskirt_rim_count": 181,
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
@@ -551,31 +566,37 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 2,
+					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 15,
+					"MeshInstance3D": 20,
+					"MultiMeshInstance3D": 9,
+					"Node2D": 10,
+					"Node3D": 16,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 321,
+					"Sprite2D": 15,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 516,
+				"node_count": 248,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -586,7 +607,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "ed2414db5a67ea0e3f8cf40ba8cf9db7dc55a99648b1f745d3fc8904602aa9dd"
+				"world_node_digest": "0b07d450167bbd9260a7ee88ede477d1afc365f853d962c38aa5138eeaaca06f"
 			}
 		},
 		"Level_05_CounterIt": {
@@ -677,15 +698,15 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 13,
-					"decal_placements_digest": "38343134d1adbe50ee8d0928227d78cc066f7d648a839937d25c1bba3a64e76b",
-					"grass_splat_active": true,
-					"matched_prop_slot_count": 18,
-					"matched_prop_slots_digest": "57052e50626579ba1e564e77fb642376c7f37e0402212efc4247efaee1ebbfd9",
-					"outskirt_rim_count": 201,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-					"props_only_obstacles_active": true
+					"props_only_obstacles_active": false
 				},
 				"head": {
 					"flip_h": false,
@@ -732,31 +753,37 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 4,
+					"CPUParticles2D": 3,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 21,
+					"MeshInstance3D": 26,
+					"MultiMeshInstance3D": 16,
+					"Node2D": 16,
+					"Node3D": 23,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 397,
+					"Sprite2D": 33,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 600,
+				"node_count": 294,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -767,7 +794,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "66cb33ebbcf1f66ba886f1cf9bf6400ebb5f0f0f3b72fdfff483368560886eef"
+				"world_node_digest": "458504f2378141378d5b0f6e7bf009b4549b89ce97b6e1d32adffd5e09190d69"
 			}
 		},
 		"Level_06_ForbiddenGrowth": {
@@ -845,15 +872,15 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 9,
-					"decal_placements_digest": "a3b350773ac3a217a458941fd3b5348216d22ec168e450ab2759ffba589ee659",
-					"grass_splat_active": true,
-					"matched_prop_slot_count": 12,
-					"matched_prop_slots_digest": "e1515b6c26b0515fdec225018923d3a6d2acba9f109ec9bfe766b1c70090d8a5",
-					"outskirt_rim_count": 241,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-					"props_only_obstacles_active": true
+					"props_only_obstacles_active": false
 				},
 				"head": {
 					"flip_h": false,
@@ -900,31 +927,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 22,
+					"MeshInstance3D": 35,
+					"MultiMeshInstance3D": 14,
+					"Node2D": 17,
+					"Node3D": 24,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 444,
+					"Sprite2D": 36,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 645,
+				"node_count": 303,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -935,7 +967,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "8b9f81d1b8f910c17477f4a99279ce4130971ac23fe16b24b7258be17fffb156"
+				"world_node_digest": "657928c4d0d3a44b29b9f223705c374930c8013e0088583fa4dc19d0b5171e5e"
 			}
 		},
 		"Level_07_RingRoad": {
@@ -1013,15 +1045,15 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 14,
-					"decal_placements_digest": "983c721d03a8e9c4bb24b990e2adb76d6f41675a5b7827ad9d03dad9e6b10714",
-					"grass_splat_active": true,
-					"matched_prop_slot_count": 31,
-					"matched_prop_slots_digest": "0f08b86959999e25930818a337b59599b1919b6cbeb93548bab74a7daa4c8e3a",
-					"outskirt_rim_count": 263,
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"grass_splat_active": false,
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+					"outskirt_rim_count": 0,
 					"path_blend_cell_count": 0,
 					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-					"props_only_obstacles_active": true
+					"props_only_obstacles_active": false
 				},
 				"head": {
 					"flip_h": false,
@@ -1068,31 +1100,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 20,
+					"MeshInstance3D": 35,
+					"MultiMeshInstance3D": 15,
+					"Node2D": 15,
+					"Node3D": 22,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 498,
+					"Sprite2D": 24,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 697,
+				"node_count": 288,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1103,7 +1140,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "f6c9c407b326c70b16420b41ae1aeaa17d7213f7aaf01a83d9884f3924ae0452"
+				"world_node_digest": "34d58293c8f7d487be88dfec6fd0fd0332eb9679dc0366a72459392117f97448"
 			}
 		},
 		"level_01_act2_seed_424242": {
@@ -1221,10 +1258,10 @@
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"MeshInstance3D": 17,
-					"MultiMeshInstance3D": 7,
+					"MeshInstance3D": 18,
+					"MultiMeshInstance3D": 9,
 					"Node2D": 6,
-					"Node3D": 10,
+					"Node3D": 12,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
@@ -1235,7 +1272,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 222,
+				"node_count": 227,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1313,14 +1350,14 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 5,
-					"decal_placements_digest": "fdeeb10f289e13b8dab58643167ac5bf84547b927730940371b7bea9c0786b6b",
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"grass_splat_active": false,
 					"matched_prop_slot_count": 0,
 					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"outskirt_rim_count": 0,
-					"path_blend_cell_count": 43,
-					"path_blend_cells_digest": "0e893de3d54c73dded3aa04fd08d0ae6a4bdaf12d32de10836892a900450fc6b",
+					"path_blend_cell_count": 0,
+					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
 				},
 				"head": {
@@ -1368,31 +1405,37 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 2,
+					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 13,
+					"MeshInstance3D": 22,
+					"MultiMeshInstance3D": 8,
+					"Node2D": 10,
+					"Node3D": 16,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 80,
+					"Sprite2D": 15,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 273,
+				"node_count": 249,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1403,7 +1446,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "05e150cd2fc747d34975ccab092ad471b4a11f3c84e52bd84d70e489a66b92b8"
+				"world_node_digest": "0b07d450167bbd9260a7ee88ede477d1afc365f853d962c38aa5138eeaaca06f"
 			}
 		},
 		"level_05_act4_low_props": {
@@ -1496,14 +1539,14 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 14,
-					"decal_placements_digest": "21cbd7b36956f050d61c955a9f40a6cb58386a92b520b46c036a8dba463380d0",
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"grass_splat_active": false,
-					"matched_prop_slot_count": 26,
-					"matched_prop_slots_digest": "5616bcfd8f27ede21f832b8d321e3e699781214c252bef16c0653112c93412c1",
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"outskirt_rim_count": 0,
-					"path_blend_cell_count": 51,
-					"path_blend_cells_digest": "beaf61669ef8aa68aff951a9050d8c6908323694dabd08a91dc5e72b684969ea",
+					"path_blend_cell_count": 0,
+					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
 				},
 				"head": {
@@ -1551,31 +1594,37 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 4,
+					"CPUParticles2D": 3,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 19,
+					"MeshInstance3D": 27,
+					"MultiMeshInstance3D": 13,
+					"Node2D": 16,
+					"Node3D": 23,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 160,
+					"Sprite2D": 33,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 361,
+				"node_count": 292,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1586,7 +1635,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "3f6b2232ab937c33f78e3963c3ad78c08cb4ddde5d7d8ab41d44508a74cb6c71"
+				"world_node_digest": "458504f2378141378d5b0f6e7bf009b4549b89ce97b6e1d32adffd5e09190d69"
 			}
 		},
 		"level_07_act4_fn_seed": {
@@ -1664,14 +1713,14 @@
 			},
 			"views": {
 				"decorator": {
-					"decal_placement_count": 17,
-					"decal_placements_digest": "a7b819e5473a153ffc0b426182742dbe7d0f7a581c1158c8610a17e96f1840e3",
+					"decal_placement_count": 0,
+					"decal_placements_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"grass_splat_active": false,
-					"matched_prop_slot_count": 42,
-					"matched_prop_slots_digest": "4335bdc6c3ed9af4de3ee1ced394e75bb9bd1637c383b67f93e3c3df1fc61fd6",
+					"matched_prop_slot_count": 0,
+					"matched_prop_slots_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
 					"outskirt_rim_count": 0,
-					"path_blend_cell_count": 38,
-					"path_blend_cells_digest": "9fb3e71d91df2c08a957d6d1a69290094b0dae18152eef89961f0bc421f26ac8",
+					"path_blend_cell_count": 0,
+					"path_blend_cells_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
 					"props_only_obstacles_active": false
 				},
 				"head": {
@@ -1719,31 +1768,36 @@
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 1,
 					"CenterContainer": 3,
 					"CheckButton": 4,
-					"ColorRect": 7,
+					"ColorRect": 5,
 					"ConfirmationDialog": 1,
 					"Control": 6,
+					"DirectionalLight3D": 1,
 					"GridContainer": 1,
 					"HBoxContainer": 23,
 					"HSeparator": 2,
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"Node2D": 18,
+					"MeshInstance3D": 36,
+					"MultiMeshInstance3D": 14,
+					"Node2D": 15,
+					"Node3D": 22,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 157,
+					"Sprite2D": 24,
 					"TabContainer": 1,
 					"TextureRect": 16,
 					"TileMapLayer": 6,
-					"VBoxContainer": 11
+					"VBoxContainer": 11,
+					"WorldEnvironment": 1
 				},
-				"node_count": 354,
+				"node_count": 288,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1754,7 +1808,7 @@
 					"visible": true,
 					"z_index": 0
 				},
-				"world_node_digest": "4b93f1e1c126e410b8b34ff170cb0d1bfdbe02993f754a57a2b2d9573bfecce3"
+				"world_node_digest": "34d58293c8f7d487be88dfec6fd0fd0332eb9679dc0366a72459392117f97448"
 			}
 		}
 	},

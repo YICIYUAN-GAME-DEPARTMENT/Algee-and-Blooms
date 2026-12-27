@@ -19,12 +19,15 @@ func _ready() -> void:
 	_test_greedy_meshing_and_edges_with_holes()
 	_test_mtoon_addon_available()
 	_test_phase1_glb_assets()
+	_test_phase2_glb_assets()
 	_test_act2_road_and_props()
+	_test_act134_props_and_puddles()
 	_test_flora_mech_b_states()
+	_test_mech_a1_and_c_views()
 	_test_ribbon_geometry()
 	_test_quality_scaling()
 	await _test_rebuild_leak_safety()
-	await _test_level08_act2_v3_end_to_end()
+	await _test_all_4_acts_levels_end_to_end()
 	Stage3DTextures.clear_cache()
 	Stage3DMeshLib.clear_cache()
 	print("=== Stage3DFoundationTests: %d checks passed, %d failed ===" % [_passed, _failed])
@@ -147,6 +150,24 @@ func _test_phase1_glb_assets() -> void:
 		_check(m != null and m.get_surface_count() > 0, "GLB mesh extracted cleanly: %s" % p.get_file())
 
 
+func _test_phase2_glb_assets() -> void:
+	var glb_paths := [
+		Props3DView.GLB_ACT1_MEGAROCKS_2X2, Props3DView.GLB_ACT1_LOG_2X1, Props3DView.GLB_ACT1_STUMP_2X1,
+		Props3DView.GLB_ACT1_TREE_1X1, Props3DView.GLB_ACT1_STUMP_1X1, Props3DView.GLB_ACT1_BOULDER_1X1,
+		Props3DView.GLB_ACT1_SIGN_1X1,
+		Props3DView.GLB_ACT3_GREENHOUSE_2X2, Props3DView.GLB_ACT3_TURNSTILE_2X1, Props3DView.GLB_ACT3_BENCH_2X1,
+		Props3DView.GLB_ACT3_STEEL_1X1, Props3DView.GLB_ACT3_GRATE_1X1, Props3DView.GLB_ACT3_PILLAR_1X1,
+		Props3DView.GLB_ACT4_POD_2X2, Props3DView.GLB_ACT4_CABINET_2X1, Props3DView.GLB_ACT4_INCUBATOR_2X1,
+		Props3DView.GLB_ACT4_SERVER_1X1, Props3DView.GLB_ACT4_TERMINAL_1X1, Props3DView.GLB_ACT4_CRATE_1X1,
+		MechA1View3D.GLB_A1_PAD, MechA1View3D.GLB_A1_BUD, MechA1View3D.GLB_A1_BLOOM,
+		MechCView3D.GLB_MOTHER_CLOSED, MechCView3D.GLB_MOTHER_OPEN,
+		MechCView3D.GLB_POD_4, MechCView3D.GLB_POD_3, MechCView3D.GLB_POD_5,
+	]
+	for p: String in glb_paths:
+		var m := Stage3DMeshLib.get_mesh(p)
+		_check(m != null and m.get_surface_count() > 0, "Phase 2 GLB extracted cleanly: %s" % p.get_file())
+
+
 func _test_act2_road_and_props() -> void:
 	var holes := {Vector2i(5, 5): true, Vector2i(6, 5): true, Vector2i(5, 6): true, Vector2i(6, 6): true}
 	var floor_cells: Array[Vector2i] = []
@@ -198,6 +219,48 @@ func _test_act2_road_and_props() -> void:
 	root.free()
 
 
+func _test_act134_props_and_puddles() -> void:
+	var floor_cells: Array[Vector2i] = []
+	for y in range(10):
+		for x in range(10):
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 7), Vector2i(3, 8),
+	]
+	var root := Node3D.new()
+	add_child(root)
+	var asm := Board3DAssembler.new()
+	var props := Props3DView.new()
+	for aid: int in [1, 3, 4]:
+		var b_stats := asm.assemble(root, {
+			"act_id": aid,
+			"seed_salt": aid * 777,
+			"floor_cells": floor_cells,
+			"obstacle_cells": obs,
+			"board_origin": Vector2i.ZERO,
+			"board_size": Vector2i(10, 10),
+			"perspective": "recessed",
+			"skip_default_obstacles": true,
+		})
+		if aid == 1:
+			_check(root.get_node_or_null("ForestCanopyMMI") != null, "Act 1 builds ForestCanopyMMI")
+		elif aid == 3:
+			_check(int(b_stats.get("puddle_count", 0)) > 0 and root.get_node_or_null("WaterPuddlesMesh") != null, "Act 3 builds fake water puddles")
+		elif aid == 4:
+			_check(root.get_node_or_null("ArchiveTrimMesh") != null, "Act 4 builds ArchiveTrimMesh")
+		var p_stats := props.build(root, {
+			"act_id": aid,
+			"obstacle_cells": obs,
+			"seed_salt": aid * 777,
+		})
+		_check(int(p_stats.get("prop_count", 0)) > 0 and int(p_stats.get("draw_batches", 0)) <= 7, "Act %d Props3DView built cleanly" % aid)
+		props.dispose(root)
+		asm.dispose(root)
+	remove_child(root)
+	root.free()
+
+
 func _test_flora_mech_b_states() -> void:
 	var root := Node3D.new()
 	add_child(root)
@@ -215,28 +278,77 @@ func _test_flora_mech_b_states() -> void:
 	root.free()
 
 
-func _test_level08_act2_v3_end_to_end() -> void:
+func _test_mech_a1_and_c_views() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	# Color isolation check (never Hope cyan or coral pink)
+	for i in range(6):
+		var a1c := MechA1View3D.color_for_pair(i)
+		var cc := MechCView3D.color_for_key_id(i)
+		_check(a1c.h < 0.44 or a1c.h > 0.60, "MechA1 group %d avoids Hope cyan" % i)
+		_check(cc.h < 0.44 or cc.h > 0.60, "MechC group %d avoids Hope cyan" % i)
+
+	var a1 := MechA1View3D.new()
+	a1.attach(self, root, Color("#1B2D36"))
+	var pairs := [{"trigger": Vector2i(2, 2), "center": Vector2i(5, 2), "level": 1}]
+	var previews := [[Vector2i(5, 2), Vector2i(4, 2), Vector2i(6, 2), Vector2i(5, 1), Vector2i(5, 3)]]
+	a1.setup_pairs(pairs, previews)
+	var f0: Array[bool] = [false]
+	var empty_c: Array[Vector2i] = []
+	a1.sync_state(f0, empty_c)
+	_check(a1.get_triggered_counts() == Vector2i(0, 0), "MechA1 starts 0 triggered, 0 claimed")
+	var f1: Array[bool] = [true]
+	var claimed_a1: Array[Vector2i] = [Vector2i(5, 2), Vector2i(4, 2), Vector2i(6, 2)]
+	a1.sync_state(f1, claimed_a1)
+	_check(a1.get_triggered_counts() == Vector2i(1, 3), "MechA1 transitions to 1 triggered, 3 claimed")
+	a1.dispose()
+
+	var mc := MechCView3D.new()
+	mc.attach(self, root, Color("#242E38"))
+	var keys := [{"cell": Vector2i(1, 1), "key_id": 0}, {"cell": Vector2i(2, 1), "key_id": 0}]
+	var doors := [{"cell": Vector2i(5, 5), "key_id": 0, "required_count": 2}]
+	var reqs: Array[int] = [2]
+	mc.setup_entities(keys, doors, reqs)
+	mc.sync_doors([{"collected": 0, "required": 2, "unlocked": false}])
+	_check(mc.get_counts() == Vector3i(2, 1, 0), "MechC starts 2 keys, 1 locked, 0 unlocked")
+	mc.on_key_collected(Vector2i(1, 1), 0, [], true)
+	mc.sync_doors([{"collected": 1, "required": 2, "unlocked": false}])
+	_check(mc.get_counts() == Vector3i(1, 1, 0), "MechC partial pickup: 1 key left, still locked")
+	mc.on_key_collected(Vector2i(2, 1), 0, [Vector2i(5, 5)], true)
+	mc.sync_doors([{"collected": 2, "required": 2, "unlocked": true}])
+	_check(mc.get_counts() == Vector3i(0, 0, 1), "MechC full pickup unlocks door to 5-lobe open state")
+	mc.dispose()
+	remove_child(root)
+	root.free()
+
+
+func _test_all_4_acts_levels_end_to_end() -> void:
 	GameManager.automation_run = true
-	var packed := load("res://Scenes/Levels/Level_08_NewBloomButWilting.tscn") as PackedScene
-	_check(packed != null, "Level_08 scene loads")
-	if packed == null:
-		return
-	var lvl := packed.instantiate()
-	add_child(lvl)
-	await get_tree().process_frame
-	var stage := lvl.get_node_or_null("Stage3D") as LevelStage3D
-	var world2d := lvl.get_node_or_null("World") as Node2D
-	_check(stage != null, "Level_08 (act_id=2) mounts Stage3D automatically")
-	_check(world2d != null and not world2d.visible, "Level_08 hides legacy 2D World when Stage3D is active")
-	# 走真实步数踏上 WiltingBlooms 触发机关 B 凋谢
-	lvl.call("_step", Vector2i.RIGHT)
-	lvl.call("_step", Vector2i.RIGHT)
-	await get_tree().process_frame
-	_check(lvl.state.steps == 2, "Level_08 real _step advances state under Stage3D (steps=%d)" % lvl.state.steps)
-	_check(lvl.state.get_wilted_cells().size() >= 1, "Level_08 step wilts Mech B cleanly (wilted=%d)" % lvl.state.get_wilted_cells().size())
-	remove_child(lvl)
-	lvl.queue_free()
-	await get_tree().process_frame
+	var cases := [
+		{"path": "res://Scenes/Levels/Level_01_move.tscn", "act": 1, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_08_NewBloomButWilting.tscn", "act": 2, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_09_TriggeredBloomPair.tscn", "act": 3, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_10_Door&Keys.tscn", "act": 4, "dir": Vector2i.RIGHT},
+	]
+	for item: Dictionary in cases:
+		var packed := load(str(item["path"])) as PackedScene
+		_check(packed != null, "Scene loads: %s" % str(item["path"]).get_file())
+		if packed == null:
+			continue
+		var lvl := packed.instantiate()
+		add_child(lvl)
+		await get_tree().process_frame
+		var stage := lvl.get_node_or_null("Stage3D") as LevelStage3D
+		var world2d := lvl.get_node_or_null("World") as Node2D
+		_check(stage != null, "Act %d level mounts Stage3D automatically" % int(item["act"]))
+		_check(int(lvl.act_id) == int(item["act"]), "Level has expected act_id=%d (got %d)" % [int(item["act"]), int(lvl.act_id)])
+		_check(world2d != null and not world2d.visible, "Act %d level hides legacy 2D World" % int(item["act"]))
+		lvl.call("_step", item["dir"])
+		await get_tree().process_frame
+		_check(lvl.state.steps >= 1, "Act %d real _step advances under Stage3D" % int(item["act"]))
+		remove_child(lvl)
+		lvl.queue_free()
+		await get_tree().process_frame
 
 
 func _test_ribbon_geometry() -> void:

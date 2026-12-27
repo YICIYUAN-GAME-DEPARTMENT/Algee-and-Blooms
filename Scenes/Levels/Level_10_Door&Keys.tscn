@@ -20,6 +20,7 @@
 script = ExtResource("1_wpku7")
 level_id = 10
 level_name = "门？"
+act_id = 4
 
 [node name="World" type="Node2D" parent="." unique_id=2088720049]
 

@@ -401,7 +401,7 @@ func _place_player() -> void:
 
 
 func _use_v3_stage() -> bool:
-	return act_id == 2
+	return true
 
 
 func _is_reduced_motion() -> bool:
@@ -462,11 +462,16 @@ func _sync_triggered_blooms(update_previews: bool = false) -> void:
 	if _triggered_bloom_pairs.is_empty():
 		return
 	_actor_view.ensure_triggered_bloom_layer()
+	var flags: Array[bool] = []
 	for i in _triggered_bloom_pairs.size():
 		var pair: TriggeredBloomPair = _triggered_bloom_pairs[i]
 		if update_previews:
 			pair.set_runtime_preview_cells(state.get_triggered_preview_cells(i))
-		pair.set_triggered(state.is_triggered_index(i))
+		var trig := state.is_triggered_index(i)
+		pair.set_triggered(trig)
+		flags.append(trig)
+	if _stage3d != null:
+		_stage3d.sync_triggered_blooms(flags, state.get_triggered_claimed_cells())
 
 
 ## 同步钥匙与门（机关 C）的锁定/解锁态与多钥匙进度显示。
@@ -476,13 +481,18 @@ func _sync_doors() -> void:
 	var locked_set := {}
 	for c: Vector2i in state.get_locked_door_cells():
 		locked_set[c] = true
+	var states_3d: Array[Dictionary] = []
 	for i in _doors.size():
 		var door: DoorEntity = _doors[i]
 		var collected := state.get_collected_key_count(door.key_id)
 		var req := state.get_door_required_count(i)
 		if req <= 0:
 			req = maxi(door.required_count, 1)
-		door.set_door_state(collected, req, not locked_set.has(door.cell))
+		var unlocked := not locked_set.has(door.cell)
+		door.set_door_state(collected, req, unlocked)
+		states_3d.append({"collected": collected, "required": req, "unlocked": unlocked})
+	if _stage3d != null:
+		_stage3d.sync_doors(states_3d)
 
 
 ## 同步玩家视觉（身体瓦片/头尾 Sprite）后刷新遮挡揭示。
@@ -510,6 +520,8 @@ func _pop_mech_cells(cells: Array) -> void:
 
 
 func _pop_triggered_cells(cells: Array) -> void:
+	if _stage3d != null:
+		return
 	_fx.pop_mech_cells(cells, GameManager.balance.grow_anim_sec, _is_reduced_motion(),
 			_actor_view.triggered_bloom_cells_layer(),
 			Color(0.98, 0.60, 0.34, 0.94), Color(1.0, 0.85, 0.64, 0.0), Color(1.25, 0.92, 0.74, 0.0))
@@ -622,16 +634,23 @@ func _step(dir: Vector2i) -> void:
 				hud_updated = true
 				_hud.pulse_length_gain()
 			LevelState.StepEvent.Kind.KEY_COLLECTED:
+				var picked_key_id := LevelStage3D.find_key_id(_keys, event.cell)
 				var key_col := _fx.remove_key_node(_keys, event.cell, _is_reduced_motion())
+				if _stage3d != null:
+					_stage3d.on_key_collected(event.cell, picked_key_id, event.unlocked_doors, _is_reduced_motion())
 				_sync_doors()
 				if not event.unlocked_doors.is_empty():
 					_sync_all_mech_layers()
-					_fx.play_door_unlock_fx(event.unlocked_doors, key_col, _is_reduced_motion())
+					if _stage3d == null:
+						_fx.play_door_unlock_fx(event.unlocked_doors, key_col, _is_reduced_motion())
 			LevelState.StepEvent.Kind.WILTED:
 				_apply_wilted_fx(event.cell)
 			LevelState.StepEvent.Kind.TRIGGERED_BLOOM:
 				_sync_triggered_blooms()
 				_sync_all_mech_layers()
+				if _stage3d != null:
+					var pi := LevelStage3D.find_triggered_pair_index(_triggered_bloom_pairs, event.cell, state.head)
+					_stage3d.on_triggered_bloom(pi, event.added_mech_cells, _is_reduced_motion())
 				_pop_triggered_cells(event.added_mech_cells)
 			LevelState.StepEvent.Kind.GREW:
 				if not hud_updated:
@@ -929,7 +948,7 @@ func _init_v3_stage() -> void:
 		_stage3d = LevelStage3D.new()
 		add_child(_stage3d)
 		move_child(_stage3d, 0)
-	_stage3d.setup_stage({
+	var stage_cfg := {
 		"act_id": act_id,
 		"floor_cells": floor_cells,
 		"obstacle_cells": obstacle_cells,
@@ -942,10 +961,14 @@ func _init_v3_stage() -> void:
 		"seed_salt": int(seed_info["seed"]),
 		"special_rules": seed_info["rules"],
 		"reduced_motion": _is_reduced_motion(),
-	})
+	}
+	stage_cfg.merge(LevelStage3D.pack_a1_c_config(_triggered_bloom_pairs, _keys, _doors, state), true)
+	_stage3d.setup_stage(stage_cfg)
 	_sync_all_mech_layers()
 	_sync_mech_levels()
 	_sync_wilting_blooms()
+	_sync_triggered_blooms()
+	_sync_doors()
 
 
 func _update_prop_occlusion() -> void:
