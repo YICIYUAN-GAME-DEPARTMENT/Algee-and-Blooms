@@ -258,7 +258,22 @@ func set_reduced_motion(enabled: bool) -> void:
 		_material.set_shader_parameter("reduced_motion", 1.0 if enabled else 0.0)
 
 
-## 折返截断时生成截去段的临时 3D 残管，执行 0.20s 微抬 + Dither 化光消散后自动销毁。
+## 拾取充能花瓣时沿管道自阿吉端(1)流向查理端(0)的明亮希望青脉冲波。
+func play_recharge_wave(reduced_motion: bool) -> void:
+	if reduced_motion or _mesh_node == null or not is_instance_valid(_mesh_node) or _material == null:
+		return
+	var tw := _mesh_node.create_tween()
+	tw.tween_method(func(v: float) -> void:
+		if is_instance_valid(_material):
+			_material.set_shader_parameter("recharge_wave", v)
+	, 1.08, -0.10, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(_material):
+			_material.set_shader_parameter("recharge_wave", -1.0)
+	)
+
+
+## 折返截断时生成截去段的临时 3D 残管 + 断口青白泄压气雾粒子环，执行 0.20s 消散后自动销毁。
 func spawn_truncation_dissolve(
 	host: Node,
 	parent: Node3D,
@@ -287,16 +302,34 @@ func spawn_truncation_dissolve(
 	ghost.material_override = mat
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ghost)
-	var tw := host.create_tween().set_parallel(true)
+	var tw := ghost.create_tween().set_parallel(true)
 	tw.tween_property(ghost, "position:y", 0.14, DISSOLVE_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(a: float) -> void:
 		if is_instance_valid(mat):
 			mat.set_shader_parameter("pipe_alpha", a)
 	, 0.95, 0.0, DISSOLVE_SEC)
-	tw.chain().tween_callback(func() -> void:
-		if is_instance_valid(ghost):
-			ghost.queue_free()
-	)
+	tw.chain().tween_callback(ghost.queue_free)
+
+	# 断口处 8 粒青白泄压气雾微粒环向爆发
+	var cut_pos := Board3DAssembler.cell_to_world(cut_trail[0], PIPE_CENTER_Y + 0.06)
+	var mist_mesh := SphereMesh.new()
+	mist_mesh.radius = 0.055; mist_mesh.height = 0.11; mist_mesh.radial_segments = 6; mist_mesh.rings = 3
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.albedo_color = Color("#9CF0FA")
+	for i in range(8):
+		var ang := TAU * float(i) / 8.0 + 0.2
+		var p := MeshInstance3D.new()
+		p.mesh = mist_mesh
+		p.material_override = mist_mat
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.position = cut_pos
+		parent.add_child(p)
+		var dst := cut_pos + Vector3(cos(ang) * 0.42, 0.20 + float(i % 2) * 0.10, sin(ang) * 0.42)
+		var ptw := p.create_tween().set_parallel(true)
+		ptw.tween_property(p, "position", dst, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_property(p, "scale", Vector3.ONE * 0.01, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		ptw.chain().tween_callback(p.queue_free)
 
 
 func get_material() -> Material:

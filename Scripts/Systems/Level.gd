@@ -616,6 +616,8 @@ func _step(dir: Vector2i) -> void:
 	var prev_head := state.head
 	var res := state.step(dir)
 	if res.events.is_empty():
+		if _stage3d != null:
+			_stage3d.on_rejected_move(dir, _is_reduced_motion())
 		_play_rejected_move_fx(dir)
 		return
 	_telemetry.record_move(_dir_char(dir))
@@ -726,6 +728,8 @@ func _win() -> void:
 	if finished or _failed:
 		return
 	finished = true
+	if _stage3d != null:
+		_stage3d.on_win(_is_reduced_motion())
 	_fx.play_win_fx(_goal, _is_reduced_motion())
 	_telemetry.finalize("win", state.steps, _overlay.hint_used_count())
 	if not generated_active:

@@ -30,6 +30,7 @@ var _road := Road3DBuilder.new()
 var _water := WaterTopology3D.new()
 var _fracture := HoleFracture3D.new()
 var _decals := GroundDecals3D.new()
+var _atmosphere := StageAtmosphere3D.new()
 var _props := Props3DView.new()
 var _flora := Flora3DView.new()
 var _mech_a1 := MechA1View3D.new()
@@ -60,6 +61,7 @@ func _process(delta: float) -> void:
 		_flora.update_idle(delta, rm)
 		_mech_c.update_idle(delta, rm)
 		_water.update(delta, rm)
+		_atmosphere.update(delta, rm)
 
 
 func _exit_tree() -> void:
@@ -237,6 +239,14 @@ func setup_stage(config: Dictionary) -> Dictionary:
 		"seed_salt": seed_salt,
 		"shadow_tint": shadow_tint,
 	})
+	_atmosphere.build(self, _board_root, {
+		"act_id": _act_id,
+		"board_origin": _board_origin,
+		"board_size": _board_size,
+		"seed_salt": seed_salt,
+		"reduced_motion": reduced_motion,
+		"enable_shafts": bool(q_cfg["enable_mist_scroll"]),
+	})
 
 	var mech_center_set: Dictionary = {}
 	for mc: Vector2i in _mech_centers:
@@ -275,6 +285,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	warmup_mats.append_array(_road.get_shared_materials())
 	warmup_mats.append_array(_water.get_shared_materials())
 	warmup_mats.append_array(_fracture.get_shared_materials())
+	warmup_mats.append_array(_atmosphere.get_shared_materials())
 	warmup_mats.append_array(_props.get_shared_materials())
 	warmup_mats.append_array(_flora.get_shared_materials())
 	warmup_mats.append_array(_mech_a1.get_shared_materials())
@@ -376,6 +387,16 @@ func on_food_eaten(cell: Vector2i, reduced_motion: bool) -> void:
 		_standees.remove_food(cell, reduced_motion)
 
 
+func on_rejected_move(dir: Vector2i, reduced_motion: bool) -> void:
+	if _setup_done:
+		_standees.play_rejected_move(dir, reduced_motion)
+
+
+func on_win(reduced_motion: bool) -> void:
+	if _setup_done:
+		_standees.play_win_fx(reduced_motion)
+
+
 func on_wilted(cell: Vector2i, initial_cells: Array[Vector2i], wilted_cells: Array[Vector2i], reduced_motion: bool) -> void:
 	if not _setup_done:
 		return
@@ -423,6 +444,7 @@ func dispose_stage() -> void:
 	_water.dispose(_board_root)
 	_fracture.dispose(_board_root)
 	_decals.dispose(_board_root)
+	_atmosphere.dispose(self, _board_root)
 	_props.dispose(_props_root)
 	_flora.dispose()
 	_mech_a1.dispose()
@@ -489,6 +511,7 @@ func _apply_video_settings() -> void:
 	_mech_a1.set_reduced_motion(rm)
 	_mech_c.set_reduced_motion(rm)
 	_water.set_reduced_motion(rm)
+	_atmosphere.apply_settings(p, rm)
 	var cfg := Stage3DQuality.get_preset_config(p)
 	_assembler.update_atmosphere(rm, bool(cfg["enable_mist_scroll"]), _board_root)
 

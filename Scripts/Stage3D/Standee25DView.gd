@@ -150,6 +150,7 @@ func spawn_truncation_dissolve(prev_trail: Array[Vector2i], new_len: int) -> voi
 
 
 func remove_food(cell: Vector2i, reduced_motion: bool = false) -> void:
+	_ribbon.play_recharge_wave(reduced_motion)
 	if not _petal_nodes.has(cell):
 		return
 	var node := _petal_nodes[cell] as Node3D
@@ -159,13 +160,89 @@ func remove_food(cell: Vector2i, reduced_motion: bool = false) -> void:
 	if reduced_motion or _host == null:
 		node.queue_free()
 		return
-	var tw := _host.create_tween().set_parallel(true)
-	tw.tween_property(node, "position:y", 0.35, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(node, "scale", Vector3.ONE * 0.01, 0.18)
-	tw.chain().tween_callback(func() -> void:
-		if is_instance_valid(node):
-			node.queue_free()
-	)
+	var dst := (_algee_pivot.position + Vector3(0.0, 0.36, 0.0)) if (_algee_pivot != null and is_instance_valid(_algee_pivot)) else (node.position + Vector3(0.0, 0.42, 0.0))
+	var tw := node.create_tween().set_parallel(true)
+	tw.tween_property(node, "position", dst, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(node, "rotation_degrees:y", 360.0, 0.22)
+	tw.tween_property(node, "scale", Vector3.ONE * 0.05, 0.22)
+	tw.chain().tween_callback(node.queue_free)
+
+
+## 撞墙 / 禁步时的 3D 顶撞回弹手感（阿吉朝阻挡方向前倾顶一下再回弹 + 碰撞小火花）。
+func play_rejected_move(dir: Vector2i, reduced_motion: bool) -> void:
+	if reduced_motion or _algee_mesh == null or not is_instance_valid(_algee_mesh):
+		return
+	var bump := Vector3(float(dir.x) * 0.16, 0.03, float(dir.y) * 0.16)
+	var tw := _algee_mesh.create_tween()
+	tw.tween_property(_algee_mesh, "position", bump, 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_algee_mesh, "position", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _root != null and _algee_pivot != null:
+		var sp := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.07; sph.height = 0.14; sph.radial_segments = 6; sph.rings = 3
+		sp.mesh = sph
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("#F5C484")
+		sp.material_override = mat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = _algee_pivot.position + Vector3(float(dir.x) * 0.36, 0.34, float(dir.y) * 0.36)
+		_root.add_child(sp)
+		var stw := sp.create_tween()
+		stw.tween_property(sp, "scale", Vector3.ONE * 0.01, 0.16)
+		stw.tween_callback(sp.queue_free)
+
+
+## 抵达蓝花胜利时的 3D 希望青光柱 + 14 枚青金花瓣螺旋升空庆典。
+func play_win_fx(reduced_motion: bool) -> void:
+	if reduced_motion or _root == null or _goal_pivot == null or not is_instance_valid(_goal_pivot):
+		return
+	var origin := _goal_pivot.position
+	# 1. 半透希望青光柱缓缓升展
+	var pillar := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.42; cyl.bottom_radius = 0.30; cyl.height = 3.2; cyl.radial_segments = 16
+	pillar.mesh = cyl
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	pmat.albedo_color = Color(0.28, 0.88, 0.96, 0.42)
+	pillar.material_override = pmat
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pillar.position = origin + Vector3(0.0, 1.5, 0.0)
+	pillar.scale = Vector3(0.25, 0.10, 0.25)
+	_root.add_child(pillar)
+	var ptw := pillar.create_tween().set_parallel(true)
+	ptw.tween_property(pillar, "scale", Vector3(1.25, 1.15, 1.25), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	ptw.tween_property(pmat, "albedo_color:a", 0.0, 0.80).set_delay(0.12)
+	ptw.chain().tween_callback(pillar.queue_free)
+
+	# 2. 14 枚希望青/暖金微光瓣螺旋升腾
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 0.068; spark_mesh.height = 0.136; spark_mesh.radial_segments = 6; spark_mesh.rings = 3
+	var cyan_mat := StandardMaterial3D.new()
+	cyan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cyan_mat.albedo_color = Color("#6CECF8")
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold_mat.albedo_color = Color("#FFE28A")
+	for i in range(14):
+		var ang := TAU * float(i) / 14.0
+		var sp := MeshInstance3D.new()
+		sp.mesh = spark_mesh
+		sp.material_override = cyan_mat if (i % 3 != 0) else gold_mat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = origin + Vector3(cos(ang) * 0.16, 0.22, sin(ang) * 0.16)
+		_root.add_child(sp)
+		var r := 0.55 + float(i % 4) * 0.16
+		var dst := origin + Vector3(cos(ang + 1.1) * r, 1.25 + float(i % 3) * 0.35, sin(ang + 1.1) * r)
+		var dur := 0.62 + float(i % 3) * 0.10
+		var stw := sp.create_tween().set_parallel(true)
+		stw.tween_property(sp, "position", dst, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_property(sp, "scale", Vector3.ONE * 0.01, dur).set_delay(0.10)
+		stw.chain().tween_callback(sp.queue_free)
 
 
 func update_idle(delta: float) -> void:
@@ -507,6 +584,9 @@ func _play_charlie_recoil() -> void:
 		return
 	if _charlie_recoil_tween != null and _charlie_recoil_tween.is_valid():
 		_charlie_recoil_tween.kill()
-	_charlie_recoil_tween = _host.create_tween()
-	_charlie_recoil_tween.tween_property(_charlie_mesh, "rotation_degrees:z", 3.5, 0.05)
+	_charlie_recoil_tween = _charlie_mesh.create_tween().set_parallel(true)
+	_charlie_recoil_tween.tween_property(_charlie_mesh, "rotation_degrees:z", 3.8, 0.05)
+	_charlie_recoil_tween.tween_property(_charlie_mesh, "scale", Vector3(1.06, 0.93, 1.0), 0.05)
+	_charlie_recoil_tween.chain().set_parallel(true)
 	_charlie_recoil_tween.tween_property(_charlie_mesh, "rotation_degrees:z", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_charlie_recoil_tween.tween_property(_charlie_mesh, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

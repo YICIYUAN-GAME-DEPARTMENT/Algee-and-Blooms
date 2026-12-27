@@ -21,6 +21,7 @@ uniform float urgency : hint_range(0.0, 1.0) = 0.0;
 uniform float reduced_motion : hint_range(0.0, 1.0) = 0.0;
 uniform float boil_amp : hint_range(0.0, 0.02) = 0.0020;
 uniform float pipe_alpha : hint_range(0.0, 1.0) = 1.0;
+uniform float recharge_wave = -1.0;
 
 // 2.5D 纸艺贴纸厚白裁剪边参数
 uniform float uv_pad : hint_range(0.0, 0.16) = 0.08;
@@ -128,6 +129,12 @@ void fragment() {
 		float urg_pulse = mix(0.7, 0.5 + 0.5 * sin(TIME * 5.4 * active), active);
 		vec3 em = cyan_glow_color.rgb * ring_mask * (0.30 + 0.28 * flow);
 		em += urgent_color.rgb * ring_mask * urgency * (0.25 + 0.45 * urg_pulse);
+		if (recharge_wave >= -0.05) {
+			float norm_s = clamp(s / max(total_len, 0.01), 0.0, 1.0);
+			float wave_band = 1.0 - smoothstep(0.0, 0.16, abs(norm_s - recharge_wave));
+			em += (cyan_glow_color.rgb * 0.95 + vec3(0.45)) * wave_band;
+			col = mix(col, vec3(0.82, 0.98, 1.0), wave_band * 0.55);
+		}
 
 		if (pipe_alpha < 0.995 && pipe_alpha < bayer4x4(FRAGCOORD.xy)) {
 			discard;
