@@ -27,6 +27,9 @@ var _actor_root: Node3D = null
 
 var _assembler := Board3DAssembler.new()
 var _road := Road3DBuilder.new()
+var _water := WaterTopology3D.new()
+var _fracture := HoleFracture3D.new()
+var _decals := GroundDecals3D.new()
 var _props := Props3DView.new()
 var _flora := Flora3DView.new()
 var _mech_a1 := MechA1View3D.new()
@@ -55,6 +58,7 @@ func _process(delta: float) -> void:
 		_standees.update_idle(delta)
 		var rm := SettingsManager.reduced_motion if SettingsManager != null else false
 		_mech_c.update_idle(delta, rm)
+		_water.update(delta, rm)
 
 
 func _exit_tree() -> void:
@@ -201,6 +205,38 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	else:
 		_road.dispose(_road_root)
 
+	var water_stats: Dictionary = {}
+	if _act_id == 3:
+		water_stats = _water.build(_board_root, {
+			"floor_cells": floor_cells,
+			"obstacle_cells": obstacle_cells,
+			"board_origin": _board_origin,
+			"board_size": _board_size,
+			"spawn_cell": _spawn_cell,
+			"goal_cell": _goal_cell,
+			"seed_salt": seed_salt,
+			"reduced_motion": reduced_motion,
+		})
+	else:
+		_water.dispose(_board_root)
+
+	var fracture_stats := _fracture.build(_board_root, {
+		"act_id": _act_id,
+		"perspective": perspective,
+		"floor_cells": floor_cells,
+		"shadow_tint": shadow_tint,
+		"seed_salt": seed_salt,
+	})
+	_decals.build(_board_root, {
+		"act_id": _act_id,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obstacle_cells,
+		"spawn_cell": _spawn_cell,
+		"goal_cell": _goal_cell,
+		"seed_salt": seed_salt,
+		"shadow_tint": shadow_tint,
+	})
+
 	var mech_center_set: Dictionary = {}
 	for mc: Vector2i in _mech_centers:
 		mech_center_set[mc] = true
@@ -236,6 +272,8 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	var warmup_mats: Array[Material] = []
 	warmup_mats.append_array(_assembler.get_shared_materials())
 	warmup_mats.append_array(_road.get_shared_materials())
+	warmup_mats.append_array(_water.get_shared_materials())
+	warmup_mats.append_array(_fracture.get_shared_materials())
 	warmup_mats.append_array(_props.get_shared_materials())
 	warmup_mats.append_array(_flora.get_shared_materials())
 	warmup_mats.append_array(_mech_a1.get_shared_materials())
@@ -248,6 +286,8 @@ func setup_stage(config: Dictionary) -> Dictionary:
 		"act_id": _act_id,
 		"board": board_stats,
 		"road": road_stats,
+		"water": water_stats,
+		"fracture": fracture_stats,
 		"props": prop_stats,
 	}
 	return _last_stats
@@ -259,8 +299,11 @@ func sync_player(trail: Array[Vector2i], animate: bool, urgency: float, reduced_
 	_standees.sync_player(trail, animate, urgency, reduced_motion)
 	var active: Array[Vector2i] = []
 	if not trail.is_empty():
-		active.append(trail[trail.size() - 1])
+		var head := trail[trail.size() - 1]
+		active.append(head)
 		active.append(trail[0])
+		if animate:
+			_water.on_actor_step(head, reduced_motion)
 	active.append(_goal_cell)
 	for fc: Vector2i in _active_foods:
 		active.append(fc)
@@ -376,6 +419,9 @@ func dispose_stage() -> void:
 		vp.size_changed.disconnect(_refit_camera)
 	_assembler.dispose(_board_root)
 	_road.dispose(_road_root)
+	_water.dispose(_board_root)
+	_fracture.dispose(_board_root)
+	_decals.dispose(_board_root)
 	_props.dispose(_props_root)
 	_flora.dispose()
 	_mech_a1.dispose()
@@ -441,6 +487,7 @@ func _apply_video_settings() -> void:
 	_flora.set_reduced_motion(rm)
 	_mech_a1.set_reduced_motion(rm)
 	_mech_c.set_reduced_motion(rm)
+	_water.set_reduced_motion(rm)
 	var cfg := Stage3DQuality.get_preset_config(p)
 	_assembler.update_atmosphere(rm, bool(cfg["enable_mist_scroll"]), _board_root)
 

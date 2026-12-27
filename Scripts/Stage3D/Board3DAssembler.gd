@@ -17,10 +17,7 @@ extends RefCounted
 ## ============================================================================
 
 const TERRAIN_SHADER := preload("res://Resources/Shaders/V3/MToonTerrain.gdshader")
-const PROP_SHADER := preload("res://Resources/Shaders/V3/MToonProp.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
 const MIST_SHADER := preload("res://Resources/Shaders/V3/AtmosMistLight.gdshader")
-const PUDDLE_SHADER := preload("res://Resources/Shaders/V3/WaterPuddle3D.gdshader")
 
 const RECESSED_WALL_HEIGHT := 1.35
 const RECESSED_WALL_FLARE := 0.52
@@ -32,9 +29,7 @@ const ELEVATED_PIER_STEP := 3
 
 var _floor_mat: ShaderMaterial = null
 var _prop_mat: ShaderMaterial = null
-var _outline_mat: ShaderMaterial = null
 var _mist_mat: ShaderMaterial = null
-var _puddle_mat: ShaderMaterial = null
 var _abyss_mat: StandardMaterial3D = null
 
 
@@ -440,6 +435,12 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	var mist_enabled: bool = bool(config.get("enable_mist", true))
 
 	_ensure_materials(shadow_tint, floor_color, prop_color, reduced_motion)
+	var surf_sdf := HoleFracture3D.bake_board_surface_sdf(origin, board_size, floor_cells, obstacle_cells, perspective)
+	_floor_mat.set_shader_parameter("act_style", act_id)
+	_floor_mat.set_shader_parameter("use_surface_sdf", true)
+	_floor_mat.set_shader_parameter("surface_sdf_tex", surf_sdf["tex"])
+	_floor_mat.set_shader_parameter("sdf_origin_world", surf_sdf["origin"])
+	_floor_mat.set_shader_parameter("sdf_size_world", surf_sdf["size"])
 
 	var rects := greedy_merge_rects(floor_cells)
 	var edges := classify_exposed_edges(floor_cells)
@@ -497,7 +498,6 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		root.add_child(mmi)
 
 	var center := board_center_world(origin, board_size)
-	var puddle_count := 0
 	if perspective == "elevated":
 		var abyss := MeshInstance3D.new()
 		abyss.name = "AbyssBackdrop"
@@ -512,7 +512,6 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	elif act_id == 1:
 		_build_forest_canopy_ring(root, origin, board_size)
 	elif act_id == 3:
-		puddle_count = _build_metro_puddles(root, floor_cells, obstacle_cells, seed_salt, reduced_motion)
 		_build_metro_platform_strip(root, edges)
 	elif act_id == 4:
 		_build_archive_accent_trim(root, edges)
@@ -536,7 +535,6 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		"floor_tri_count": floor_tris,
 		"shell_tri_count": shell_tris,
 		"obstacle_count": obstacle_cells.size(),
-		"puddle_count": puddle_count,
 		"build_ms": build_ms,
 	}
 
@@ -545,8 +543,6 @@ func update_atmosphere(reduced_motion: bool, mist_enabled: bool, root: Node3D) -
 	var rm := 1.0 if reduced_motion else 0.0
 	if _mist_mat != null:
 		_mist_mat.set_shader_parameter("reduced_motion", rm)
-	if _puddle_mat != null:
-		_puddle_mat.set_shader_parameter("reduced_motion", rm)
 	if root != null:
 		var mist := root.get_node_or_null("AtmosMistPlane") as Node3D
 		if mist != null:
@@ -555,7 +551,7 @@ func update_atmosphere(reduced_motion: bool, mist_enabled: bool, root: Node3D) -
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_floor_mat, _prop_mat, _outline_mat, _mist_mat, _puddle_mat]:
+	for m: Material in [_floor_mat, _prop_mat, _mist_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -702,59 +698,6 @@ func _build_forest_canopy_ring(root: Node3D, origin: Vector2i, board_size: Vecto
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
-
-
-func _build_metro_puddles(
-	root: Node3D,
-	floor_cells: Array[Vector2i],
-	obstacle_cells: Array[Vector2i],
-	seed_salt: int,
-	reduced_motion: bool
-) -> int:
-	if _puddle_mat == null:
-		_puddle_mat = ShaderMaterial.new()
-		_puddle_mat.shader = PUDDLE_SHADER
-		_puddle_mat.set_shader_parameter("noise_tex", Stage3DTextures.get_seamless_noise_texture())
-	_puddle_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
-
-	var obs_set: Dictionary = {}
-	for oc: Vector2i in obstacle_cells:
-		obs_set[oc] = true
-
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var placed := 0
-	for c: Vector2i in floor_cells:
-		if obs_set.has(c):
-			continue
-		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x3A91)
-		if h > 0.24:
-			continue
-		var pad := 0.04
-		var x0 := float(c.x) - 0.5 + pad
-		var x1 := float(c.x) + 0.5 - pad
-		var z0 := float(c.y) - 0.5 + pad
-		var z1 := float(c.y) + 0.5 - pad
-		_add_quad(
-			st,
-			Vector3(x0, 0.007, z0),
-			Vector3(x1, 0.007, z0),
-			Vector3(x1, 0.007, z1),
-			Vector3(x0, 0.007, z1),
-			Vector3.UP,
-			Vector2(0.0, 0.0),
-			Vector2(1.0, 1.0)
-		)
-		placed += 1
-	if placed == 0:
-		return 0
-	var mi := MeshInstance3D.new()
-	mi.name = "WaterPuddlesMesh"
-	mi.mesh = st.commit()
-	mi.material_override = _puddle_mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
-	return placed
 
 
 func _build_metro_platform_strip(root: Node3D, edges: Dictionary) -> void:

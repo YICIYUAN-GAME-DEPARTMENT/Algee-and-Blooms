@@ -227,41 +227,80 @@ func _test_act2_road_and_props() -> void:
 
 
 func _test_act134_props_and_puddles() -> void:
+	var holes := {Vector2i(4, 4): true, Vector2i(5, 4): true, Vector2i(4, 5): true, Vector2i(5, 5): true}
 	var floor_cells: Array[Vector2i] = []
 	for y in range(10):
 		for x in range(10):
-			floor_cells.append(Vector2i(x, y))
+			var c := Vector2i(x, y)
+			if not holes.has(c):
+				floor_cells.append(c)
 	var obs: Array[Vector2i] = [
 		Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2),
 		Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 7), Vector2i(3, 8),
 	]
+	var detected_holes := HoleFracture3D.collect_interior_hole_cells(floor_cells)
+	_check(detected_holes.size() == 4, "HoleFracture3D detects exact 4 interior hole cells (got %d)" % detected_holes.size())
+
 	var root := Node3D.new()
 	add_child(root)
 	var asm := Board3DAssembler.new()
 	var props := Props3DView.new()
-	for aid: int in [1, 3, 4]:
-		var b_stats := asm.assemble(root, {
+	var water := WaterTopology3D.new()
+	var frac := HoleFracture3D.new()
+	var decals := GroundDecals3D.new()
+	for aid: int in [1, 2, 3, 4]:
+		asm.assemble(root, {
 			"act_id": aid,
 			"seed_salt": aid * 777,
 			"floor_cells": floor_cells,
 			"obstacle_cells": obs,
 			"board_origin": Vector2i.ZERO,
 			"board_size": Vector2i(10, 10),
-			"perspective": "recessed",
+			"perspective": "elevated" if aid == 2 else "recessed",
 			"skip_default_obstacles": true,
 		})
 		if aid == 1:
 			_check(root.get_node_or_null("ForestCanopyMMI") != null, "Act 1 builds ForestCanopyMMI")
 		elif aid == 3:
-			_check(int(b_stats.get("puddle_count", 0)) > 0 and root.get_node_or_null("WaterPuddlesMesh") != null, "Act 3 builds fake water puddles")
+			var ws := water.build(root, {
+				"floor_cells": floor_cells,
+				"obstacle_cells": obs,
+				"board_origin": Vector2i.ZERO,
+				"board_size": Vector2i(10, 10),
+				"spawn_cell": Vector2i(0, 0),
+				"goal_cell": Vector2i(9, 9),
+				"seed_salt": 303,
+			})
+			_check(int(ws.get("puddle_cells", 0)) >= 2 and int(ws.get("cluster_count", 0)) >= 1, "Act 3 WaterTopology3D builds connected SDF puddles")
+			_check(root.get_node_or_null("WaterTopologyMesh") != null, "WaterTopologyMesh attached")
+			water.on_actor_step(Vector2i(3, 3), false)
+			water.dispose(root)
 		elif aid == 4:
 			_check(root.get_node_or_null("ArchiveTrimMesh") != null, "Act 4 builds ArchiveTrimMesh")
+		var fs := frac.build(root, {
+			"act_id": aid,
+			"perspective": "elevated" if aid == 2 else "recessed",
+			"floor_cells": floor_cells,
+			"seed_salt": aid * 777,
+		})
+		_check(int(fs.get("fracture_edges", 0)) > 0 and int(fs.get("pit_cells", 0)) == 4, "Act %d HoleFracture3D builds rims & deep pit interiors" % aid)
+		decals.build(root, {
+			"act_id": aid,
+			"floor_cells": floor_cells,
+			"obstacle_cells": obs,
+			"spawn_cell": Vector2i(0, 0),
+			"goal_cell": Vector2i(9, 9),
+			"seed_salt": aid * 777,
+		})
+		_check(root.get_node_or_null("GroundDecals3DContainer") != null, "Act %d GroundDecals3D builds semantic & micro decals" % aid)
 		var p_stats := props.build(root, {
 			"act_id": aid,
 			"obstacle_cells": obs,
 			"seed_salt": aid * 777,
 		})
-		_check(int(p_stats.get("prop_count", 0)) > 0 and int(p_stats.get("draw_batches", 0)) <= 7, "Act %d Props3DView built cleanly" % aid)
+		_check(int(p_stats.get("prop_count", 0)) > 0 and int(p_stats.get("draw_batches", 0)) <= 8, "Act %d Props3DView built cleanly" % aid)
+		decals.dispose(root)
+		frac.dispose(root)
 		props.dispose(root)
 		asm.dispose(root)
 	remove_child(root)

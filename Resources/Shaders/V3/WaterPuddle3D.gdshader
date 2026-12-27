@@ -1,48 +1,97 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, blend_mix;
 
-// V3 第 3 幕地下轻量化假水洼着色器：零 SSR / 零平面反射，仅用无缝噪声低频涟漪与假天光条纹。
+// V3 第 3 幕连通域 SDF 拓扑水泊着色器（零 SSR / 零平面反射）：
+// 采样整盘平滑 SDF 贴图（R=水泊平滑场 / G=北侧高物假倒影 / B=地板硬裁切），
+// 分层渲染：湿润暗边晕圈 → 手绘泡沫岸线 → 浅水透砖缝 → 深水青灰天光反光 + 阿吉踩水扩散涟漪。
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
-uniform vec4 water_deep : source_color = vec4(0.19, 0.30, 0.36, 0.72);
-uniform vec4 sky_sheen : source_color = vec4(0.66, 0.84, 0.90, 0.92);
-uniform vec4 rim_color : source_color = vec4(0.15, 0.22, 0.26, 0.48);
+uniform sampler2D sdf_tex : filter_linear;
+uniform vec2 sdf_origin_world = vec2(-1.5, -1.5);
+uniform vec2 sdf_size_world = vec2(12.0, 12.0);
+uniform vec4 wet_rim_color : source_color = vec4(0.14, 0.21, 0.25, 0.44);
+uniform vec4 water_shallow : source_color = vec4(0.28, 0.45, 0.52, 0.62);
+uniform vec4 water_deep : source_color = vec4(0.16, 0.30, 0.38, 0.80);
+uniform vec4 sky_sheen : source_color = vec4(0.72, 0.88, 0.94, 0.94);
+uniform vec4 foam_color : source_color = vec4(0.78, 0.91, 0.95, 0.88);
+uniform float water_time = 0.0;
 uniform float reduced_motion : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 ripple_0 = vec4(0.0, 0.0, -100.0, 0.0);
+uniform vec4 ripple_1 = vec4(0.0, 0.0, -100.0, 0.0);
 
 varying vec3 v_world_pos;
-varying vec2 v_local_uv;
+
+float eval_ripple(vec2 p_xz, vec4 rip, float now_t) {
+	if (rip.w < 0.5) {
+		return 0.0;
+	}
+	float age = now_t - rip.z;
+	if (age < 0.0 || age > 1.25) {
+		return 0.0;
+	}
+	float dist = length(p_xz - rip.xy);
+	float r1 = age * 0.95;
+	float r2 = max(0.0, (age - 0.16) * 0.90);
+	float ring1 = 1.0 - smoothstep(0.015, 0.055, abs(dist - r1));
+	float ring2 = (age > 0.16) ? (1.0 - smoothstep(0.012, 0.048, abs(dist - r2))) * 0.65 : 0.0;
+	float fade = 1.0 - smoothstep(0.55, 1.25, age);
+	return max(ring1, ring2) * fade;
+}
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_local_uv = UV;
 }
 
 void fragment() {
-	float t = TIME * (1.0 - reduced_motion);
-	vec2 centered = (v_local_uv - vec2(0.5)) * 2.0;
-	float radial = length(centered);
-	float shape_n = texture(noise_tex, v_world_pos.xz * 0.42).r;
-	float edge_dist = radial + (shape_n - 0.5) * 0.42;
-	float body_mask = 1.0 - smoothstep(0.56, 0.78, edge_dist);
-	if (body_mask < 0.02) {
+	vec2 sdf_uv = (v_world_pos.xz - sdf_origin_world) / max(sdf_size_world, vec2(0.001));
+	if (sdf_uv.x < 0.0 || sdf_uv.x > 1.0 || sdf_uv.y < 0.0 || sdf_uv.y > 1.0) {
+		discard;
+	}
+	vec3 field = texture(sdf_tex, sdf_uv).rgb;
+	float floor_clip = smoothstep(0.35, 0.72, field.b);
+	if (floor_clip < 0.02) {
 		discard;
 	}
 
-	// 低频缓慢水波扰动
-	vec2 ripple_uv = v_world_pos.xz * 0.55 + vec2(t * 0.045, -t * 0.032);
-	float wave_a = texture(noise_tex, ripple_uv).r;
-	float wave_b = texture(noise_tex, v_world_pos.xz * 0.92 + vec2(-t * 0.028, t * 0.040)).r;
+	float t = water_time * (1.0 - reduced_motion);
+	float edge_n = texture(noise_tex, v_world_pos.xz * 0.44).r - 0.5;
+	float sdf = field.r + edge_n * 0.11;
+
+	// 1. 干地直接跳过
+	if (sdf < 0.24) {
+		discard;
+	}
+
+	// 2. 岸外潮湿深色石砖晕圈
+	float wet_mask = smoothstep(0.24, 0.46, sdf);
+	float body_mask = smoothstep(0.46, 0.52, sdf);
+	float depth_t = smoothstep(0.50, 0.86, sdf);
+
+	// 3. 低频缓动水波与天窗斜向反光带
+	float wave_a = texture(noise_tex, v_world_pos.xz * 0.52 + vec2(t * 0.042, -t * 0.030)).r;
+	float wave_b = texture(noise_tex, v_world_pos.xz * 0.88 + vec2(-t * 0.026, t * 0.036)).r;
 	float wave = (wave_a + wave_b) * 0.5;
 
-	// 假天窗斜向天光反光带（完全离线计算，无场景采样开销）
-	float skylight_coord = v_world_pos.x * 0.65 + v_world_pos.z * 0.48 + (wave - 0.5) * 0.85;
-	float sheen_band = smoothstep(0.66, 0.86, sin(skylight_coord * 3.1) * 0.5 + 0.5);
-	float sparkle = smoothstep(0.74, 0.88, wave) * 0.42;
+	float sky_coord = v_world_pos.x * 0.62 + v_world_pos.z * 0.46 + (wave - 0.5) * 0.90;
+	float sheen = smoothstep(0.64, 0.85, sin(sky_coord * 2.8) * 0.5 + 0.5);
+	float sparkle = smoothstep(0.76, 0.90, wave) * 0.36;
 
-	float rim_band = smoothstep(0.48, 0.68, edge_dist) * body_mask;
-	vec3 col = mix(water_deep.rgb, sky_sheen.rgb, clamp(sheen_band * 0.55 + sparkle, 0.0, 0.82));
-	col = mix(col, rim_color.rgb, rim_band * 0.55);
+	// 4. 北侧障碍/墙体假倒影（G 通道驱动，波纹轻微扭曲，零 SSR 开销）
+	float refl_mask = field.g * smoothstep(0.50, 0.72, sdf);
+	vec3 water_col = mix(water_shallow.rgb, water_deep.rgb, depth_t);
+	water_col = mix(water_col, vec3(0.11, 0.17, 0.22), refl_mask * 0.52);
+	water_col = mix(water_col, sky_sheen.rgb, clamp(sheen * 0.52 + sparkle, 0.0, 0.78) * (1.0 - refl_mask * 0.5));
 
-	ALBEDO = col;
-	ALPHA = body_mask * mix(water_deep.a, sky_sheen.a, sheen_band * 0.35);
+	// 5. 极细手绘泡沫/弯月面岸线 + 阿吉踩水扩散涟漪
+	float shoreline = smoothstep(0.45, 0.50, sdf) * (1.0 - smoothstep(0.52, 0.58, sdf));
+	float rip = max(eval_ripple(v_world_pos.xz, ripple_0, water_time), eval_ripple(v_world_pos.xz, ripple_1, water_time));
+	water_col = mix(water_col, foam_color.rgb, clamp(shoreline * 0.72 + rip * 0.85 * body_mask, 0.0, 0.92));
+
+	vec3 final_col = mix(wet_rim_color.rgb, water_col, body_mask);
+	float water_alpha = mix(water_shallow.a, water_deep.a, depth_t);
+	water_alpha = clamp(water_alpha + shoreline * 0.18 + rip * 0.25 * body_mask, 0.0, 0.92);
+	float final_alpha = mix(wet_rim_color.a * wet_mask, water_alpha, body_mask) * floor_clip;
+
+	ALBEDO = final_col;
+	ALPHA = final_alpha;
 }

@@ -1,25 +1,24 @@
 class_name Road3DBuilder
 extends RefCounted
 ## ============================================================================
-## Road3DBuilder — 第 2 幕高架静态 3D 柏油路面与立体路沿石生成器
+## Road3DBuilder — 第 2 幕高架连续 SDF 光顺柏油路面与立体路沿石生成器
 ## ----------------------------------------------------------------------------
 ## 职责：
 ##   · 复用 DecorRoad 的中心线倒圆角与弧长算法，在 3D 逻辑格坐标系生成 2/4 车道折线；
-##   · 严格按 floor_cells 裁剪生成静态贴面 3D 柏油网格（含褪色中心虚线）与立体路沿石，
-##     仅占 1-2 次 DrawCall，彻底替代 V2 每像素 23 段道路循环；
-##   · 输出地表分区 surface_zones（asphalt / curb / sidewalk）供 Props3DView 障碍分区。
+##   · 烘焙整盘连续 SDF LUT（8px/格，R=距中心线距离 / G=弧长 / B=距坑洞与断崖破损退化），
+##     用单一贪心地板网格渲染丝滑抗锯齿弯道虚线与洞口柏油龟裂剥落（仅 1 DrawCall）；
+##   · 沿道路两侧生成立体路沿石（避开内部坑洞边缘自然断口），输出 surface_zones 供障碍分区。
 ## 不负责：
 ##   · 任何玩法规则判定或障碍摆放。
 ## 对外入口：compute_road_layout / build / get_shared_materials / dispose
 ## ============================================================================
 
-const TERRAIN_SHADER := preload("res://Resources/Shaders/V3/MToonTerrain.gdshader")
-const PROP_SHADER := preload("res://Resources/Shaders/V3/MToonProp.gdshader")
+const ROAD_SDF_SHADER := preload("res://Resources/Shaders/V3/RoadSurface3D.gdshader")
 
 const ROAD_Y := 0.008
-const CURB_HEIGHT := 0.044
+const CURB_HEIGHT := 0.048
 const CURB_WIDTH := 0.16
-const SUBDIV := 4
+const SDF_SUB := 8
 
 var _asphalt_mat: ShaderMaterial = null
 var _curb_mat: ShaderMaterial = null
@@ -86,7 +85,7 @@ static func compute_road_layout(
 	}
 
 
-## 在 root 下挂载静态 3D 柏油路面与立体路沿石（严格裁剪在 floor_cells 内，不伸出洞口）。
+## 在 root 下挂载连续 SDF 光顺 3D 柏油路面与立体路沿石（严格裁剪在 floor_cells 内，不伸出洞口）。
 func build(root: Node3D, config: Dictionary) -> Dictionary:
 	dispose(root)
 	if root == null:
@@ -111,78 +110,37 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	var curb_w: float = float(layout["curb_width"])
 	var lane_count: int = int(layout["lane_count"])
 
+	var floor_set: Dictionary = {}
+	for c: Vector2i in floor_cells:
+		floor_set[c] = true
+
+	var max_d := half_w + curb_w + 1.0
+	var sdf_info := _bake_road_sdf(origin, board_size, floor_set, pts, arc_s, max_d)
+	_asphalt_mat.set_shader_parameter("road_sdf_tex", sdf_info["tex"])
+	_asphalt_mat.set_shader_parameter("sdf_origin_world", sdf_info["origin"])
+	_asphalt_mat.set_shader_parameter("sdf_size_world", sdf_info["size"])
+	_asphalt_mat.set_shader_parameter("road_max_dist", max_d)
+	_asphalt_mat.set_shader_parameter("road_half_width", half_w)
+	_asphalt_mat.set_shader_parameter("lane_count", lane_count)
+
+	# 1 DrawCall 贪心地板网格承接整条连续 SDF 光顺路面
+	var rects := Board3DAssembler.greedy_merge_rects(floor_cells)
 	var st_road := SurfaceTool.new()
 	st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_curb := SurfaceTool.new()
-	st_curb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r: Rect2i in rects:
+		_add_flat_quad(st_road, float(r.position.x) - 0.5, float(r.position.y) - 0.5,
+				float(r.end.x) - 0.5, float(r.end.y) - 0.5, ROAD_Y, Color.WHITE)
+	var road_tri_count := rects.size() * 2
 
-	var asphalt_col := Color(0.36, 0.39, 0.42, 1.0)
-	var dash_col := Color(0.76, 0.72, 0.56, 1.0)
-	var edge_line_col := Color(0.68, 0.69, 0.68, 1.0)
-	var curb_col := Color(0.62, 0.65, 0.65, 1.0)
+	var road_node := MeshInstance3D.new()
+	road_node.name = "RoadAsphaltMesh"
+	road_node.mesh = st_road.commit()
+	road_node.material_override = _asphalt_mat
+	road_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(road_node)
 
-	var road_tri_count := 0
-	var curb_tri_count := 0
-	var outer_margin := half_w + curb_w + 0.78
-	var inner_safe := half_w - 0.76
-
-	for c: Vector2i in floor_cells:
-		var cx := float(c.x)
-		var cz := float(c.y)
-		var qc := _query_polyline(Vector2(cx, cz), pts, arc_s)
-		var dc := qc.x
-		if dc > outer_margin:
-			continue
-		# 完全在沥青内部且远离中心虚线的整格直接 1 矩形合并，压低面数
-		if dc < inner_safe and dc > 0.78 and lane_count <= 2:
-			_add_flat_quad(st_road, cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5, ROAD_Y, asphalt_col)
-			road_tri_count += 2
-			continue
-
-		var step := 1.0 / float(SUBDIV)
-		for sy in range(SUBDIV):
-			var z0 := cz - 0.5 + float(sy) * step
-			var z1 := z0 + step
-			var zm := (z0 + z1) * 0.5
-			for sx in range(SUBDIV):
-				var x0 := cx - 0.5 + float(sx) * step
-				var x1 := x0 + step
-				var xm := (x0 + x1) * 0.5
-				var q := _query_polyline(Vector2(xm, zm), pts, arc_s)
-				var d := q.x
-				var s := q.y
-				if d <= half_w:
-					var col := asphalt_col
-					var in_dash := fposmod(s, 1.40) < 0.72
-					if d <= 0.085 and in_dash:
-						col = dash_col
-					elif lane_count >= 4 and absf(d - half_w * 0.5) <= 0.06 and in_dash:
-						col = edge_line_col
-					elif d >= half_w - 0.08:
-						col = edge_line_col
-					_add_flat_quad(st_road, x0, z0, x1, z1, ROAD_Y, col)
-					road_tri_count += 2
-				elif d <= half_w + curb_w:
-					_add_curb_box(st_curb, x0, z0, x1, z1, ROAD_Y, CURB_HEIGHT, curb_col)
-					curb_tri_count += 10
-
-	if road_tri_count > 0:
-		var road_mesh := st_road.commit()
-		var road_node := MeshInstance3D.new()
-		road_node.name = "RoadAsphaltMesh"
-		road_node.mesh = road_mesh
-		road_node.material_override = _asphalt_mat
-		road_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(road_node)
-
-	if curb_tri_count > 0:
-		var curb_mesh := st_curb.commit()
-		var curb_node := MeshInstance3D.new()
-		curb_node.name = "RoadCurbMesh"
-		curb_node.mesh = curb_mesh
-		curb_node.material_override = _curb_mat
-		curb_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		root.add_child(curb_node)
+	# 沿折线左右两侧按步长落连续分段立体路沿石（仅落在 floor_cells 内部，遇洞口自然断开）
+	var curb_tri_count := _build_smooth_curbs(root, pts, arc_s, half_w, curb_w, floor_set)
 
 	layout["road_tris"] = road_tri_count + curb_tri_count
 	return layout
@@ -210,13 +168,8 @@ func _ensure_materials(shadow_tint: Color) -> void:
 	var noise_tex := Stage3DTextures.get_seamless_noise_texture()
 	if _asphalt_mat == null:
 		_asphalt_mat = ShaderMaterial.new()
-		_asphalt_mat.shader = TERRAIN_SHADER
+		_asphalt_mat.shader = ROAD_SDF_SHADER
 		_asphalt_mat.set_shader_parameter("noise_tex", noise_tex)
-		_asphalt_mat.set_shader_parameter("base_color", Color.WHITE)
-		_asphalt_mat.set_shader_parameter("use_vertex_color", true)
-		_asphalt_mat.set_shader_parameter("grid_line_strength", 0.05)
-		_asphalt_mat.set_shader_parameter("grid_line_color", Color(0.20, 0.23, 0.25))
-		_asphalt_mat.set_shader_parameter("wash_strength", 0.06)
 	_asphalt_mat.set_shader_parameter("shadow_tint", shadow_tint)
 
 	if _curb_mat == null:
@@ -224,12 +177,127 @@ func _ensure_materials(shadow_tint: Color) -> void:
 			"shadow_tint": shadow_tint,
 			"receive_shadow_rate": 1.0,
 			"shading_grade_rate": 0.35,
-			"outline_width": 0.0,
+			"outline_width": Stage3DMToon.OUTLINE_SUBTLE * 0.72,
 			"use_uv2_normal": false,
 			"use_vertex_color": true,
 		})
 	else:
 		Stage3DMToon.set_shade_tint(_curb_mat, shadow_tint)
+
+
+func _build_smooth_curbs(
+	root: Node3D,
+	pts: PackedVector2Array,
+	arc_s: PackedFloat32Array,
+	half_w: float,
+	curb_w: float,
+	floor_set: Dictionary
+) -> int:
+	if pts.size() < 2:
+		return 0
+	var total_s := arc_s[arc_s.size() - 1]
+	var step_s := 0.34
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tris := 0
+	var curb_col := Color(0.64, 0.67, 0.66, 1.0)
+	var s := 0.0
+	var seg_idx := 0
+	while s + step_s <= total_s:
+		var sample_a := _sample_polyline_at_s(pts, arc_s, s)
+		var sample_b := _sample_polyline_at_s(pts, arc_s, s + step_s * 0.94)
+		var p_a: Vector2 = sample_a["pos"]
+		var p_b: Vector2 = sample_b["pos"]
+		var n_a: Vector2 = sample_a["right"]
+		var n_b: Vector2 = sample_b["right"]
+		var tint := 0.95 + float(seg_idx % 3) * 0.03
+		var col := Color(curb_col.r * tint, curb_col.g * tint, curb_col.b * tint, 1.0)
+		for side_sign: float in [-1.0, 1.0]:
+			var in_a := p_a + n_a * (side_sign * half_w)
+			var out_a := p_a + n_a * (side_sign * (half_w + curb_w))
+			var in_b := p_b + n_b * (side_sign * half_w)
+			var out_b := p_b + n_b * (side_sign * (half_w + curb_w))
+			var mid := (in_a + out_a + in_b + out_b) * 0.25
+			var cell := Vector2i(int(floor(mid.x + 0.5)), int(floor(mid.y + 0.5)))
+			if not floor_set.has(cell):
+				continue
+			# 若路沿端点伸出洞口，直接跳过让断口利落干净
+			var c_a := Vector2i(int(floor(out_a.x + 0.5)), int(floor(out_a.y + 0.5)))
+			var c_b := Vector2i(int(floor(out_b.x + 0.5)), int(floor(out_b.y + 0.5)))
+			if not floor_set.has(c_a) or not floor_set.has(c_b):
+				continue
+			_add_curb_prism(st, in_a, out_a, out_b, in_b, ROAD_Y, CURB_HEIGHT, col)
+			tris += 10
+		s += step_s
+		seg_idx += 1
+
+	if tris > 0:
+		var mi := MeshInstance3D.new()
+		mi.name = "RoadCurbMesh"
+		mi.mesh = st.commit()
+		mi.material_override = _curb_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(mi)
+	return tris
+
+
+static func _sample_polyline_at_s(pts: PackedVector2Array, arc_s: PackedFloat32Array, target_s: float) -> Dictionary:
+	for i in range(pts.size() - 1):
+		if target_s <= arc_s[i + 1] or i == pts.size() - 2:
+			var span := maxf(arc_s[i + 1] - arc_s[i], 0.0001)
+			var t := clampf((target_s - arc_s[i]) / span, 0.0, 1.0)
+			var pos := pts[i].lerp(pts[i + 1], t)
+			var dir := (pts[i + 1] - pts[i]).normalized()
+			var right := Vector2(-dir.y, dir.x)
+			return {"pos": pos, "right": right}
+	return {"pos": pts[0], "right": Vector2.DOWN}
+
+
+static func _bake_road_sdf(
+	origin: Vector2i,
+	board_size: Vector2i,
+	floor_set: Dictionary,
+	pts: PackedVector2Array,
+	arc_s: PackedFloat32Array,
+	max_d: float
+) -> Dictionary:
+	var gw := maxi(3, board_size.x + 2)
+	var gh := maxi(3, board_size.y + 2)
+	var ox := origin.x - 1
+	var oy := origin.y - 1
+	var tw := mini(gw * SDF_SUB, 176)
+	var th := mini(gh * SDF_SUB, 176)
+	var scale_x := float(gw) / float(tw)
+	var scale_y := float(gh) / float(th)
+
+	# 预收集非地板空洞格中心用于计算连续洞口接近度
+	var void_buf := PackedFloat32Array()
+	void_buf.resize(tw * th)
+	for py in range(th):
+		var wy := float(oy) + (float(py) + 0.5) * scale_y - 0.5
+		var cy := int(floor(wy + 0.5))
+		for px in range(tw):
+			var wx := float(ox) + (float(px) + 0.5) * scale_x - 0.5
+			var cx := int(floor(wx + 0.5))
+			void_buf[py * tw + px] = 0.0 if floor_set.has(Vector2i(cx, cy)) else 1.0
+	WaterTopology3D._blur_separable(void_buf, tw, th, 3)
+
+	var img := Image.create(tw, th, false, Image.FORMAT_RGB8)
+	for py in range(th):
+		var wy := float(oy) + (float(py) + 0.5) * scale_y - 0.5
+		for px in range(tw):
+			var wx := float(ox) + (float(px) + 0.5) * scale_x - 0.5
+			var q := _query_polyline(Vector2(wx, wy), pts, arc_s)
+			var norm_d := clampf(q.x / maxf(max_d, 0.01), 0.0, 1.0)
+			var norm_s := clampf(fposmod(q.y, 24.0) / 24.0, 0.0, 1.0)
+			var hole_near := clampf(void_buf[py * tw + px] * 1.65, 0.0, 1.0)
+			img.set_pixel(px, py, Color(norm_d, norm_s, hole_near, 1.0))
+
+	return {
+		"tex": ImageTexture.create_from_image(img),
+		"origin": Vector2(float(ox) - 0.5, float(oy) - 0.5),
+		"size": Vector2(float(gw), float(gh)),
+	}
 
 
 static func _generate_control_points(
@@ -266,7 +334,6 @@ static func _generate_control_points(
 	return [p_start, p1, p2, p_end_b]
 
 
-## 返回 Vector2(到折线最短距离, 对应累计弧长)
 static func _query_polyline(p: Vector2, pts: PackedVector2Array, arc_s: PackedFloat32Array) -> Vector2:
 	var best_d2 := 1e12
 	var best_s := 0.0
@@ -289,20 +356,40 @@ static func _add_flat_quad(st: SurfaceTool, x0: float, z0: float, x1: float, z1:
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x0, z0)); st.add_vertex(Vector3(x0, y, z0))
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x1, z0)); st.add_vertex(Vector3(x1, y, z0))
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x1, z1)); st.add_vertex(Vector3(x1, y, z1))
-
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x0, z0)); st.add_vertex(Vector3(x0, y, z0))
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x1, z1)); st.add_vertex(Vector3(x1, y, z1))
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(x0, z1)); st.add_vertex(Vector3(x0, y, z1))
 
 
-static func _add_curb_box(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, y0: float, y1: float, col: Color) -> void:
-	_add_flat_quad(st, x0, z0, x1, z1, y1, col)
+static func _add_curb_prism(
+	st: SurfaceTool,
+	p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2,
+	y0: float, y1: float, col: Color
+) -> void:
+	var t0 := Vector3(p0.x, y1, p0.y)
+	var t1 := Vector3(p1.x, y1, p1.y)
+	var t2 := Vector3(p2.x, y1, p2.y)
+	var t3 := Vector3(p3.x, y1, p3.y)
+	var b0 := Vector3(p0.x, y0, p0.y)
+	var b1 := Vector3(p1.x, y0, p1.y)
+	var b2 := Vector3(p2.x, y0, p2.y)
+	var b3 := Vector3(p3.x, y0, p3.y)
+	_add_side(st, t0, t1, t2, t3, Vector3.UP, col)
 	var side := col.darkened(0.14)
-	# 四个立面（朝外 CW）
-	_add_side(st, Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.BACK, side)
-	_add_side(st, Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3.FORWARD, side)
-	_add_side(st, Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x0, y0, z1), Vector3(x0, y0, z0), Vector3.LEFT, side)
-	_add_side(st, Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3.RIGHT, side)
+	var edges := [[t0, t1, b1, b0], [t1, t2, b2, b1], [t2, t3, b3, b2], [t3, t0, b0, b3]]
+	for e: Array in edges:
+		var ea: Vector3 = e[0]; var eb: Vector3 = e[1]; var ec: Vector3 = e[2]; var ed: Vector3 = e[3]
+		var dir := eb - ea
+		var out_n := Vector3(dir.z, 0.0, -dir.x)
+		if out_n.length_squared() < 0.0001:
+			continue
+		out_n = out_n.normalized()
+		# 保证外法线朝向棱柱中心外侧
+		var mid := (t0 + t1 + t2 + t3) * 0.25
+		var face_mid := (ea + eb) * 0.5
+		if (face_mid - mid).dot(out_n) < 0.0:
+			out_n = -out_n
+		_add_side(st, ea, eb, ec, ed, out_n, side)
 
 
 static func _add_side(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color) -> void:
@@ -314,7 +401,6 @@ static func _add_side(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Ve
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(1, 0)); st.add_vertex(pb)
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
-
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(0, 0)); st.add_vertex(a)
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(1, 1)); st.add_vertex(c)
 	st.set_color(col); st.set_normal(n); st.set_uv(Vector2(0, 1)); st.add_vertex(pd)

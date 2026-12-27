@@ -24,6 +24,9 @@ const LEVEL_10_PATH := "res://Scenes/Levels/Level_10_Door&Keys.tscn"
 
 var _assembler := Board3DAssembler.new()
 var _road := Road3DBuilder.new()
+var _water := WaterTopology3D.new()
+var _fracture := HoleFracture3D.new()
+var _decals := GroundDecals3D.new()
 var _props := Props3DView.new()
 var _flora := Flora3DView.new()
 var _mech_a1 := MechA1View3D.new()
@@ -76,6 +79,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_standees.update_idle(delta)
 	_mech_c.update_idle(delta, SettingsManager.reduced_motion)
+	_water.update(delta, SettingsManager.reduced_motion)
 	_hud_accum += delta
 	if _hud_accum >= 0.25:
 		_hud_accum = 0.0
@@ -229,6 +233,37 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 	else:
 		_road.dispose(_stage_root)
 
+	if _act_id == 3:
+		_water.build(_stage_root, {
+			"floor_cells": floor_cells,
+			"obstacle_cells": obstacle_cells,
+			"board_origin": origin,
+			"board_size": board_size,
+			"spawn_cell": data["spawn"],
+			"goal_cell": data["goal"],
+			"seed_salt": seed_salt,
+			"reduced_motion": SettingsManager.reduced_motion,
+		})
+	else:
+		_water.dispose(_stage_root)
+
+	_fracture.build(_stage_root, {
+		"act_id": _act_id,
+		"perspective": _perspective,
+		"floor_cells": floor_cells,
+		"shadow_tint": shadow_tint,
+		"seed_salt": seed_salt,
+	})
+	_decals.build(_stage_root, {
+		"act_id": _act_id,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obstacle_cells,
+		"spawn_cell": data["spawn"],
+		"goal_cell": data["goal"],
+		"seed_salt": seed_salt,
+		"shadow_tint": shadow_tint,
+	})
+
 	var mech_set: Dictionary = {}
 	for mc: Vector2i in mech_centers:
 		mech_set[mc] = true
@@ -296,6 +331,8 @@ func _do_step(dir: Vector2i) -> void:
 			LevelState.StepEvent.Kind.GREW:
 				_flora.pop_mech_cells(ev.added_mech_cells, GameManager.balance.grow_anim_sec, SettingsManager.reduced_motion)
 	_standees.sync_player(_state.trail, true, _current_urgency(), SettingsManager.reduced_motion)
+	if not _state.trail.is_empty():
+		_water.on_actor_step(_state.trail[_state.trail.size() - 1], SettingsManager.reduced_motion)
 	_sync_all_flora_and_mechs()
 	_update_occlusion()
 	_refresh_metrics()
@@ -360,6 +397,7 @@ func _apply_reduced_motion() -> void:
 	_flora.set_reduced_motion(rm)
 	_mech_a1.set_reduced_motion(rm)
 	_mech_c.set_reduced_motion(rm)
+	_water.set_reduced_motion(rm)
 	var cfg := Stage3DQuality.get_preset_config(SettingsManager.quality_preset)
 	_assembler.update_atmosphere(rm, bool(cfg["enable_mist_scroll"]), _stage_root)
 
