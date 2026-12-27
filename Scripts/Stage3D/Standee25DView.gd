@@ -317,18 +317,18 @@ func set_shadow_tint(tint: Color) -> void:
 		_blob_mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.34)
 
 
-## 按主光照射前进方向把投影代理体移至立牌背光侧，杜绝自阴影盖住立牌下半身。
+## 立牌着色器已关闭外部阴影接收（receive_shadow_rate=0），代理体直接居中贴合脚底让地面投影严丝合缝。
 func set_light_direction(light_forward_world: Vector3) -> void:
 	var horiz := Vector3(light_forward_world.x, 0.0, light_forward_world.z)
 	if horiz.length_squared() < 0.0001:
 		horiz = Vector3(-0.45, 0.0, -0.54)
 	horiz = horiz.normalized()
 	if _algee_proxy != null:
-		_algee_proxy.position = Vector3(horiz.x * 0.28, 0.38, horiz.z * 0.28 - 0.06)
+		_algee_proxy.position = Vector3(horiz.x * 0.04, 0.39, horiz.z * 0.04)
 	if _charlie_proxy != null:
-		_charlie_proxy.position = Vector3(horiz.x * 0.30, 0.19, horiz.z * 0.28 + 0.02)
+		_charlie_proxy.position = Vector3(horiz.x * 0.04, 0.19, horiz.z * 0.04 + 0.12)
 	if _goal_proxy != null:
-		_goal_proxy.position = Vector3(horiz.x * 0.26, 0.36, horiz.z * 0.26 - 0.04)
+		_goal_proxy.position = Vector3(horiz.x * 0.04, 0.36, horiz.z * 0.04 + 0.06)
 
 
 func get_shared_materials() -> Array[Material]:

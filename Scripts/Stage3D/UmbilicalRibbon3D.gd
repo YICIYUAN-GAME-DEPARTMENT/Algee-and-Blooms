@@ -225,6 +225,7 @@ func attach(parent: Node3D, shadow_tint: Color) -> void:
 	_material.set_shader_parameter("shape_mode", 4)
 	_material.set_shader_parameter("shading_shift", 0.02)
 	_material.set_shader_parameter("shading_toony", 0.96)
+	_material.set_shader_parameter("receive_shadow_rate", 1.0)
 	_material.set_shader_parameter("shadow_tint", shadow_tint)
 	_material.set_shader_parameter("pipe_alpha", 1.0)
 	_material.next_pass = _outline_mat

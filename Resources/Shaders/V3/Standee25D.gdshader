@@ -14,6 +14,7 @@ uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.02, 1.0, 0.96, 1.0);
 uniform float shading_toony : hint_range(0.0, 0.995) = 0.96;
 uniform float shading_shift : hint_range(-1.0, 1.0) = -0.10;
+uniform float receive_shadow_rate : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 cyan_glow_color : source_color = vec4(0.271, 0.847, 0.910, 1.0);
 uniform vec4 urgent_color : source_color = vec4(0.949, 0.620, 0.373, 1.0);
 uniform float emission_strength : hint_range(0.0, 1.5) = 0.36;
@@ -218,7 +219,7 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float feather = max(0.012, 1.0 - clamp(shading_toony, 0.0, 0.988));
 	float lit_nd = smoothstep(shading_shift - feather, shading_shift + feather, ndl);
-	float lit_sh = smoothstep(0.485, 0.515, ATTENUATION);
+	float lit_sh = mix(1.0, smoothstep(0.485, 0.515, ATTENUATION), receive_shadow_rate);
 	float lit = min(lit_nd, lit_sh);
 	vec3 shade_col = mix(vec3(0.46, 0.50, 0.49), shadow_tint.rgb * 1.45 + vec3(0.28), 0.72);
 	DIFFUSE_LIGHT += mix(shade_col, sun_tint.rgb, lit);
