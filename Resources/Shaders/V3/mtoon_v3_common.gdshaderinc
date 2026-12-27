@@ -136,18 +136,23 @@ void vertex() {
 				vec3 world_v = (MODELVIEW_MATRIX * vec4(local_pos + outlineOffset, 1.0)).xyz;
 				VERTEX = vec3(world_v.xy, world_v.z - 0.006);
 			} else {
-				// ScreenCoordinates 恒定像素宽超厚硬描边（正交/透视双兼容，Z 轻推杜绝穿面）
+				// 物体比例自适应硬描边（按世界单位随物体等比缩放，同时加屏幕像素安全上下限防大关断线/小关发胖）
 				vec4 clipPos = PROJECTION_MATRIX * vec4(view_pos, 1.0);
 				vec4 nearUpperRight = INV_PROJECTION_MATRIX * vec4(1.0, 1.0, 0.0, 1.0);
 				float aspect = abs(nearUpperRight.y / max(abs(nearUpperRight.x), 0.0001));
 				vec3 viewN = normalize(mat3(MODELVIEW_MATRIX) * out_n);
 				vec3 clipN = mat3(PROJECTION_MATRIX) * viewN;
 				vec2 projN = length(clipN.xy) > 0.0001 ? normalize(clipN.xy) : vec2(0.0);
-				projN *= min(max(clipPos.w, 1.0), _OutlineScaledMaxDistance);
+				float inv_w = 1.0 / max(abs(clipPos.w), 1.0);
+				float world_to_ndc = abs(PROJECTION_MATRIX[1][1]) * inv_w;
+				float desired_ndc = 0.048 * _OutlineWidth * outlineTex * world_to_ndc;
+				float min_ndc = 0.0032 * clamp(_OutlineWidth, 0.35, 1.25);
+				float max_ndc = 0.0130;
+				float ndc_w = clamp(desired_ndc, min_ndc, max_ndc) * max(abs(clipPos.w), 1.0);
 				projN.x *= aspect;
-				clipPos.xy += 0.0110 * _OutlineWidth * outlineTex * projN;
+				clipPos.xy += ndc_w * projN;
 				vec4 pushed = INV_PROJECTION_MATRIX * clipPos;
-				VERTEX = vec3(pushed.xy / max(abs(pushed.w), 0.0001), view_pos.z - 0.014);
+				VERTEX = vec3(pushed.xy / max(abs(pushed.w), 0.0001), view_pos.z - 0.012);
 			}
 		}
 	} else {
