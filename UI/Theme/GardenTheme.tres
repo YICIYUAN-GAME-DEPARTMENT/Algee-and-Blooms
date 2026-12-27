@@ -276,6 +276,18 @@ texture_margin_top = 18.0
 texture_margin_right = 20.0
 texture_margin_bottom = 20.0
 
+[sub_resource type="StyleBoxTexture" id="StyleIconActivePressed"]
+content_margin_left = 15.0
+content_margin_top = 14.0
+content_margin_right = 13.0
+content_margin_bottom = 13.0
+texture = ExtResource("8_apricot_9s")
+texture_margin_left = 18.0
+texture_margin_top = 18.0
+texture_margin_right = 20.0
+texture_margin_bottom = 20.0
+modulate_color = Color(0.86, 0.74, 0.66, 1)
+
 [sub_resource type="StyleBoxTexture" id="StylePrimaryPressed"]
 content_margin_left = 44.0
 content_margin_top = 20.0
@@ -755,7 +767,7 @@ IconButtonActive/colors/icon_pressed_color = Color(1, 0.965, 0.851, 1)
 IconButtonActive/styles/focus = SubResource("StyleFocus")
 IconButtonActive/styles/hover = SubResource("StyleIconActiveHover")
 IconButtonActive/styles/normal = SubResource("StyleIconActiveNormal")
-IconButtonActive/styles/pressed = SubResource("StylePrimaryPressed")
+IconButtonActive/styles/pressed = SubResource("StyleIconActivePressed")
 InsetCard/base_type = &"PanelContainer"
 InsetCard/styles/panel = SubResource("StyleInsetCard")
 KeyCap/base_type = &"Button"
@@ -803,7 +815,7 @@ PlotButtonActive/colors/icon_pressed_color = Color(1, 1, 1, 1)
 PlotButtonActive/styles/focus = SubResource("StyleFocus")
 PlotButtonActive/styles/hover = SubResource("StyleIconActiveHover")
 PlotButtonActive/styles/normal = SubResource("StyleIconActiveNormal")
-PlotButtonActive/styles/pressed = SubResource("StylePrimaryPressed")
+PlotButtonActive/styles/pressed = SubResource("StyleIconActivePressed")
 PopupMenu/colors/font_color = Color(0.157, 0.188, 0.18, 1)
 PopupMenu/colors/font_disabled_color = Color(0.4, 0.48, 0.42, 0.5)
 PopupMenu/colors/font_hover_color = Color(0.11, 0.135, 0.13, 1)
