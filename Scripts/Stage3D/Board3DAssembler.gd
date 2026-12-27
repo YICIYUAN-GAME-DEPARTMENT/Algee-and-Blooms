@@ -30,7 +30,7 @@ const ELEVATED_PIER_STEP := 3
 var _floor_mat: ShaderMaterial = null
 var _prop_mat: ShaderMaterial = null
 var _mist_mat: ShaderMaterial = null
-var _abyss_mat: StandardMaterial3D = null
+var _outer_terrain := OuterTerrain3D.new()
 
 
 static func cell_to_world(cell: Vector2i, y: float = 0.0) -> Vector3:
@@ -267,48 +267,9 @@ static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> Arr
 	return _bake_mesh_uv2_smooth_normals(mesh, perspective_mode == "elevated")
 
 
-static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary) -> void:
-	var h := RECESSED_WALL_HEIGHT
-	var f := RECESSED_WALL_FLARE
-	var rim := 0.55
-	var outer_drop := 0.36
-	var north_runs: Array = outer.get("north", [])
-	var south_runs: Array = outer.get("south", [])
-	var west_runs: Array = outer.get("west", [])
-	var east_runs: Array = outer.get("east", [])
-	for seg: Dictionary in north_runs:
-		var z: float = float(seg["line"]) - 0.5
-		var x0: float = float(seg["start"]) - 0.5
-		var x1: float = float(seg["end"]) - 0.5
-		var n := Vector3(0.0, f, h).normalized()
-		_add_quad(st, Vector3(x0, h, z - f), Vector3(x1, h, z - f), Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), n, Vector2(x0, 0.0), Vector2(x1, h))
-		_add_quad(st, Vector3(x0, h, z - f - rim), Vector3(x1, h, z - f - rim), Vector3(x1, h, z - f), Vector3(x0, h, z - f), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, rim))
-		_add_quad(st, Vector3(x1, h, z - f - rim), Vector3(x0, h, z - f - rim), Vector3(x0, h - outer_drop, z - f - rim), Vector3(x1, h - outer_drop, z - f - rim), Vector3.FORWARD, Vector2(x0, 0.0), Vector2(x1, outer_drop))
-	for seg: Dictionary in west_runs:
-		var x: float = float(seg["line"]) - 0.5
-		var z0: float = float(seg["start"]) - 0.5
-		var z1: float = float(seg["end"]) - 0.5
-		var n := Vector3(h, f, 0.0).normalized()
-		_add_quad(st, Vector3(x - f, h, z1), Vector3(x - f, h, z0), Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), n, Vector2(z0, 0.0), Vector2(z1, h))
-		_add_quad(st, Vector3(x - f - rim, h, z0), Vector3(x - f, h, z0), Vector3(x - f, h, z1), Vector3(x - f - rim, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
-		_add_quad(st, Vector3(x - f - rim, h, z0), Vector3(x - f - rim, h, z1), Vector3(x - f - rim, h - outer_drop, z1), Vector3(x - f - rim, h - outer_drop, z0), Vector3.LEFT, Vector2(z0, 0.0), Vector2(z1, outer_drop))
-	for seg: Dictionary in east_runs:
-		var x: float = float(seg["line"]) - 0.5
-		var z0: float = float(seg["start"]) - 0.5
-		var z1: float = float(seg["end"]) - 0.5
-		var n := Vector3(-h, f, 0.0).normalized()
-		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f, h, z1), Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), n, Vector2(z0, 0.0), Vector2(z1, h))
-		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f + rim, h, z0), Vector3(x + f + rim, h, z1), Vector3(x + f, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
-		_add_quad(st, Vector3(x + f + rim, h, z1), Vector3(x + f + rim, h, z0), Vector3(x + f + rim, h - outer_drop, z0), Vector3(x + f + rim, h - outer_drop, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, outer_drop))
-	# 南侧外缘仅做低矮收口唇 + 前裙边，避免遮挡最南行棋格
-	for seg: Dictionary in south_runs:
-		var z: float = float(seg["line"]) - 0.5
-		var x0: float = float(seg["start"]) - 0.5
-		var x1: float = float(seg["end"]) - 0.5
-		var lip := RECESSED_LIP_HEIGHT
-		_add_quad(st, Vector3(x0, lip, z + 0.16), Vector3(x1, lip, z + 0.16), Vector3(x1, -0.28, z + 0.16), Vector3(x0, -0.28, z + 0.16), Vector3.BACK, Vector2(x0, 0.0), Vector2(x1, 0.42))
-		_add_quad(st, Vector3(x0, lip, z), Vector3(x1, lip, z), Vector3(x1, lip, z + 0.16), Vector3(x0, lip, z + 0.16), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, 0.16))
-	# 内部镂空洞口四壁一律向下内嵌（y <= 0.0），绝不向上凸起遮挡视野
+static func _build_recessed_shell(st: SurfaceTool, _outer: Dictionary, holes: Dictionary) -> void:
+	# 外缘凹坑立面与外围连续高地已交由 OuterTerrain3D 水密高度场统一生成（彻底根治异形拐角穿透与空心背面）；
+	# 此处仅保留内部镂空洞口向下内嵌四壁（y <= 0.0），绝不向上凸起遮挡视野。
 	_build_drop_walls(st, holes, RECESSED_HOLE_DEPTH)
 
 
@@ -316,7 +277,7 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 	var d := ELEVATED_DECK_DEPTH
 	_build_drop_walls(st, outer, d)
 	_build_drop_walls(st, holes, d)
-	# 仅对外缘南侧按节律落混凝土桥墩与顶沿厚唇 + 局部外露细钢筋
+	# 仅对外缘南侧按节律落混凝土桥墩与顶沿厚唇 + 局部外露细钢筋（含 1 格孤立窄桥头桥墩保护）
 	var south_runs: Array = outer.get("south", [])
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
@@ -330,7 +291,11 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 			if ((int(seg["start"]) + k) * 7 + int(seg["line"]) * 13) % 3 == 0:
 				var rx: float = float(seg["start"]) + float(k) + 0.18
 				_add_box(st, Vector3(rx, -0.44, z + 0.12), Vector3(0.035, 0.035, 0.26))
-		if span >= 2:
+		if span == 1:
+			var cx: float = float(seg["start"])
+			_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.36), Vector3(0.48, d - ELEVATED_PIER_BOTTOM, 0.48))
+			_add_box(st, Vector3(cx, -d - 0.12, z - 0.36), Vector3(0.68, 0.24, 0.64))
+		elif span >= 2:
 			var offset: int = 0
 			while offset < span:
 				var cx: float = float(seg["start"]) + float(offset)
@@ -454,21 +419,22 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(floor_node)
 
-	var shell_mat := _floor_mat.duplicate() as ShaderMaterial
-	shell_mat.set_shader_parameter("base_color", wall_color)
-	shell_mat.set_shader_parameter("grid_line_strength", 0.0)
-	shell_mat.next_pass = Stage3DMToon.make_outline_pass({
-		"outline_width": Stage3DMToon.OUTLINE_TERRAIN,
-		"use_uv2_normal": true,
-		"outline_color_mode": 0.0,
-		"outline_color": Color("#1A2220"),
-	})
-	var shell_node := MeshInstance3D.new()
-	shell_node.name = "BoundaryShellMesh"
-	shell_node.mesh = shell_mesh
-	shell_node.material_override = shell_mat
-	shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(shell_node)
+	if shell_mesh.get_surface_count() > 0:
+		var shell_mat := _floor_mat.duplicate() as ShaderMaterial
+		shell_mat.set_shader_parameter("base_color", wall_color)
+		shell_mat.set_shader_parameter("grid_line_strength", 0.0)
+		shell_mat.next_pass = Stage3DMToon.make_outline_pass({
+			"outline_width": Stage3DMToon.OUTLINE_TERRAIN,
+			"use_uv2_normal": true,
+			"outline_color_mode": 0.0,
+			"outline_color": Color("#1A2220"),
+		})
+		var shell_node := MeshInstance3D.new()
+		shell_node.name = "BoundaryShellMesh"
+		shell_node.mesh = shell_mesh
+		shell_node.material_override = shell_mat
+		shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(shell_node)
 
 	_build_floor_edge_ink(root, edges)
 
@@ -499,22 +465,20 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 
 	var center := board_center_world(origin, board_size)
 	if perspective == "elevated":
-		var abyss := MeshInstance3D.new()
-		abyss.name = "AbyssBackdrop"
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(maxf(float(board_size.x) * 3.8, 48.0), maxf(float(board_size.y) * 3.8, 48.0))
-		abyss.mesh = plane
-		abyss.material_override = _abyss_mat
-		abyss.position = Vector3(center.x, -6.5, center.z)
-		abyss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(abyss)
-		_build_abyss_buildings(root, origin, board_size)
-	elif act_id == 1:
-		_build_forest_canopy_ring(root, origin, board_size)
-	elif act_id == 3:
-		_build_metro_platform_strip(root, edges)
-	elif act_id == 4:
-		_build_archive_accent_trim(root, edges)
+		_outer_terrain.build_elevated_abyss(root, origin, board_size, seed_salt)
+	else:
+		_outer_terrain.build_recessed_basin(root, {
+			"act_id": act_id,
+			"floor_cells": floor_cells,
+			"board_origin": origin,
+			"board_size": board_size,
+			"shadow_tint": shadow_tint,
+			"seed_salt": seed_salt,
+		})
+		if act_id == 3:
+			_build_metro_platform_strip(root, edges)
+		elif act_id == 4:
+			_build_archive_accent_trim(root, edges)
 
 	if mist_enabled:
 		var mist := MeshInstance3D.new()
@@ -554,6 +518,7 @@ func get_shared_materials() -> Array[Material]:
 	for m: Material in [_floor_mat, _prop_mat, _mist_mat]:
 		if m != null:
 			out.append(m)
+	out.append_array(_outer_terrain.get_shared_materials())
 	return out
 
 
@@ -615,11 +580,11 @@ static func fit_camera(
 
 ## 显式释放由本组装器挂载的子节点，防切关与 50 次重建泄漏。
 func dispose(root: Node3D) -> void:
+	_outer_terrain.dispose(root)
 	if root == null:
 		return
 	for node_name: String in [
 		"FloorMesh", "BoundaryShellMesh", "FloorEdgeInkMesh", "ObstaclesMultiMesh",
-		"AbyssBackdrop", "AbyssBuildingsMMI", "ForestCanopyMMI",
 		"WaterPuddlesMesh", "MetroTrimMesh", "ArchiveTrimMesh", "AtmosMistPlane",
 	]:
 		var child := root.get_node_or_null(node_name)
@@ -656,48 +621,6 @@ func _ensure_materials(shadow_tint: Color, floor_color: Color, prop_color: Color
 		_mist_mat.shader = MIST_SHADER
 		_mist_mat.set_shader_parameter("noise_tex", noise_tex)
 	_mist_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
-
-	if _abyss_mat == null:
-		_abyss_mat = StandardMaterial3D.new()
-		_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_abyss_mat.albedo_color = Color(0.16, 0.21, 0.24, 1.0)
-
-
-func _build_forest_canopy_ring(root: Node3D, origin: Vector2i, board_size: Vector2i) -> void:
-	var center := board_center_world(origin, board_size)
-	var half_x := float(maxi(board_size.x, 4)) * 0.5 + 2.2
-	var half_z := float(maxi(board_size.y, 4)) * 0.5 + 2.2
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var dome := SphereMesh.new()
-	dome.radius = 1.0
-	dome.height = 1.5
-	dome.radial_segments = 8
-	dome.rings = 4
-	mm.mesh = dome
-	var count := 20
-	mm.instance_count = count
-	for i in range(count):
-		var ang := TAU * float(i) / float(count) + 0.14
-		var rx := half_x + 1.3 + float((i * 5) % 3) * 0.85
-		var rz := half_z + 1.2 + float((i * 7) % 3) * 0.80
-		var wx := center.x + cos(ang) * rx
-		var wz := center.z + sin(ang) * rz
-		var s := 1.15 + float((i * 11) % 4) * 0.34
-		var xf := Transform3D(Basis.from_scale(Vector3(s, s * 0.72, s)), Vector3(wx, RECESSED_WALL_HEIGHT + 0.25, wz))
-		mm.set_instance_transform(i, xf)
-		var shade := 0.82 + float((i * 3) % 4) * 0.08
-		mm.set_instance_color(i, Color(0.24 * shade, 0.36 * shade, 0.25 * shade, 1.0))
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "ForestCanopyMMI"
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mmi)
 
 
 func _build_metro_platform_strip(root: Node3D, edges: Dictionary) -> void:
@@ -764,39 +687,6 @@ func _build_archive_accent_trim(root: Node3D, edges: Dictionary) -> void:
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
-
-
-func _build_abyss_buildings(root: Node3D, origin: Vector2i, board_size: Vector2i) -> void:
-	var center := board_center_world(origin, board_size)
-	var half_x := float(maxi(board_size.x, 4)) * 0.5 + 3.2
-	var half_z := float(maxi(board_size.y, 4)) * 0.5 + 3.2
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var box := BoxMesh.new()
-	box.size = Vector3(1.0, 1.0, 1.0)
-	mm.mesh = box
-	var count := 18
-	mm.instance_count = count
-	for i in range(count):
-		var ang := TAU * float(i) / float(count) + 0.18
-		var rx := half_x + 2.6 + float((i * 5) % 4) * 1.4
-		var rz := half_z + 2.2 + float((i * 3) % 4) * 1.3
-		var wx := center.x + cos(ang) * rx
-		var wz := center.z + sin(ang) * rz
-		var bw := 2.2 + float((i * 7) % 4) * 0.85
-		var bd := 2.0 + float((i * 11) % 3) * 0.90
-		var bh := 2.4 + float((i * 13) % 5) * 0.75
-		var xf := Transform3D(Basis.from_scale(Vector3(bw, bh, bd)), Vector3(wx, -6.5 + bh * 0.5, wz))
-		mm.set_instance_transform(i, xf)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.19, 0.24, 0.28, 1.0)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "AbyssBuildingsMMI"
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mmi)
 
 
 static func _count_mesh_tris(mesh: ArrayMesh) -> int:

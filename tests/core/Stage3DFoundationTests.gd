@@ -100,12 +100,12 @@ func _test_greedy_meshing_and_edges_with_holes() -> void:
 			total_len += int(seg["end"]) - int(seg["start"])
 	_check(total_len == 86, "exposed edges exact length with 2 holes == 86 (got %d)" % total_len)
 
-	var recessed_mesh := Board3DAssembler.build_shell_mesh(edges, "recessed")
-	var elevated_mesh := Board3DAssembler.build_shell_mesh(edges, "elevated")
-	_check(recessed_mesh.get_surface_count() == 1, "recessed shell has 1 surface")
+	var classified := Board3DAssembler.classify_exposed_edges(cells)
+	var recessed_mesh := Board3DAssembler.build_shell_mesh(classified, "recessed")
+	var elevated_mesh := Board3DAssembler.build_shell_mesh(classified, "elevated")
+	_check(recessed_mesh.get_surface_count() == 1, "recessed shell has 1 surface (interior holes)")
 	_check(elevated_mesh.get_surface_count() == 1, "elevated shell has 1 surface")
 
-	var classified := Board3DAssembler.classify_exposed_edges(cells)
 	var outer_len := 0
 	var hole_len := 0
 	for dir_key: String in ["north", "south", "west", "east"]:
@@ -260,8 +260,14 @@ func _test_act134_props_and_puddles() -> void:
 			"skip_default_obstacles": true,
 		})
 		if aid == 1:
-			_check(root.get_node_or_null("ForestCanopyMMI") != null, "Act 1 builds ForestCanopyMMI")
+			var ot := root.get_node_or_null("OuterTerrainContainer")
+			_check(ot != null and ot.get_node_or_null("OuterTerrainMesh") != null, "Act 1 builds watertight OuterTerrainMesh")
+		elif aid == 2:
+			var ot2 := root.get_node_or_null("OuterTerrainContainer")
+			_check(ot2 != null and ot2.get_node_or_null("AbyssBuildingsMMI") != null, "Act 2 builds multi-tier AbyssBuildingsMMI")
 		elif aid == 3:
+			var ot3 := root.get_node_or_null("OuterTerrainContainer")
+			_check(ot3 != null and ot3.get_node_or_null("OuterTerrainMesh") != null, "Act 3 builds watertight OuterTerrainMesh")
 			var ws := water.build(root, {
 				"floor_cells": floor_cells,
 				"obstacle_cells": obs,
@@ -276,6 +282,8 @@ func _test_act134_props_and_puddles() -> void:
 			water.on_actor_step(Vector2i(3, 3), false)
 			water.dispose(root)
 		elif aid == 4:
+			var ot4 := root.get_node_or_null("OuterTerrainContainer")
+			_check(ot4 != null and ot4.get_node_or_null("OuterTerrainMesh") != null, "Act 4 builds watertight OuterTerrainMesh")
 			_check(root.get_node_or_null("ArchiveTrimMesh") != null, "Act 4 builds ArchiveTrimMesh")
 		var fs := frac.build(root, {
 			"act_id": aid,

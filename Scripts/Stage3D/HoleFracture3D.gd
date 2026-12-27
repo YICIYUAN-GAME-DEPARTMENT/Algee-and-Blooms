@@ -317,8 +317,9 @@ func _append_wall_sculpt_reliefs(
 				_add_colored_box(st, Vector3(cx, -0.38, z + 0.05), Vector3(0.14, 0.62, 0.10), rib_col)
 		return
 
-	# 下沉凹坑北墙建筑雕塑细节（Act 1 叠岩苔檐 / Act 3 地铁拱壁柱 / Act 4 洁净室壁柱）
+	# 下沉凹坑北墙建筑雕塑细节（紧贴 OuterTerrain3D 水密垂直壁面：Act 1 叠岩苔檐 / Act 3 地铁立柱 / Act 4 洁净壁柱）
 	var col_a := Color(0.38, 0.44, 0.34, 1.0) if act_id == 1 else (Color(0.34, 0.42, 0.46, 1.0) if act_id == 3 else Color(0.50, 0.56, 0.59, 1.0))
+	var wall_h := OuterTerrain3D.BASIN_BASE_HEIGHT
 	for seg: Dictionary in outer.get("north", []):
 		var z := float(seg["line"]) - 0.5
 		var start_p := int(seg["start"])
@@ -330,14 +331,14 @@ func _append_wall_sculpt_reliefs(
 			if act_id == 1:
 				if h < 0.55:
 					var rw := 0.42 + h * 0.45
-					var rh := 0.16 + h * 0.14
-					_add_colored_box(st, Vector3(float(p), Board3DAssembler.RECESSED_WALL_HEIGHT - 0.04, z - Board3DAssembler.RECESSED_WALL_FLARE + 0.04), Vector3(rw, rh, 0.20), Color("#3A5234"))
+					var rh := 0.14 + h * 0.12
+					_add_colored_box(st, Vector3(float(p), wall_h - 0.02, z - 0.04), Vector3(rw, rh, 0.20), Color("#3A5234"))
 			elif act_id == 3:
-				# 地铁站台混凝土立柱 + 顶梁横带
-				_add_colored_box(st, Vector3(float(p), 0.68, z - 0.24), Vector3(0.24, 1.32, 0.22), col_a)
+				# 地铁站台混凝土立柱
+				_add_colored_box(st, Vector3(float(p), wall_h * 0.5, z - 0.04), Vector3(0.22, wall_h, 0.18), col_a)
 			else:
 				# 档案库洁净室竖向壁板骨肋
-				_add_colored_box(st, Vector3(float(p), 0.68, z - 0.24), Vector3(0.16, 1.32, 0.16), col_a)
+				_add_colored_box(st, Vector3(float(p), wall_h * 0.5, z - 0.04), Vector3(0.15, wall_h, 0.14), col_a)
 			p += step
 
 
