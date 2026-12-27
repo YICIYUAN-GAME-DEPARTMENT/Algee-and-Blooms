@@ -1,30 +1,29 @@
 class_name DualCameraBackdrop3D
 extends RefCounted
 ## ============================================================================
-## DualCameraBackdrop3D — 方案 B 双相机分层合成器（前景正交棋盘 + 背景真透视深渊）
+## DualCameraBackdrop3D — V3 相机投影总控（默认 16° 微缩移轴长焦透视 + 深度雾）
 ## ----------------------------------------------------------------------------
 ## 职责：
-##   · 主视口正交相机（cull_mask = LAYER_FOREGROUND）渲染 100% 规整无畸变的棋盘、障碍、机关与立牌；
-##   · 底层半分辨率 SubViewport + 38° 透视相机（cull_mask = LAYER_BACKGROUND，共享同一 World3D）
-##     渲染高架下沉废城街网、远景立交与纵深楼群，自带柔和空气雾化；
-##   · 利用 Godot 4 原生 Environment.BG_CANVAS (max_layer = -1) 将 Layer -5 的透视背景直接合成在
-##     主 3D 正交棋盘之后，前景保留原生 Forward+ 硬阴影/MSAA 与后处理调色，轻薄本额外开销 < 0.3ms；
-##   · 支持三种相机模式一键切换（沙盒 [P] 对比）：双相机分层(B) / 纯正交 / 16° 长焦透视。
+##   · 默认采用单相机 16° 微缩移轴长焦透视（MODE_NARROW_PERSP）：棋盘格畸变 < 6%、
+##     高架桥墩与深渊废城物理自然收束，零额外 SubViewport 内存与渲染开销；
+##   · 自动按相机距棋盘距离校准 FOG_MODE_DEPTH 远景深度雾，保证棋盘面 0% 起雾、深渊柔和入雾；
+##   · 保留沙盒 [P] 三模式热切换能力（16° 长焦透视 / 双相机分层 / 纯正交），
+##     且双相机 SubViewport 仅在切入 MODE_DUAL_ORTHO_BG 时按需懒创建。
 ## 不负责：
 ##   · 任何玩法规则或棋盘几何构建。
-## 对外入口：attach / set_mode / set_backdrop_color / fit / get_mode / get_mode_label / dispose
+## 对外入口：attach / is_attached / set_mode / set_backdrop_color / fit / get_mode / get_mode_label / dispose
 ## ============================================================================
 
 const LAYER_FOREGROUND := 1
 const LAYER_BACKGROUND := 2
 const LAYER_ALL := 3
 
-const MODE_DUAL_ORTHO_BG := 0
-const MODE_PURE_ORTHO := 1
-const MODE_NARROW_PERSP := 2
+const MODE_NARROW_PERSP := 0
+const MODE_DUAL_ORTHO_BG := 1
+const MODE_PURE_ORTHO := 2
 
-const BG_FOV_DEG := 38.0
 const NARROW_PERSP_FOV_DEG := 16.0
+const BG_FOV_DEG := 38.0
 const BG_VIEWPORT_SCALE := 0.65
 
 var _host: Node3D = null
@@ -37,7 +36,7 @@ var _bg_viewport: SubViewport = null
 var _bg_cam: Camera3D = null
 var _bg_env: Environment = null
 
-var _mode: int = MODE_DUAL_ORTHO_BG
+var _mode: int = MODE_NARROW_PERSP
 var _bg_color: Color = Color(0.11, 0.145, 0.175, 1.0)
 
 
@@ -46,7 +45,108 @@ func attach(host: Node3D, main_cam: Camera3D, world_env: WorldEnvironment) -> vo
 	_host = host
 	_main_cam = main_cam
 	_world_env = world_env
-	if _host == null:
+	_apply_mode_state()
+
+
+func is_attached() -> bool:
+	return _host != null and is_instance_valid(_host) and _main_cam != null and is_instance_valid(_main_cam)
+
+
+func set_mode(mode: int) -> void:
+	_mode = clampi(mode, MODE_NARROW_PERSP, MODE_PURE_ORTHO)
+	_apply_mode_state()
+
+
+func get_mode() -> int:
+	return _mode
+
+
+func get_mode_label() -> String:
+	match _mode:
+		MODE_NARROW_PERSP:
+			return "16°微缩长焦透视"
+		MODE_DUAL_ORTHO_BG:
+			return "双相机分层(正交+38°透视背景)"
+		_:
+			return "纯正交"
+
+
+func set_backdrop_color(col: Color) -> void:
+	_bg_color = col
+	if _bg_env != null:
+		_bg_env.background_color = col
+		_bg_env.fog_light_color = col
+	if _world_env != null and _world_env.environment != null:
+		_world_env.environment.background_color = col
+		_world_env.environment.fog_light_color = col
+
+
+## 同步主相机、阴影盒与远景深度雾；仅在双相机分层模式下按需同步副 SubViewport。
+func fit(
+	origin: Vector2i,
+	board_size: Vector2i,
+	viewport_size: Vector2,
+	sun: DirectionalLight3D = null,
+	pitch_deg: float = 48.0
+) -> void:
+	if _main_cam == null:
+		return
+	var use_ortho := (_mode != MODE_NARROW_PERSP)
+	Board3DAssembler.fit_camera(_main_cam, origin, board_size, viewport_size, use_ortho, pitch_deg, NARROW_PERSP_FOV_DEG)
+	Board3DAssembler.fit_sun_shadow(sun, origin, board_size, _main_cam)
+
+	if _world_env != null and _world_env.environment != null:
+		var env := _world_env.environment
+		if _mode == MODE_NARROW_PERSP:
+			var dist := _main_cam.position.distance_to(Board3DAssembler.board_center_world(origin, board_size))
+			var board_d := float(maxi(board_size.y, 1)) + 2.6
+			env.fog_enabled = true
+			env.fog_mode = Environment.FOG_MODE_DEPTH
+			env.fog_light_color = _bg_color
+			env.fog_density = 0.82
+			env.fog_depth_curve = 1.25
+			# 棋盘区 0% 起雾，深渊街网与远景楼群平滑融入空气感雾色
+			env.fog_depth_begin = dist + board_d * 0.48 + 3.2
+			env.fog_depth_end = env.fog_depth_begin + 24.0
+		else:
+			env.fog_enabled = false
+
+	if _mode == MODE_DUAL_ORTHO_BG:
+		_ensure_dual_rig()
+		if _bg_viewport != null and is_instance_valid(_bg_viewport):
+			var bw := clampi(int(roundf(viewport_size.x * BG_VIEWPORT_SCALE)), 320, 1280)
+			var bh := clampi(int(roundf(viewport_size.y * BG_VIEWPORT_SCALE)), 180, 720)
+			if _bg_viewport.size != Vector2i(bw, bh):
+				_bg_viewport.size = Vector2i(bw, bh)
+		if _bg_cam != null and is_instance_valid(_bg_cam):
+			Board3DAssembler.fit_camera(_bg_cam, origin, board_size, viewport_size, false, pitch_deg, BG_FOV_DEG)
+			_bg_cam.cull_mask = LAYER_BACKGROUND
+
+
+func dispose() -> void:
+	if _bg_layer != null and is_instance_valid(_bg_layer):
+		if _bg_layer.get_parent() != null:
+			_bg_layer.get_parent().remove_child(_bg_layer)
+		_bg_layer.free()
+	_bg_layer = null
+	_bg_rect = null
+
+	if _bg_viewport != null and is_instance_valid(_bg_viewport):
+		if _bg_viewport.get_parent() != null:
+			_bg_viewport.get_parent().remove_child(_bg_viewport)
+		_bg_viewport.free()
+	_bg_viewport = null
+	_bg_cam = null
+	_bg_env = null
+	_host = null
+	_main_cam = null
+	_world_env = null
+
+
+func _ensure_dual_rig() -> void:
+	if _bg_viewport != null and is_instance_valid(_bg_viewport):
+		return
+	if _host == null or not is_instance_valid(_host):
 		return
 
 	_bg_env = Environment.new()
@@ -94,89 +194,11 @@ func attach(host: Node3D, main_cam: Camera3D, world_env: WorldEnvironment) -> vo
 	_bg_layer.add_child(_bg_rect)
 	_host.add_child(_bg_layer)
 
-	_apply_mode_state()
-
-
-func set_mode(mode: int) -> void:
-	_mode = clampi(mode, MODE_DUAL_ORTHO_BG, MODE_NARROW_PERSP)
-	_apply_mode_state()
-
-
-func get_mode() -> int:
-	return _mode
-
-
-func is_attached() -> bool:
-	return _bg_viewport != null and is_instance_valid(_bg_viewport)
-
-
-func get_mode_label() -> String:
-	match _mode:
-		MODE_DUAL_ORTHO_BG:
-			return "双相机分层(正交+38°透视背景)"
-		MODE_NARROW_PERSP:
-			return "16°长焦透视"
-		_:
-			return "纯正交"
-
-
-func set_backdrop_color(col: Color) -> void:
-	_bg_color = col
-	if _bg_env != null:
-		_bg_env.background_color = col
-		_bg_env.fog_light_color = col
-	if _world_env != null and _world_env.environment != null:
-		_world_env.environment.background_color = col
-
-
-## 同步主相机与背景透视相机框景，确保 y=0 平面视野宽度精确对齐、y<0 深渊产生自然透视收缩。
-func fit(
-	origin: Vector2i,
-	board_size: Vector2i,
-	viewport_size: Vector2,
-	sun: DirectionalLight3D = null,
-	pitch_deg: float = 48.0
-) -> void:
-	if _main_cam == null:
-		return
-	var use_ortho := (_mode != MODE_NARROW_PERSP)
-	Board3DAssembler.fit_camera(_main_cam, origin, board_size, viewport_size, use_ortho, pitch_deg, NARROW_PERSP_FOV_DEG)
-	Board3DAssembler.fit_sun_shadow(sun, origin, board_size, _main_cam)
-
-	if _bg_viewport != null and is_instance_valid(_bg_viewport):
-		var bw := clampi(int(roundf(viewport_size.x * BG_VIEWPORT_SCALE)), 320, 1280)
-		var bh := clampi(int(roundf(viewport_size.y * BG_VIEWPORT_SCALE)), 180, 720)
-		if _bg_viewport.size != Vector2i(bw, bh):
-			_bg_viewport.size = Vector2i(bw, bh)
-
-	if _bg_cam != null and is_instance_valid(_bg_cam):
-		# 背景透视相机与主相机共享焦点与俯角，以 y=0 等视宽反推距离，使深渊随高度自然微缩收束
-		Board3DAssembler.fit_camera(_bg_cam, origin, board_size, viewport_size, false, pitch_deg, BG_FOV_DEG)
-		_bg_cam.cull_mask = LAYER_BACKGROUND
-
-
-func dispose() -> void:
-	if _bg_layer != null and is_instance_valid(_bg_layer):
-		if _bg_layer.get_parent() != null:
-			_bg_layer.get_parent().remove_child(_bg_layer)
-		_bg_layer.free()
-	_bg_layer = null
-	_bg_rect = null
-
-	if _bg_viewport != null and is_instance_valid(_bg_viewport):
-		if _bg_viewport.get_parent() != null:
-			_bg_viewport.get_parent().remove_child(_bg_viewport)
-		_bg_viewport.free()
-	_bg_viewport = null
-	_bg_cam = null
-	_bg_env = null
-	_host = null
-	_main_cam = null
-	_world_env = null
-
 
 func _apply_mode_state() -> void:
 	var dual := (_mode == MODE_DUAL_ORTHO_BG)
+	if dual:
+		_ensure_dual_rig()
 	if _main_cam != null and is_instance_valid(_main_cam):
 		_main_cam.cull_mask = LAYER_FOREGROUND if dual else LAYER_ALL
 	if _world_env != null and _world_env.environment != null:

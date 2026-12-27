@@ -540,15 +540,15 @@ func get_shared_materials() -> Array[Material]:
 	return out
 
 
-## 按棋盘与正交相机距离紧缩方向光阴影盒，避免阴影纹素浪费在空气中。
+## 按棋盘与相机距离紧缩方向光阴影盒，同时适配正交与 16° 长焦透视，保证阴影纹素全量聚焦棋盘。
 static func fit_sun_shadow(sun: DirectionalLight3D, origin: Vector2i, board_size: Vector2i, cam: Camera3D = null) -> void:
 	if sun == null:
 		return
 	var span := maxf(float(maxi(board_size.x, 1)), float(maxi(board_size.y, 1)))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	if cam != null and cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+	if cam != null:
 		var dist_to_center := cam.position.distance_to(board_center_world(origin, board_size))
-		sun.directional_shadow_max_distance = clampf(dist_to_center + span * 0.55 + 3.0, 14.0, 36.0)
+		sun.directional_shadow_max_distance = maxf(dist_to_center + span * 0.72 + 4.0, 18.0)
 	else:
 		sun.directional_shadow_max_distance = clampf(span * 1.45 + 6.0, 14.0, 36.0)
 
@@ -561,7 +561,7 @@ static func fit_camera(
 	viewport_size: Vector2,
 	use_orthographic: bool = true,
 	pitch_deg: float = 48.0,
-	fov_deg: float = 24.0
+	fov_deg: float = 16.0
 ) -> void:
 	if cam == null:
 		return
@@ -591,8 +591,9 @@ static func fit_camera(
 		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 		cam.fov = fov_deg
 		var dist := (ortho_size * 0.5) / maxf(tan(deg_to_rad(fov_deg * 0.5)), 0.05)
-		cam.near = 0.5
-		cam.far = maxf(dist * 3.0, 120.0)
+		# 长焦透视紧缩近裁面（保留 >2.5m 前景安全余量），大幅提升阴影图有效纹素密度与深度精度
+		cam.near = maxf(dist - board_d * 0.55 - 6.5, 1.5)
+		cam.far = maxf(dist + board_d * 1.4 + 55.0, 140.0)
 		cam.position = target - forward * dist
 
 

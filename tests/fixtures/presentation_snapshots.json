@@ -101,8 +101,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -123,14 +123,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 5,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 242,
+				"node_count": 238,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -254,8 +253,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -276,14 +275,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 7,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 252,
+				"node_count": 248,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -407,8 +405,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -429,14 +427,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 7,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 255,
+				"node_count": 251,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -571,8 +568,8 @@
 					"Button": 27,
 					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -593,14 +590,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 15,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 266,
+				"node_count": 262,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -759,8 +755,8 @@
 					"Button": 27,
 					"CPUParticles2D": 3,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -781,14 +777,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 33,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 312,
+				"node_count": 308,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -933,8 +928,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -955,14 +950,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 36,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 324,
+				"node_count": 320,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1107,8 +1101,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -1129,14 +1123,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 24,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 307,
+				"node_count": 303,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1251,8 +1244,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -1273,14 +1266,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 5,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 243,
+				"node_count": 239,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1415,8 +1407,8 @@
 					"Button": 27,
 					"CPUParticles2D": 1,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -1437,14 +1429,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 15,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 268,
+				"node_count": 264,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1605,8 +1596,8 @@
 					"Button": 27,
 					"CPUParticles2D": 3,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -1627,14 +1618,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 33,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 310,
+				"node_count": 306,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1779,8 +1769,8 @@
 				"node_class_counts": {
 					"Button": 27,
 					"Camera2D": 1,
-					"Camera3D": 2,
-					"CanvasLayer": 3,
+					"Camera3D": 1,
+					"CanvasLayer": 2,
 					"CenterContainer": 3,
 					"CheckButton": 4,
 					"ColorRect": 6,
@@ -1801,14 +1791,13 @@
 					"PanelContainer": 14,
 					"ProgressBar": 1,
 					"Sprite2D": 24,
-					"SubViewport": 1,
 					"TabContainer": 1,
-					"TextureRect": 17,
+					"TextureRect": 16,
 					"TileMapLayer": 6,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 306,
+				"node_count": 302,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
