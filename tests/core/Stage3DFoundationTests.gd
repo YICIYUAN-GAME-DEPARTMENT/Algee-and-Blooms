@@ -27,6 +27,7 @@ func _ready() -> void:
 	_test_ribbon_geometry()
 	_test_quality_scaling()
 	await _test_rebuild_leak_safety()
+	await _test_16_random_topologies_stress()
 	await _test_all_4_acts_levels_end_to_end()
 	Stage3DTextures.clear_cache()
 	Stage3DMeshLib.clear_cache()
@@ -351,6 +352,10 @@ func _test_mech_a1_and_c_views() -> void:
 	var empty_c: Array[Vector2i] = []
 	a1.sync_state(f0, empty_c)
 	_check(a1.get_triggered_counts() == Vector2i(0, 0), "MechA1 starts 0 triggered, 0 claimed")
+	var a1_root := root.get_node_or_null("MechA1Root3D")
+	_check(a1_root != null and a1_root.get_node_or_null("A1PreviewOutlineMesh") != null, "MechA1 builds merged outer-contour A1PreviewOutlineMesh")
+	var veins_mi := a1_root.get_node_or_null("MyceliumVeinsMesh") as MeshInstance3D if a1_root != null else null
+	_check(veins_mi != null and veins_mi.mesh != null and veins_mi.material_override is ShaderMaterial, "MechA1 builds 3D half-tube flowing MyceliumVeinsMesh")
 	var f1: Array[bool] = [true]
 	var claimed_a1: Array[Vector2i] = [Vector2i(5, 2), Vector2i(4, 2), Vector2i(6, 2)]
 	a1.sync_state(f1, claimed_a1)
@@ -512,3 +517,159 @@ func _test_rebuild_leak_safety() -> void:
 	_check(actor_root.get_child_count() == 0, "actor_root has 0 residual children after 50 rebuilds")
 	stage_root.queue_free()
 	actor_root.queue_free()
+
+
+func _test_16_random_topologies_stress() -> void:
+	var topologies := [
+		_make_topology_ring_island(),
+		_make_topology_twin_chamber(),
+		_make_topology_pocket_corridor(),
+		_make_topology_cluster_pillar(),
+	]
+	for t_idx in range(topologies.size()):
+		var topo: Dictionary = topologies[t_idx]
+		var t_name: String = str(topo["name"])
+		var floor_cells: Array[Vector2i] = []
+		floor_cells.assign(topo["floor_cells"])
+		var obs_cells: Array[Vector2i] = []
+		obs_cells.assign(topo["obstacle_cells"])
+		var spawn_cell: Vector2i = topo["spawn"]
+		var goal_cell: Vector2i = topo["goal"]
+		var food_cells: Array[Vector2i] = []
+		food_cells.assign(topo["foods"])
+		var board_size: Vector2i = topo["size"]
+
+		for act_id: int in [1, 2, 3, 4]:
+			var stage := LevelStage3D.new()
+			add_child(stage)
+			var stats := stage.setup_stage({
+				"act_id": act_id,
+				"seed_salt": (t_idx + 1) * 1009 + act_id * 97,
+				"floor_cells": floor_cells,
+				"obstacle_cells": obs_cells,
+				"board_origin": Vector2i.ZERO,
+				"board_size": board_size,
+				"spawn_cell": spawn_cell,
+				"goal_cell": goal_cell,
+				"food_cells": food_cells,
+				"mech_centers": [],
+				"reduced_motion": true,
+			})
+			var board_root := stage.get_node_or_null("BoardRoot") as Node3D
+			var props_stats: Dictionary = stats.get("props", {})
+			var ot := board_root.get_node_or_null("OuterTerrainContainer") if board_root != null else null
+			var atm := board_root.get_node_or_null("StageAtmosphere3DContainer") if board_root != null else null
+			var grade := stage.get_node_or_null("StageColorGradeLayer")
+			var label := "Stress[%s/Act%d]" % [t_name, act_id]
+			if act_id == 2:
+				_check(ot != null and ot.get_node_or_null("AbyssBuildingsMMI") != null, label + " elevated abyss valid")
+			else:
+				_check(ot != null and ot.get_node_or_null("OuterTerrainMesh") != null, label + " watertight OuterTerrainMesh valid")
+			_check(atm != null and atm.get_node_or_null("BotanicalMotesMMI") != null and grade != null, label + " 3D atmosphere & color grade valid")
+			_check(int(props_stats.get("prop_count", 0)) > 0 and int(props_stats.get("draw_batches", 0)) <= 8, label + " props within batch budget")
+
+			var trail: Array[Vector2i] = [spawn_cell, spawn_cell + Vector2i.RIGHT]
+			stage.sync_player(trail, false, 0.2, true)
+			stage.on_rejected_move(Vector2i.UP, true)
+			stage.on_food_eaten(food_cells[0], true)
+			stage.on_win(true)
+
+			stage.dispose_stage()
+			remove_child(stage)
+			stage.queue_free()
+	await get_tree().process_frame
+
+
+static func _make_topology_ring_island() -> Dictionary:
+	var floor_cells: Array[Vector2i] = []
+	for y in range(11):
+		for x in range(11):
+			# 切掉四角模拟不规则外缘 + 中心 3x3 镂空环岛洞
+			if (x == 0 or x == 10) and (y == 0 or y == 10):
+				continue
+			if x >= 4 and x <= 6 and y >= 4 and y <= 6:
+				continue
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3), Vector2i(2, 3),
+		Vector2i(8, 2), Vector2i(9, 2), Vector2i(8, 8), Vector2i(2, 8),
+	]
+	return {
+		"name": "RingIsland",
+		"size": Vector2i(11, 11),
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"spawn": Vector2i(1, 5),
+		"goal": Vector2i(9, 5),
+		"foods": [Vector2i(5, 1), Vector2i(5, 9)],
+	}
+
+
+static func _make_topology_twin_chamber() -> Dictionary:
+	var floor_cells: Array[Vector2i] = []
+	for y in range(9):
+		for x in range(13):
+			var in_left := x <= 4 and y >= 1 and y <= 7
+			var in_right := x >= 8 and y >= 0 and y <= 8
+			var in_bridge := x >= 5 and x <= 7 and (y == 4 or (x == 6 and y == 5))
+			if in_left or in_right or in_bridge:
+				floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 2), Vector2i(2, 2), Vector2i(10, 1), Vector2i(11, 1),
+		Vector2i(10, 2), Vector2i(11, 2), Vector2i(9, 7), Vector2i(3, 6),
+	]
+	return {
+		"name": "TwinChamber",
+		"size": Vector2i(13, 9),
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"spawn": Vector2i(1, 4),
+		"goal": Vector2i(11, 4),
+		"foods": [Vector2i(6, 4)],
+	}
+
+
+static func _make_topology_pocket_corridor() -> Dictionary:
+	var floor_cells: Array[Vector2i] = []
+	for y in range(10):
+		for x in range(12):
+			if (x >= 3 and x <= 5 and y >= 3 and y <= 4) or (x >= 8 and y <= 1) or (x <= 2 and y >= 8):
+				continue
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(7, 5), Vector2i(7, 6),
+		Vector2i(9, 7), Vector2i(10, 7), Vector2i(4, 8),
+	]
+	return {
+		"name": "PocketCorridor",
+		"size": Vector2i(12, 10),
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"spawn": Vector2i(0, 2),
+		"goal": Vector2i(11, 8),
+		"foods": [Vector2i(6, 2), Vector2i(5, 7)],
+	}
+
+
+static func _make_topology_cluster_pillar() -> Dictionary:
+	var floor_cells: Array[Vector2i] = []
+	for y in range(14):
+		for x in range(14):
+			if (x >= 3 and x <= 4 and y >= 9 and y <= 10) or (x >= 9 and x <= 10 and y >= 3 and y <= 4):
+				continue
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(6, 2), Vector2i(7, 2), Vector2i(11, 6), Vector2i(11, 7),
+		Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(7, 7),
+		Vector2i(2, 12), Vector2i(11, 11), Vector2i(12, 11), Vector2i(5, 11),
+	]
+	return {
+		"name": "ClusterPillar",
+		"size": Vector2i(14, 14),
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"spawn": Vector2i(0, 6),
+		"goal": Vector2i(13, 6),
+		"foods": [Vector2i(5, 4), Vector2i(8, 10)],
+	}
