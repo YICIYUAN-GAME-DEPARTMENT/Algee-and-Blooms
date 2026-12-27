@@ -293,15 +293,16 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 				_add_box(st, Vector3(rx, -0.44, z + 0.12), Vector3(0.035, 0.035, 0.26))
 		if span == 1:
 			var cx: float = float(seg["start"])
-			_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.36), Vector3(0.48, d - ELEVATED_PIER_BOTTOM, 0.48))
+			_add_tapered_pier(st, Vector3(cx, -d, z - 0.36), 0.46, 0.30, d - ELEVATED_PIER_BOTTOM)
 			_add_box(st, Vector3(cx, -d - 0.12, z - 0.36), Vector3(0.68, 0.24, 0.64))
 		elif span >= 2:
 			var offset: int = 0
 			while offset < span:
 				var cx: float = float(seg["start"]) + float(offset)
 				if cx + 0.35 <= x1:
-					_add_box(st, Vector3(cx, (ELEVATED_PIER_BOTTOM - d) * 0.5, z - 0.38), Vector3(0.58, d - ELEVATED_PIER_BOTTOM, 0.58))
+					_add_tapered_pier(st, Vector3(cx, -d, z - 0.38), 0.56, 0.34, d - ELEVATED_PIER_BOTTOM)
 					_add_box(st, Vector3(cx, -d - 0.14, z - 0.38), Vector3(0.84, 0.28, 0.76))
+					_add_box(st, Vector3(cx, -d - 1.90, z - 0.38), Vector3(0.62, 0.18, 0.60))
 				offset += ELEVATED_PIER_STEP
 
 
@@ -326,6 +327,23 @@ static func _build_drop_walls(st: SurfaceTool, edge_group: Dictionary, depth: fl
 		var z0: float = float(seg["start"]) - 0.5
 		var z1: float = float(seg["end"]) - 0.5
 		_add_quad(st, Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), Vector3(x, -depth, z0), Vector3(x, -depth, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, depth))
+
+
+static func _add_tapered_pier(st: SurfaceTool, top_center: Vector3, top_w: float, bot_w: float, height: float) -> void:
+	var ht := top_w * 0.5
+	var hb := bot_w * 0.5
+	var y1 := top_center.y
+	var y0 := top_center.y - height
+	var cx := top_center.x
+	var cz := top_center.z
+	var t_nw := Vector3(cx - ht, y1, cz - ht); var t_ne := Vector3(cx + ht, y1, cz - ht)
+	var t_se := Vector3(cx + ht, y1, cz + ht); var t_sw := Vector3(cx - ht, y1, cz + ht)
+	var b_nw := Vector3(cx - hb, y0, cz - hb); var b_ne := Vector3(cx + hb, y0, cz - hb)
+	var b_se := Vector3(cx + hb, y0, cz + hb); var b_sw := Vector3(cx - hb, y0, cz + hb)
+	_add_quad(st, t_sw, t_se, b_se, b_sw, Vector3.BACK, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, t_ne, t_nw, b_nw, b_ne, Vector3.FORWARD, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, t_nw, t_sw, b_sw, b_nw, Vector3.LEFT, Vector2(0, 0), Vector2(1, 1))
+	_add_quad(st, t_se, t_ne, b_ne, b_se, Vector3.RIGHT, Vector2(0, 0), Vector2(1, 1))
 
 
 static func _add_box(st: SurfaceTool, center: Vector3, size: Vector3) -> void:

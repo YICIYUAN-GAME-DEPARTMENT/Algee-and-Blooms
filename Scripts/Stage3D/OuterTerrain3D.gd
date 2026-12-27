@@ -143,13 +143,33 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	# 3. 外围接地 3D 环景（Act 1 真低模密林树群 / Act 3 地铁钢柱 / Act 4 档案罐剪影）
 	var scenery_count := _build_outer_scenery(act_id, heights, dist_map, south_fg, seed_salt)
 
+	# 4. 背景透视层远景底面（Layer 2：确保双相机模式在超宽屏下也拥有无缝远景承托）
+	var center := Board3DAssembler.board_center_world(origin, board_size)
+	var st_bg := SurfaceTool.new()
+	st_bg.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bg_col := Color("#1B261C") if act_id == 1 else (Color("#16232A") if act_id == 3 else Color("#20282E"))
+	var span := maxf(float(maxi(board_size.x, board_size.y)) * 5.0, 72.0)
+	var bx0 := center.x - span * 0.5; var bx1 := center.x + span * 0.5
+	var bz0 := center.z - span * 0.5; var bz1 := center.z + span * 0.5
+	_add_quad(st_bg, Vector3(bx0, -1.6, bz0), Vector3(bx1, -1.6, bz0), Vector3(bx1, -1.6, bz1), Vector3(bx0, -1.6, bz1), Vector3.UP, bg_col)
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bg_mat.vertex_color_use_as_albedo = true
+	var bg_node := MeshInstance3D.new()
+	bg_node.name = "RecessedHorizonMesh"
+	bg_node.mesh = st_bg.commit()
+	bg_node.material_override = bg_mat
+	bg_node.layers = DualCameraBackdrop3D.LAYER_BACKGROUND
+	bg_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_container.add_child(bg_node)
+
 	return {
 		"outer_cells": _outer_cell_count,
 		"scenery_count": scenery_count,
 	}
 
 
-## 为高架悬空幕构建多层次深渊废城街网与破败楼群（2 DrawCalls，取代单调灰块）。
+## 为高架悬空幕构建 38° 透视深渊废城街网、远景下层高架桥与三层立体破败楼群（Layer 2，2 DrawCalls）。
 func build_elevated_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, seed_salt: int) -> void:
 	dispose(root)
 	if root == null:
@@ -159,22 +179,36 @@ func build_elevated_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, 
 	root.add_child(_container)
 
 	var center := Board3DAssembler.board_center_world(origin, board_size)
-	var span_x := maxf(float(board_size.x) * 3.8, 52.0)
-	var span_z := maxf(float(board_size.y) * 3.8, 52.0)
+	var span_x := maxf(float(board_size.x) * 6.0, 92.0)
+	var span_z := maxf(float(board_size.y) * 6.0, 92.0)
 
-	# 1. 下层沉睡城市底面 + 交错暗蓝灰街道网（1 DrawCall）
+	# 1. 下层沉睡城市底面 + 纵横主干道/斑马线 + 远景下层交叉旧高架（Layer 2，1 DrawCall）
 	var st_city := SurfaceTool.new()
 	st_city.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var x0 := center.x - span_x * 0.5; var x1 := center.x + span_x * 0.5
 	var z0 := center.z - span_z * 0.5; var z1 := center.z + span_z * 0.5
-	var base_y := -6.5
-	_add_quad(st_city, Vector3(x0, base_y, z0), Vector3(x1, base_y, z0), Vector3(x1, base_y, z1), Vector3(x0, base_y, z1), Vector3.UP, Color(0.14, 0.19, 0.22, 1.0))
-	var road_col := Color(0.10, 0.14, 0.17, 1.0)
-	for step_i in range(-3, 4):
-		var rx := center.x + float(step_i) * 7.5
-		_add_quad(st_city, Vector3(rx - 0.85, base_y + 0.03, z0), Vector3(rx + 0.85, base_y + 0.03, z0), Vector3(rx + 0.85, base_y + 0.03, z1), Vector3(rx - 0.85, base_y + 0.03, z1), Vector3.UP, road_col)
-		var rz := center.z + float(step_i) * 7.5
-		_add_quad(st_city, Vector3(x0, base_y + 0.03, rz - 0.85), Vector3(x1, base_y + 0.03, rz - 0.85), Vector3(x1, base_y + 0.03, rz + 0.85), Vector3(x0, base_y + 0.03, rz + 0.85), Vector3.UP, road_col)
+	var base_y := -11.0
+	_add_quad(st_city, Vector3(x0, base_y, z0), Vector3(x1, base_y, z0), Vector3(x1, base_y, z1), Vector3(x0, base_y, z1), Vector3.UP, Color("#24313A"))
+	var road_col := Color("#192229")
+	var stripe_col := Color("#3D4E58")
+	for step_i in range(-5, 6):
+		var rx := center.x + float(step_i) * 8.0
+		_add_quad(st_city, Vector3(rx - 1.15, base_y + 0.04, z0), Vector3(rx + 1.15, base_y + 0.04, z0), Vector3(rx + 1.15, base_y + 0.04, z1), Vector3(rx - 1.15, base_y + 0.04, z1), Vector3.UP, road_col)
+		_add_quad(st_city, Vector3(rx - 0.09, base_y + 0.06, z0), Vector3(rx + 0.09, base_y + 0.06, z0), Vector3(rx + 0.09, base_y + 0.06, z1), Vector3(rx - 0.09, base_y + 0.06, z1), Vector3.UP, stripe_col)
+		var rz := center.z + float(step_i) * 8.0
+		_add_quad(st_city, Vector3(x0, base_y + 0.04, rz - 1.15), Vector3(x1, base_y + 0.04, rz - 1.15), Vector3(x1, base_y + 0.04, rz + 1.15), Vector3(x0, base_y + 0.04, rz + 1.15), Vector3.UP, road_col)
+		_add_quad(st_city, Vector3(x0, base_y + 0.06, rz - 0.09), Vector3(x1, base_y + 0.06, rz - 0.09), Vector3(x1, base_y + 0.06, rz + 0.09), Vector3(x0, base_y + 0.06, rz + 0.09), Vector3.UP, stripe_col)
+
+	# 两条更低层级的远景旧高架桥纵横穿过深渊（增强立交层级感与纵深透视引导线）
+	var via_y := -6.8
+	var via_top := Color("#36454F")
+	var via_side := Color("#232F38")
+	var vx := center.x - float(maxi(board_size.x, 6)) * 0.45 - 5.2
+	_add_quad(st_city, Vector3(vx - 1.1, via_y, z0), Vector3(vx + 1.1, via_y, z0), Vector3(vx + 1.1, via_y, z1), Vector3(vx - 1.1, via_y, z1), Vector3.UP, via_top)
+	_add_quad(st_city, Vector3(vx + 1.1, via_y, z0), Vector3(vx + 1.1, via_y, z1), Vector3(vx + 1.1, via_y - 0.55, z1), Vector3(vx + 1.1, via_y - 0.55, z0), Vector3.RIGHT, via_side)
+	var vz := center.z - float(maxi(board_size.y, 6)) * 0.45 - 6.0
+	_add_quad(st_city, Vector3(x0, via_y - 0.4, vz - 1.0), Vector3(x1, via_y - 0.4, vz - 1.0), Vector3(x1, via_y - 0.4, vz + 1.0), Vector3(x0, via_y - 0.4, vz + 1.0), Vector3.UP, via_top)
+	_add_quad(st_city, Vector3(x0, via_y - 0.4, vz + 1.0), Vector3(x1, via_y - 0.4, vz + 1.0), Vector3(x1, via_y - 0.95, vz + 1.0), Vector3(x0, via_y - 0.95, vz + 1.0), Vector3.BACK, via_side)
 
 	var city_mat := StandardMaterial3D.new()
 	city_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -183,44 +217,47 @@ func build_elevated_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, 
 	city_node.name = "AbyssBackdrop"
 	city_node.mesh = st_city.commit()
 	city_node.material_override = city_mat
+	city_node.layers = DualCameraBackdrop3D.LAYER_BACKGROUND
 	city_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_container.add_child(city_node)
 
-	# 2. 多高度废弃城市楼群与屋顶结构（1 MultiMesh DrawCall，严格避开棋盘正下方防抢戏）
-	var half_x := float(maxi(board_size.x, 4)) * 0.5 + 2.8
-	var half_z := float(maxi(board_size.y, 4)) * 0.5 + 2.6
+	# 2. 按街区网格排布的废弃城市建筑群（顶亮侧暗真立体方块，在 38° 透视相机下自然近大远小，1 DrawCall）
 	var items: Array[Dictionary] = []
-	for ring in range(2):
-		var count := 16 if ring == 0 else 20
-		var r_off := 2.4 if ring == 0 else 6.8
-		for i in range(count):
-			var ang := TAU * float(i) / float(count) + (0.14 if ring == 0 else 0.31)
-			var h := DecorPreset.hash_01(i + ring * 31, board_size.x, seed_salt ^ 0xAB15)
-			var wx := center.x + cos(ang) * (half_x + r_off + h * 1.8)
-			var wz := center.z + sin(ang) * (half_z + r_off + h * 1.6)
-			var bw := 1.9 + DecorPreset.hash_01(i, 3, seed_salt) * 1.6
-			var bd := 1.8 + DecorPreset.hash_01(i, 7, seed_salt) * 1.5
-			var bh := (2.0 if ring == 0 else 2.8) + DecorPreset.hash_01(i, 11, seed_salt) * 1.6
-			var tone := (0.18 if ring == 0 else 0.155) + h * 0.045
-			items.append({
-				"pos": Vector3(wx, base_y + bh * 0.5, wz),
-				"scale": Vector3(bw, bh, bd),
-				"color": Color(tone, tone * 1.18, tone * 1.30, 1.0),
-			})
-			# 屋顶小水箱/女儿墙方块增加建筑轮廓层次
-			if h < 0.55:
+	for gy in range(-4, 5):
+		for gx in range(-4, 5):
+			var block_cx := center.x + (float(gx) + 0.5) * 8.0
+			var block_cz := center.z + (float(gy) + 0.5) * 8.0
+			var dist_c := Vector2(block_cx - center.x, block_cz - center.z).length()
+			# 每个街区放入 2 栋错落楼体，靠近主高架正下方偏矮、外围高楼耸立形成天际线
+			for sub in range(2):
+				var h1 := DecorPreset.hash_01(gx * 13 + sub * 7, gy * 17 + 3, seed_salt ^ 0xAB15)
+				var h2 := DecorPreset.hash_01(gx * 29 + sub * 11, gy * 19 + 5, seed_salt ^ 0xAB27)
+				var ox := ( -1.55 if sub == 0 else 1.55 ) + (h1 - 0.5) * 0.9
+				var oz := ( -1.25 if (gx + gy + sub) % 2 == 0 else 1.25 ) + (h2 - 0.5) * 0.9
+				var wx := block_cx + ox
+				var wz := block_cz + oz
+				var bw := 2.0 + h1 * 1.45
+				var bd := 1.9 + h2 * 1.35
+				var is_outer := dist_c > maxf(float(board_size.x), float(board_size.y)) * 0.65 + 4.0
+				var bh := (3.2 + h1 * 4.4) if is_outer else (1.9 + h2 * 2.2)
+				var tone := (0.28 if is_outer else 0.24) + h1 * 0.08
 				items.append({
-					"pos": Vector3(wx + bw * 0.18, base_y + bh + 0.25, wz - bd * 0.16),
-					"scale": Vector3(bw * 0.36, 0.50, bd * 0.34),
-					"color": Color(tone * 1.12, tone * 1.26, tone * 1.36, 1.0),
+					"pos": Vector3(wx, base_y + bh * 0.5, wz),
+					"scale": Vector3(bw, bh, bd),
+					"color": Color(tone, tone * 1.15, tone * 1.28, 1.0),
 				})
+				# 屋顶水箱 / 机房方块
+				if h2 < 0.62:
+					items.append({
+						"pos": Vector3(wx + bw * 0.16, base_y + bh + 0.28, wz - bd * 0.14),
+						"scale": Vector3(bw * 0.36, 0.56, bd * 0.34),
+						"color": Color(tone * 1.15, tone * 1.28, tone * 1.38, 1.0),
+					})
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	mm.mesh = box
+	mm.mesh = _build_shaded_building_mesh()
 	mm.instance_count = items.size()
 	for i in range(items.size()):
 		var it: Dictionary = items[i]
@@ -233,8 +270,27 @@ func build_elevated_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, 
 	mmi.name = "AbyssBuildingsMMI"
 	mmi.multimesh = mm
 	mmi.material_override = b_mat
+	mmi.layers = DualCameraBackdrop3D.LAYER_BACKGROUND
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_container.add_child(mmi)
+
+
+## 预烘焙顶面受光、侧面冷暗的单位立方体，使无光 Unshaded 远景大楼在透视相机下自带清晰 3D 体积感。
+static func _build_shaded_building_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h := 0.5
+	var top_c := Color(1.18, 1.20, 1.22, 1.0)
+	var east_c := Color(0.92, 0.96, 1.00, 1.0)
+	var south_c := Color(0.76, 0.82, 0.88, 1.0)
+	var west_c := Color(0.64, 0.70, 0.78, 1.0)
+	var north_c := Color(0.72, 0.78, 0.84, 1.0)
+	_add_quad(st, Vector3(-h, h, -h), Vector3(h, h, -h), Vector3(h, h, h), Vector3(-h, h, h), Vector3.UP, top_c)
+	_add_quad(st, Vector3(-h, h, h), Vector3(h, h, h), Vector3(h, -h, h), Vector3(-h, -h, h), Vector3.BACK, south_c)
+	_add_quad(st, Vector3(h, h, -h), Vector3(-h, h, -h), Vector3(-h, -h, -h), Vector3(h, -h, -h), Vector3.FORWARD, north_c)
+	_add_quad(st, Vector3(-h, h, -h), Vector3(-h, h, h), Vector3(-h, -h, h), Vector3(-h, -h, -h), Vector3.LEFT, west_c)
+	_add_quad(st, Vector3(h, h, h), Vector3(h, h, -h), Vector3(h, -h, -h), Vector3(h, -h, h), Vector3.RIGHT, east_c)
+	return st.commit()
 
 
 func get_shared_materials() -> Array[Material]:

@@ -31,6 +31,7 @@ var _water := WaterTopology3D.new()
 var _fracture := HoleFracture3D.new()
 var _decals := GroundDecals3D.new()
 var _atmosphere := StageAtmosphere3D.new()
+var _dual_cam := DualCameraBackdrop3D.new()
 var _props := Props3DView.new()
 var _flora := Flora3DView.new()
 var _mech_a1 := MechA1View3D.new()
@@ -152,6 +153,8 @@ static func act_visual_preset(act_id: int) -> Dictionary:
 
 func setup_stage(config: Dictionary) -> Dictionary:
 	_ensure_scene_rig()
+	if not _dual_cam.is_attached():
+		_dual_cam.attach(self, _cam, _env_node)
 	_act_id = clampi(int(config.get("act_id", 1)), 1, 4)
 	_board_origin = config.get("board_origin", Vector2i.ZERO)
 	_board_size = config.get("board_size", Vector2i(8, 8))
@@ -173,7 +176,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	var preset := act_visual_preset(_act_id)
 	var perspective: String = str(preset["perspective"])
 	var shadow_tint: Color = preset["shadow_tint"]
-	_env_node.environment.background_color = preset["bg_color"]
+	_dual_cam.set_backdrop_color(preset["bg_color"])
 	_sun.light_color = preset["sun_color"]
 
 	var q_cfg := Stage3DQuality.get_preset_config(SettingsManager.quality_preset)
@@ -425,7 +428,7 @@ func is_hint_visible() -> bool:
 
 func on_fail() -> void:
 	if _env_node != null and _env_node.environment != null:
-		_env_node.environment.background_color = _env_node.environment.background_color.darkened(0.25)
+		_dual_cam.set_backdrop_color(_env_node.environment.background_color.darkened(0.25))
 
 
 func get_last_stats() -> Dictionary:
@@ -445,6 +448,7 @@ func dispose_stage() -> void:
 	_fracture.dispose(_board_root)
 	_decals.dispose(_board_root)
 	_atmosphere.dispose(self, _board_root)
+	_dual_cam.dispose()
 	_props.dispose(_props_root)
 	_flora.dispose()
 	_mech_a1.dispose()
@@ -483,6 +487,7 @@ func _ensure_scene_rig() -> void:
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.current = true
 	add_child(_cam)
+	_dual_cam.attach(self, _cam, _env_node)
 
 	_board_root = Node3D.new(); _board_root.name = "BoardRoot"; add_child(_board_root)
 	_road_root = Node3D.new(); _road_root.name = "RoadRoot"; add_child(_road_root)
@@ -521,5 +526,4 @@ func _refit_camera() -> void:
 		return
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size if vp != null else Vector2(1280, 720)
-	Board3DAssembler.fit_camera(_cam, _board_origin, _board_size, size, true, 48.0, 24.0)
-	Board3DAssembler.fit_sun_shadow(_sun, _board_origin, _board_size, _cam)
+	_dual_cam.fit(_board_origin, _board_size, size, _sun, 48.0)

@@ -27,6 +27,7 @@ var _road := Road3DBuilder.new()
 var _water := WaterTopology3D.new()
 var _fracture := HoleFracture3D.new()
 var _decals := GroundDecals3D.new()
+var _dual_cam := DualCameraBackdrop3D.new()
 var _props := Props3DView.new()
 var _flora := Flora3DView.new()
 var _mech_a1 := MechA1View3D.new()
@@ -37,7 +38,6 @@ var _state := LevelState.new()
 var _preset_idx := 2
 var _act_id := 2
 var _perspective := "elevated"
-var _use_orthographic := true
 var _board_origin := Vector2i.ZERO
 var _board_size := Vector2i(16, 16)
 var _initial_wilting: Array[Vector2i] = []
@@ -54,6 +54,7 @@ var _prewarmed := false
 
 
 func _ready() -> void:
+	_dual_cam.attach(self, _cam, _env)
 	_flora.attach(self, _flora_root, Color("#1F2D3A"))
 	_standees.attach(self, _actor_root, Color("#1F2D3A"))
 	if _sun != null:
@@ -86,6 +87,10 @@ func _process(delta: float) -> void:
 		_refresh_metrics()
 
 
+func _exit_tree() -> void:
+	_dual_cam.dispose()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -106,7 +111,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			_load_preset(_preset_idx)
 		KEY_P:
-			_use_orthographic = not _use_orthographic
+			_dual_cam.set_mode((_dual_cam.get_mode() + 1) % 3)
 			_refit_camera()
 			_refresh_metrics()
 		KEY_M:
@@ -197,8 +202,7 @@ func _load_preset(idx: int, keep_perspective: bool = false) -> void:
 	_state.start()
 
 	var shadow_tint: Color = preset["shadow_tint"]
-	if _env != null and _env.environment != null:
-		_env.environment.background_color = preset["bg_color"]
+	_dual_cam.set_backdrop_color(preset["bg_color"])
 	if _sun != null:
 		_sun.light_color = preset["sun_color"]
 	var q_cfg := Stage3DQuality.get_preset_config(SettingsManager.quality_preset)
@@ -405,8 +409,7 @@ func _apply_reduced_motion() -> void:
 func _refit_camera() -> void:
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size if vp != null else Vector2(1280, 720)
-	Board3DAssembler.fit_camera(_cam, _board_origin, _board_size, size, _use_orthographic, 48.0, 24.0)
-	Board3DAssembler.fit_sun_shadow(_sun, _board_origin, _board_size, _cam)
+	_dual_cam.fit(_board_origin, _board_size, size, _sun, 48.0)
 
 
 func _run_rebuild_stress_test() -> void:
@@ -446,7 +449,7 @@ func _refresh_metrics() -> void:
 	var scale_3d := vp.scaling_3d_scale if vp != null else 1.0
 	var method := RenderingServer.get_current_rendering_method()
 	var q_name := str(Stage3DQuality.get_preset_config(SettingsManager.quality_preset)["name"])
-	var cam_mode := "正交" if _use_orthographic else "透视"
+	var cam_mode := _dual_cam.get_mode_label()
 	var text := (
 		"V3 Act%d | %s | %s | %s | %s | FPS %d | DC %d (Obj %d) | Tri %d | %dx%d (%.2fx)\n"
 		+ "Floor %dR/%dT | Shell %dT | Obs %d | %.2fms | Step %d/%d | [1]L1 [2]L8 [3]L9 [4]L10 [5]16高架 [P/M/Q/V/T/H]"

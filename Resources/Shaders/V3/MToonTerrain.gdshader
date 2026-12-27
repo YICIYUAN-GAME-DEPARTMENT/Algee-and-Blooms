@@ -114,10 +114,12 @@ void fragment() {
 			col = mix(col, vec3(0.33, 0.44, 0.29), top_moss * 0.65);
 			col = mix(col, vec3(0.31, 0.28, 0.22), low_mud * 0.42);
 		} else if (act_style == 2) {
-			// 高架桥侧与洞壁：横向浇筑层缝 + 纵向渗水暗纹
+			// 高架桥侧与桥墩：横向浇筑层缝 + 纵向渗水暗纹 + 桥墩深渊垂直雾化渐隐
 			float seam_y = 1.0 - smoothstep(0.0, 0.045, abs(fract(v_world_pos.y * 2.2) - 0.5));
 			float streak = smoothstep(0.56, 0.80, texture(noise_tex, vec2((v_world_pos.x + v_world_pos.z) * 0.8, v_world_pos.y * 0.15)).r);
 			col *= (1.0 - seam_y * 0.16 - streak * 0.14);
+			float pier_mist = smoothstep(-1.4, -7.2, v_world_pos.y);
+			col = mix(col, vec3(0.16, 0.21, 0.25), pier_mist * 0.72);
 		} else if (act_style == 3) {
 			// 地铁壁：砖缝腰线 + 底部渗水暗线
 			float dado = smoothstep(0.55, 0.62, v_world_pos.y) * (1.0 - smoothstep(0.76, 0.84, v_world_pos.y));
