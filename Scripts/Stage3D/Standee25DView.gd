@@ -21,11 +21,11 @@ const CHARLIE_TEX := preload("res://Art/Sprites/Charlie-Default.png")
 const GOAL_TEX := preload("res://Art/Sprites/Goal-Flower.png")
 const PETAL_TEX := preload("res://Art/Sprites/pental.png")
 
-const ALGEE_TILT_DEG := -12.0
-const GOAL_TILT_DEG := -12.0
+const ALGEE_TILT_DEG := -24.0
+const GOAL_TILT_DEG := -24.0
 const CHARLIE_TILT_DEG := -28.0
-const ALGEE_HEIGHT_COMP := 1.30
-const GOAL_HEIGHT_COMP := 1.18
+const ALGEE_HEIGHT_COMP := 1.12
+const GOAL_HEIGHT_COMP := 1.09
 const WALK_TWEEN_SEC := 0.11
 const FLIP_TWEEN_SEC := 0.10
 const IDLE_FRAME_DELAY := 0.35
@@ -37,6 +37,7 @@ var _use_shadow_proxies := true
 var _reduced_motion := false
 
 var _algee_pivot: Node3D = null
+var _algee_face: Node3D = null
 var _algee_mesh: MeshInstance3D = null
 var _algee_proxy: MeshInstance3D = null
 var _algee_blob: MeshInstance3D = null
@@ -48,6 +49,7 @@ var _algee_move_tween: Tween = null
 var _algee_flip_tween: Tween = null
 
 var _charlie_pivot: Node3D = null
+var _charlie_face: Node3D = null
 var _charlie_mesh: MeshInstance3D = null
 var _charlie_proxy: MeshInstance3D = null
 var _charlie_blob: MeshInstance3D = null
@@ -55,6 +57,7 @@ var _charlie_mat: ShaderMaterial = null
 var _charlie_recoil_tween: Tween = null
 
 var _goal_pivot: Node3D = null
+var _goal_face: Node3D = null
 var _goal_mesh: MeshInstance3D = null
 var _goal_proxy: MeshInstance3D = null
 var _goal_blob: MeshInstance3D = null
@@ -97,6 +100,7 @@ func setup_entities(spawn_cell: Vector2i, goal_cell: Vector2i, food_cells: Array
 		_root.add_child(node)
 		_petal_nodes[fc] = node
 	_apply_shadow_mode()
+	update_camera_facing()
 
 
 func sync_player(
@@ -143,6 +147,7 @@ func sync_player(
 		_algee_pivot.position = target
 		_algee_mesh.position.y = 0.0
 		_algee_mesh.scale = Vector3.ONE
+	update_camera_facing()
 
 
 func spawn_truncation_dissolve(prev_trail: Array[Vector2i], new_len: int) -> void:
@@ -172,7 +177,8 @@ func remove_food(cell: Vector2i, reduced_motion: bool = false) -> void:
 func play_rejected_move(dir: Vector2i, reduced_motion: bool) -> void:
 	if reduced_motion or _algee_mesh == null or not is_instance_valid(_algee_mesh):
 		return
-	var bump := Vector3(float(dir.x) * 0.16, 0.03, float(dir.y) * 0.16)
+	var world_bump := Vector3(float(dir.x) * 0.16, 0.03, float(dir.y) * 0.16)
+	var bump := (_algee_face.basis.inverse() * world_bump) if (_algee_face != null and is_instance_valid(_algee_face)) else world_bump
 	var tw := _algee_mesh.create_tween()
 	tw.tween_property(_algee_mesh, "position", bump, 0.055).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_algee_mesh, "position", Vector3.ZERO, 0.095).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -246,6 +252,7 @@ func play_win_fx(reduced_motion: bool) -> void:
 
 
 func update_idle(delta: float) -> void:
+	update_camera_facing()
 	if _reduced_motion:
 		return
 	_idle_time += delta
@@ -258,10 +265,32 @@ func update_idle(delta: float) -> void:
 			node.rotation_degrees.y = 3.0 * sin(_idle_time * 1.3 + phase)
 
 
+## 让全部直立 2.5D 纸艺立牌（阿吉/查理/终点蓝花）水平朝向始终正对当前激活相机（透视下消左右边缘斜切，安全倾角绝不穿北墙）。
+func update_camera_facing(cam: Camera3D = null) -> void:
+	if _root == null or not _root.is_inside_tree():
+		return
+	var active_cam := cam
+	if active_cam == null:
+		var vp := _root.get_viewport()
+		active_cam = vp.get_camera_3d() if vp != null else null
+	if active_cam == null or not active_cam.is_inside_tree():
+		return
+	var is_ortho := (active_cam.projection == Camera3D.PROJECTION_ORTHOGONAL)
+	var cam_pos := active_cam.global_position
+	var cam_z := active_cam.global_transform.basis.z
+	for face: Node3D in [_algee_face, _charlie_face, _goal_face]:
+		if face == null or not is_instance_valid(face) or not face.is_inside_tree():
+			continue
+		var dir := cam_z if is_ortho else (cam_pos - face.global_position)
+		if dir.x * dir.x + dir.z * dir.z > 0.0001:
+			face.rotation.y = atan2(dir.x, dir.z)
+
+
 func set_quality_preset(preset: int) -> void:
 	var cfg := Stage3DQuality.get_preset_config(preset)
 	_use_shadow_proxies = bool(cfg["realtime_shadows"])
 	_apply_shadow_mode()
+	update_camera_facing()
 
 
 func set_reduced_motion(enabled: bool) -> void:
@@ -319,14 +348,17 @@ func dispose() -> void:
 				node.get_parent().remove_child(node)
 			node.queue_free()
 	_algee_pivot = null
+	_algee_face = null
 	_algee_mesh = null
 	_algee_proxy = null
 	_algee_blob = null
 	_charlie_pivot = null
+	_charlie_face = null
 	_charlie_mesh = null
 	_charlie_proxy = null
 	_charlie_blob = null
 	_goal_pivot = null
+	_goal_face = null
 	_goal_mesh = null
 	_goal_proxy = null
 	_goal_blob = null
@@ -400,9 +432,12 @@ func _build_algee() -> void:
 	var h := w * (176.0 / 120.0) * ALGEE_HEIGHT_COMP
 	_algee_pivot = Node3D.new()
 	_algee_pivot.name = "AlgeeStandee"
+	_algee_face = Node3D.new()
+	_algee_face.name = "BillboardYaw"
+	_algee_pivot.add_child(_algee_face)
 	_algee_mesh = _make_bottom_pivot_quad(w, h, _algee_mat)
 	_algee_mesh.rotation_degrees.x = ALGEE_TILT_DEG
-	_algee_pivot.add_child(_algee_mesh)
+	_algee_face.add_child(_algee_mesh)
 
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.18
@@ -421,10 +456,13 @@ func _build_charlie() -> void:
 	var size := 0.92 * 1.19
 	_charlie_pivot = Node3D.new()
 	_charlie_pivot.name = "CharlieStandee"
+	_charlie_face = Node3D.new()
+	_charlie_face.name = "BillboardYaw"
+	_charlie_face.position = Vector3(0.0, 0.02, 0.24)
+	_charlie_pivot.add_child(_charlie_face)
 	_charlie_mesh = _make_bottom_pivot_quad(size, size, _charlie_mat)
 	_charlie_mesh.rotation_degrees.x = CHARLIE_TILT_DEG
-	_charlie_mesh.position = Vector3(0.0, 0.02, 0.28)
-	_charlie_pivot.add_child(_charlie_mesh)
+	_charlie_face.add_child(_charlie_mesh)
 
 	var box := BoxMesh.new()
 	box.size = Vector3(0.52, 0.38, 0.40)
@@ -441,10 +479,13 @@ func _build_goal() -> void:
 	var h := w * (172.0 / 136.0) * GOAL_HEIGHT_COMP
 	_goal_pivot = Node3D.new()
 	_goal_pivot.name = "GoalStandee"
+	_goal_face = Node3D.new()
+	_goal_face.name = "BillboardYaw"
+	_goal_face.position = Vector3(0.0, 0.02, 0.14)
+	_goal_pivot.add_child(_goal_face)
 	_goal_mesh = _make_bottom_pivot_quad(w, h, _goal_mat)
 	_goal_mesh.rotation_degrees.x = GOAL_TILT_DEG
-	_goal_mesh.position = Vector3(0.0, 0.02, 0.14)
-	_goal_pivot.add_child(_goal_mesh)
+	_goal_face.add_child(_goal_mesh)
 
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.12
