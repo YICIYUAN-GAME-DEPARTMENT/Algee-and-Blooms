@@ -21,11 +21,13 @@ const CHARLIE_TEX := preload("res://Art/Sprites/Charlie-Default.png")
 const GOAL_TEX := preload("res://Art/Sprites/Goal-Flower.png")
 const PETAL_TEX := preload("res://Art/Sprites/pental.png")
 
-const ALGEE_TILT_DEG := -24.0
+const ALGEE_TILT_DEG := -20.0
 const GOAL_TILT_DEG := -24.0
 const CHARLIE_TILT_DEG := -28.0
-const ALGEE_HEIGHT_COMP := 1.12
+const ALGEE_HEIGHT_COMP := 1.15
 const GOAL_HEIGHT_COMP := 1.09
+const ALGEE_Z_FRONT_OF_PIPE := 0.28
+const ALGEE_Z_BEHIND_PIPE := -0.06
 const WALK_TWEEN_SEC := 0.11
 const FLIP_TWEEN_SEC := 0.10
 const IDLE_FRAME_DELAY := 0.35
@@ -130,8 +132,15 @@ func sync_player(
 	if _petal_mat != null:
 		_petal_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
 
-	# 锚点锁脚底 (cx, 0.0, cz + 0.10)，头顶向北偏移 < 0.25 格永不穿北墙
-	var target := Board3DAssembler.cell_to_world(head, 0.0) + Vector3(0.0, 0.0, 0.10)
+	# 按朝向与管道精确分层：面朝左右/下时立牌位于本格管道之前(+0.28)，仅面朝上时位于管道之后(-0.06)让管道自然接入背包，绝不穿插管道中间或北墙
+	var z_off := ALGEE_Z_BEHIND_PIPE if face == Vector2i.UP else ALGEE_Z_FRONT_OF_PIPE
+	var target := Board3DAssembler.cell_to_world(head, 0.0) + Vector3(0.0, 0.0, z_off)
+	if _charlie_face != null and is_instance_valid(_charlie_face):
+		if trail.size() <= 1:
+			_charlie_face.position.z = 0.18
+		else:
+			var tail_dir := trail[1] - trail[0]
+			_charlie_face.position.z = -0.04 if tail_dir == Vector2i.DOWN else 0.26
 	if _algee_move_tween != null and _algee_move_tween.is_valid():
 		_algee_move_tween.kill()
 	if animate and not reduced_motion and _host != null:
@@ -458,7 +467,7 @@ func _build_charlie() -> void:
 	_charlie_pivot.name = "CharlieStandee"
 	_charlie_face = Node3D.new()
 	_charlie_face.name = "BillboardYaw"
-	_charlie_face.position = Vector3(0.0, 0.02, 0.24)
+	_charlie_face.position = Vector3(0.0, 0.02, 0.20)
 	_charlie_pivot.add_child(_charlie_face)
 	_charlie_mesh = _make_bottom_pivot_quad(size, size, _charlie_mat)
 	_charlie_mesh.rotation_degrees.x = CHARLIE_TILT_DEG
