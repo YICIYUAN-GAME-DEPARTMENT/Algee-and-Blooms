@@ -267,13 +267,16 @@ static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> Arr
 		_build_recessed_shell(st, outer, holes)
 
 	var mesh := st.commit()
-	return mesh if mesh != null else ArrayMesh.new()
+	if mesh == null:
+		return ArrayMesh.new()
+	return _bake_mesh_uv2_smooth_normals(mesh, perspective_mode == "elevated")
 
 
 static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary) -> void:
 	var h := RECESSED_WALL_HEIGHT
 	var f := RECESSED_WALL_FLARE
 	var rim := 0.55
+	var outer_drop := 0.36
 	var north_runs: Array = outer.get("north", [])
 	var south_runs: Array = outer.get("south", [])
 	var west_runs: Array = outer.get("west", [])
@@ -285,6 +288,7 @@ static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 		var n := Vector3(0.0, f, h).normalized()
 		_add_quad(st, Vector3(x0, h, z - f), Vector3(x1, h, z - f), Vector3(x1, 0.0, z), Vector3(x0, 0.0, z), n, Vector2(x0, 0.0), Vector2(x1, h))
 		_add_quad(st, Vector3(x0, h, z - f - rim), Vector3(x1, h, z - f - rim), Vector3(x1, h, z - f), Vector3(x0, h, z - f), Vector3.UP, Vector2(x0, 0.0), Vector2(x1, rim))
+		_add_quad(st, Vector3(x1, h, z - f - rim), Vector3(x0, h, z - f - rim), Vector3(x0, h - outer_drop, z - f - rim), Vector3(x1, h - outer_drop, z - f - rim), Vector3.FORWARD, Vector2(x0, 0.0), Vector2(x1, outer_drop))
 	for seg: Dictionary in west_runs:
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
@@ -292,6 +296,7 @@ static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 		var n := Vector3(h, f, 0.0).normalized()
 		_add_quad(st, Vector3(x - f, h, z1), Vector3(x - f, h, z0), Vector3(x, 0.0, z0), Vector3(x, 0.0, z1), n, Vector2(z0, 0.0), Vector2(z1, h))
 		_add_quad(st, Vector3(x - f - rim, h, z0), Vector3(x - f, h, z0), Vector3(x - f, h, z1), Vector3(x - f - rim, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+		_add_quad(st, Vector3(x - f - rim, h, z0), Vector3(x - f - rim, h, z1), Vector3(x - f - rim, h - outer_drop, z1), Vector3(x - f - rim, h - outer_drop, z0), Vector3.LEFT, Vector2(z0, 0.0), Vector2(z1, outer_drop))
 	for seg: Dictionary in east_runs:
 		var x: float = float(seg["line"]) - 0.5
 		var z0: float = float(seg["start"]) - 0.5
@@ -299,6 +304,7 @@ static func _build_recessed_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 		var n := Vector3(-h, f, 0.0).normalized()
 		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f, h, z1), Vector3(x, 0.0, z1), Vector3(x, 0.0, z0), n, Vector2(z0, 0.0), Vector2(z1, h))
 		_add_quad(st, Vector3(x + f, h, z0), Vector3(x + f + rim, h, z0), Vector3(x + f + rim, h, z1), Vector3(x + f, h, z1), Vector3.UP, Vector2(0.0, z0), Vector2(rim, z1))
+		_add_quad(st, Vector3(x + f + rim, h, z1), Vector3(x + f + rim, h, z0), Vector3(x + f + rim, h - outer_drop, z0), Vector3(x + f + rim, h - outer_drop, z1), Vector3.RIGHT, Vector2(z0, 0.0), Vector2(z1, outer_drop))
 	# 南侧外缘仅做低矮收口唇 + 前裙边，避免遮挡最南行棋格
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
@@ -450,12 +456,20 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	var shell_mat := _floor_mat.duplicate() as ShaderMaterial
 	shell_mat.set_shader_parameter("base_color", wall_color)
 	shell_mat.set_shader_parameter("grid_line_strength", 0.0)
+	shell_mat.next_pass = Stage3DMToon.make_outline_pass({
+		"outline_width": Stage3DMToon.OUTLINE_TERRAIN,
+		"use_uv2_normal": true,
+		"outline_color_mode": 0.0,
+		"outline_color": Color("#1A2220"),
+	})
 	var shell_node := MeshInstance3D.new()
 	shell_node.name = "BoundaryShellMesh"
 	shell_node.mesh = shell_mesh
 	shell_node.material_override = shell_mat
 	shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(shell_node)
+
+	_build_floor_edge_ink(root, edges)
 
 	var skip_default_obs: bool = bool(config.get("skip_default_obstacles", false))
 	if not skip_default_obs and not obstacle_cells.is_empty():
@@ -608,7 +622,7 @@ func dispose(root: Node3D) -> void:
 	if root == null:
 		return
 	for node_name: String in [
-		"FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh",
+		"FloorMesh", "BoundaryShellMesh", "FloorEdgeInkMesh", "ObstaclesMultiMesh",
 		"AbyssBackdrop", "AbyssBuildingsMMI", "ForestCanopyMMI",
 		"WaterPuddlesMesh", "MetroTrimMesh", "ArchiveTrimMesh", "AtmosMistPlane",
 	]:
@@ -851,3 +865,101 @@ static func _count_mesh_tris(mesh: ArrayMesh) -> int:
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	@warning_ignore("integer_division")
 	return verts.size() / 3
+
+
+## 为运行时生成的硬边壳体网格烘焙八面体平滑法线至 UV2，确保真 MToon 超厚描边在 90° 墙角零裂口。
+static func _bake_mesh_uv2_smooth_normals(mesh: ArrayMesh, add_up_at_y0: bool) -> ArrayMesh:
+	if mesh == null or mesh.get_surface_count() == 0:
+		return mesh
+	var arrays := mesh.surface_get_arrays(0)
+	if arrays.is_empty():
+		return mesh
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	if verts.is_empty() or norms.size() != verts.size():
+		return mesh
+
+	var accum: Dictionary = {}
+	for i in range(verts.size()):
+		var v := verts[i]
+		var key := Vector3i(int(roundf(v.x * 100.0)), int(roundf(v.y * 100.0)), int(roundf(v.z * 100.0)))
+		var n := norms[i]
+		if accum.has(key):
+			accum[key] = (accum[key] as Vector3) + n
+		else:
+			accum[key] = n + (Vector3.UP * 0.7 if (add_up_at_y0 and absf(v.y) < 0.02) else Vector3.ZERO)
+
+	var uv2 := PackedVector2Array()
+	uv2.resize(verts.size())
+	for i in range(verts.size()):
+		var v := verts[i]
+		var key := Vector3i(int(roundf(v.x * 100.0)), int(roundf(v.y * 100.0)), int(roundf(v.z * 100.0)))
+		var sn: Vector3 = (accum[key] as Vector3)
+		sn = sn.normalized() if sn.length_squared() > 0.0001 else norms[i]
+		uv2[i] = _encode_oct_normal(sn)
+
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+
+
+static func _encode_oct_normal(n: Vector3) -> Vector2:
+	var s := absf(n.x) + absf(n.y) + absf(n.z)
+	if s < 0.00001:
+		return Vector2(0.5, 0.5)
+	var ox := n.x / s
+	var oy := n.y / s
+	if n.z < 0.0:
+		var nx := (1.0 - absf(oy)) * (1.0 if ox >= 0.0 else -1.0)
+		var ny := (1.0 - absf(ox)) * (1.0 if oy >= 0.0 else -1.0)
+		ox = nx
+		oy = ny
+	return Vector2(clampf(ox * 0.5 + 0.5, 0.0, 1.0), clampf(oy * 0.5 + 0.5, 0.0, 1.0))
+
+
+## 沿全部暴露地板边（外缘 + 内部洞口）绘制清晰手绘炭墨硬折边，强化地板与墙体的绘本描边层次。
+func _build_floor_edge_ink(root: Node3D, edges: Dictionary) -> void:
+	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
+	var holes: Dictionary = edges["holes"] if edges.has("holes") else {"north": [], "south": [], "west": [], "east": []}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.056
+	var y := 0.0045
+	var added := false
+	for group: Dictionary in [outer, holes]:
+		for seg: Dictionary in group.get("north", []):
+			var z := float(seg["line"]) - 0.5
+			var x0 := float(seg["start"]) - 0.5 - w * 0.5
+			var x1 := float(seg["end"]) - 0.5 + w * 0.5
+			_add_quad(st, Vector3(x0, y, z - w * 0.35), Vector3(x1, y, z - w * 0.35), Vector3(x1, y, z + w * 0.65), Vector3(x0, y, z + w * 0.65), Vector3.UP, Vector2.ZERO, Vector2.ONE)
+			added = true
+		for seg: Dictionary in group.get("south", []):
+			var z := float(seg["line"]) - 0.5
+			var x0 := float(seg["start"]) - 0.5 - w * 0.5
+			var x1 := float(seg["end"]) - 0.5 + w * 0.5
+			_add_quad(st, Vector3(x0, y, z - w * 0.65), Vector3(x1, y, z - w * 0.65), Vector3(x1, y, z + w * 0.35), Vector3(x0, y, z + w * 0.35), Vector3.UP, Vector2.ZERO, Vector2.ONE)
+			added = true
+		for seg: Dictionary in group.get("west", []):
+			var x := float(seg["line"]) - 0.5
+			var z0 := float(seg["start"]) - 0.5 - w * 0.5
+			var z1 := float(seg["end"]) - 0.5 + w * 0.5
+			_add_quad(st, Vector3(x - w * 0.35, y, z0), Vector3(x + w * 0.65, y, z0), Vector3(x + w * 0.65, y, z1), Vector3(x - w * 0.35, y, z1), Vector3.UP, Vector2.ZERO, Vector2.ONE)
+			added = true
+		for seg: Dictionary in group.get("east", []):
+			var x := float(seg["line"]) - 0.5
+			var z0 := float(seg["start"]) - 0.5 - w * 0.5
+			var z1 := float(seg["end"]) - 0.5 + w * 0.5
+			_add_quad(st, Vector3(x - w * 0.65, y, z0), Vector3(x + w * 0.35, y, z0), Vector3(x + w * 0.35, y, z1), Vector3(x - w * 0.65, y, z1), Vector3.UP, Vector2.ZERO, Vector2.ONE)
+			added = true
+	if not added:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#1A2220")
+	var mi := MeshInstance3D.new()
+	mi.name = "FloorEdgeInkMesh"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)

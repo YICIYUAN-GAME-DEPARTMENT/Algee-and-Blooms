@@ -15,11 +15,12 @@ extends RefCounted
 const MTOON_SURFACE_SHADER := preload("res://Resources/Shaders/V3/mtoon_v3.gdshader")
 const MTOON_OUTLINE_SHADER := preload("res://Resources/Shaders/V3/mtoon_outline_v3.gdshader")
 
-## 线宽阶梯（ScreenCoordinates 模式，1080p 下约 1.5px ~ 3.4px 恒定像素宽）
-const OUTLINE_PIPE := 0.92
-const OUTLINE_PROP := 0.72
-const OUTLINE_FLORA := 0.62
-const OUTLINE_SUBTLE := 0.42
+## 线宽阶梯（ScreenCoordinates 模式，1080p 下约 3.5px ~ 6.5px 醒目绘本硬描边）
+const OUTLINE_PIPE := 1.08
+const OUTLINE_TERRAIN := 0.94
+const OUTLINE_PROP := 0.90
+const OUTLINE_FLORA := 0.82
+const OUTLINE_SUBTLE := 0.62
 
 
 ## 由分幕暗部偏色 tint 转换为适合乘在顶点色上的 MToon _ShadeColor（干净冷暖影、绝不发黑）。
@@ -42,9 +43,9 @@ static func make_material(cfg: Dictionary = {}) -> ShaderMaterial:
 	var shade_col: Color = cfg.get("shade_color", shade_color_from_tint(shadow_tint))
 	var outline_width: float = float(cfg.get("outline_width", OUTLINE_PROP))
 	var outline_mode: float = float(cfg.get("outline_mode", 2.0))
-	var outline_col: Color = cfg.get("outline_color", Color("#242C2A"))
+	var outline_col: Color = cfg.get("outline_color", Color("#1A2220"))
 	var outline_color_mode: float = float(cfg.get("outline_color_mode", 1.0))
-	var outline_mix: float = float(cfg.get("outline_mix", 0.35))
+	var outline_mix: float = float(cfg.get("outline_mix", 0.20))
 	var use_uv2: bool = bool(cfg.get("use_uv2_normal", true))
 	var use_vcol: bool = bool(cfg.get("use_vertex_color", true))
 	var use_dither: bool = bool(cfg.get("use_dither", true))
@@ -133,3 +134,18 @@ static func set_shade_tint(mat: ShaderMaterial, shadow_tint: Color) -> void:
 	var np := mat.next_pass as ShaderMaterial
 	if np != null:
 		np.set_shader_parameter("_ShadeColor", sc)
+
+
+## 构造独立的真 MToon Screen-Space 描边 pass（供地形壳体 / 3D 管道挂作 next_pass）。
+static func make_outline_pass(cfg: Dictionary = {}) -> ShaderMaterial:
+	var out_mat := ShaderMaterial.new()
+	out_mat.shader = MTOON_OUTLINE_SHADER
+	out_mat.set_shader_parameter("_OutlineWidthMode", float(cfg.get("outline_mode", 2.0)))
+	out_mat.set_shader_parameter("_OutlineWidth", float(cfg.get("outline_width", OUTLINE_TERRAIN)))
+	out_mat.set_shader_parameter("_OutlineColorMode", float(cfg.get("outline_color_mode", 0.0)))
+	out_mat.set_shader_parameter("_OutlineColor", cfg.get("outline_color", Color("#1A2220")))
+	out_mat.set_shader_parameter("_OutlineLightingMix", float(cfg.get("outline_mix", 0.15)))
+	out_mat.set_shader_parameter("_UseUv2OutlineNormal", bool(cfg.get("use_uv2_normal", true)))
+	out_mat.set_shader_parameter("_UseDitherFade", false)
+	out_mat.set_shader_parameter("_UseVertexColor", false)
+	return out_mat

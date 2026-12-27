@@ -145,9 +145,9 @@ void vertex() {
 				vec2 projN = length(clipN.xy) > 0.0001 ? normalize(clipN.xy) : vec2(0.0);
 				projN *= min(max(clipPos.w, 1.0), _OutlineScaledMaxDistance);
 				projN.x *= aspect;
-				clipPos.xy += 0.0065 * _OutlineWidth * outlineTex * projN;
+				clipPos.xy += 0.0110 * _OutlineWidth * outlineTex * projN;
 				vec4 pushed = INV_PROJECTION_MATRIX * clipPos;
-				VERTEX = vec3(pushed.xy / max(abs(pushed.w), 0.0001), view_pos.z - 0.010);
+				VERTEX = vec3(pushed.xy / max(abs(pushed.w), 0.0001), view_pos.z - 0.014);
 			}
 		}
 	} else {
