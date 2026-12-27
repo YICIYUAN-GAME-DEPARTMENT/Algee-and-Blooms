@@ -168,9 +168,71 @@ def assign_face_colors(obj, face_color_fn) -> None:
             col_attr.data[li].color = rgba
 
 
+def bake_geometric_ao_and_edge_wear(obj, mode: str = "hard") -> None:
+    """在顶点色 COLOR_0 上烘焙接地接触 AO、凸棱干扫高光与凹缝压暗，让纯色模型具备手绘体积感。"""
+    mesh = obj.data
+    if "Color" not in mesh.color_attributes or not mesh.vertices:
+        return
+    col_attr = mesh.color_attributes["Color"]
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+
+    # 统计每个顶点的平均凸/凹二面角，模拟手绘干扫高光与凹槽 AO
+    v_curv = [0.0] * len(bm.verts)
+    for v in bm.verts:
+        acc = 0.0
+        cnt = 0
+        for e in v.link_edges:
+            if len(e.link_faces) == 2:
+                try:
+                    ang = e.calc_face_angle_signed(0.0)
+                    acc += ang
+                    cnt += 1
+                except ValueError:
+                    pass
+        if cnt > 0:
+            v_curv[v.index] = acc / cnt
+    bm.free()
+
+    contact_h = 0.18 if mode == "hard" else 0.12
+    contact_str = 0.22 if mode == "hard" else 0.12
+
+    for poly in mesh.polygons:
+        nz = poly.normal.z
+        sky_mul = 1.0 + max(-0.10, min(0.06, nz * 0.08))
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            co = mesh.vertices[vi].co
+            # 1. 接地接触阴影（z 贴近 0 柔和压暗，消除飘浮感）
+            g_ratio = max(0.0, min(1.0, co.z / max(contact_h, 0.01)))
+            contact_mul = (1.0 - contact_str) + contact_str * (g_ratio ** 0.75)
+
+            # 2. 凸棱微提亮 + 凹缝微压暗（仅对硬边建筑/石块施加较强干扫）
+            curv = v_curv[vi] if vi < len(v_curv) else 0.0
+            wear_mul = 1.0
+            if mode == "hard":
+                if curv > 0.35:
+                    wear_mul = 1.0 + min(0.08, (curv - 0.35) * 0.08)
+                elif curv < -0.20:
+                    wear_mul = 1.0 - min(0.14, (-curv - 0.20) * 0.14)
+
+            mul = max(0.68, min(1.14, contact_mul * wear_mul * sky_mul))
+            c = col_attr.data[li].color
+            col_attr.data[li].color = (
+                max(0.0, min(1.0, c[0] * mul)),
+                max(0.0, min(1.0, c[1] * mul)),
+                max(0.0, min(1.0, c[2] * mul)),
+                c[3],
+            )
+
+
 def export_glb(obj, out_path: str, mode: str = "hard", hemi_center_z: float = 0.05) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     ground_object_z0(obj)
+    bake_geometric_ao_and_edge_wear(obj, mode=mode)
     generate_box_uv0(obj)
     if mode == "flora":
         apply_hemisphere_normals(obj, center_z=hemi_center_z)
@@ -200,4 +262,5 @@ def export_glb(obj, out_path: str, mode: str = "hard", hemi_center_z: float = 0.
 
     bpy.ops.export_scene.gltf(**kwargs)
     tri_count = len(obj.data.polygons)
-    print(f"[V3 Export] {os.path.basename(out_path)} | mode={mode} | tris={tri_count}")
+    warn = " [WARN > 650!]" if tri_count > 650 else ""
+    print(f"[V3 Export] {os.path.basename(out_path)} | mode={mode} | tris={tri_count}{warn}")

@@ -225,70 +225,130 @@ func _match_slots(
 		return a.y < b.y if a.y != b.y else a.x < b.x
 	)
 
+	# 移植 V2 的确定性 Fisher-Yates 洗牌 + 4 档稀有度令牌桶 + 2D 空间排斥，消除左上角扎堆
+	var shuffled_2x2 := _deterministic_shuffle(sorted, seed_salt ^ 0x4F22)
+	var shuffled_2x1 := _deterministic_shuffle(sorted, seed_salt ^ 0x4F21)
+	var shuffled_1x2 := _deterministic_shuffle(sorted, seed_salt ^ 0x4F12)
+	var shuffled_1x1 := _deterministic_shuffle(sorted, seed_salt ^ 0x4F11)
+
 	var occupied: Dictionary = {}
 	var slots: Array[Dictionary] = []
+	var placed_by_glb: Dictionary = {} # String -> Array[Vector2i]
+	var tall_placed: Array[Vector2i] = []
+	var t4_tokens := 1.2
+	var t3_tokens := 1.4
 
-	# Pass 1: 2x2 大型结构障碍
-	for c: Vector2i in sorted:
+	# Pass 1: 2x2 大型地标障碍（T4 稀有度令牌 + 4.2 格空间排斥）
+	for c: Vector2i in shuffled_2x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set):
 			continue
 		var zone := _zone_of(fp, surface_zones)
 		if act_id == 2 and zone == "asphalt":
 			continue
-		if DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x2022) > 0.65:
+		var glb := _pick_2x2(act_id)
+		if t4_tokens < 1.0 or not _far_enough(c, placed_by_glb.get(glb, []), 4.2):
+			t4_tokens = minf(t4_tokens + 0.35, 2.0)
 			continue
 		_mark(fp, occupied)
-		var glb := _pick_2x2(act_id)
+		_record_placement(placed_by_glb, glb, c)
+		tall_placed.append(c)
+		t4_tokens = maxf(0.0, t4_tokens - 1.0)
 		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, 0.0, float(c.y) + 0.5),
 				_pick_cardinal_yaw(c, seed_salt), Vector3.ONE, fp, true, c, seed_salt))
 
-	# Pass 2: 2x1 横向障碍
-	for c: Vector2i in sorted:
+	# Pass 2: 2x1 横向障碍（T2/T3 同品排斥防连排重复）
+	for c: Vector2i in shuffled_2x1:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set):
 			continue
 		var zone := _zone_of(fp, surface_zones)
-		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2010, low_props_only)
+		var allow_tall_2x1 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
+		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2010, low_props_only, allow_tall_2x1, placed_by_glb)
+		var glb := str(pick["glb"])
 		_mark(fp, occupied)
+		_record_placement(placed_by_glb, glb, c)
+		if bool(pick["tall"]):
+			tall_placed.append(c)
+			t3_tokens = maxf(0.0, t3_tokens - 0.8)
+		else:
+			t3_tokens = minf(t3_tokens + 0.45, 2.2)
 		var yaw := 0.0 if DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x2015) > 0.5 else PI
-		slots.append(_make_slot(str(pick["glb"]), Vector3(float(c.x) + 0.5, 0.0, float(c.y)),
+		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, 0.0, float(c.y)),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
 	# Pass 3: 1x2 纵向障碍（旋转 90° 复用 2x1 资产）
-	for c: Vector2i in sorted:
+	for c: Vector2i in shuffled_1x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(0, 1)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set):
 			continue
 		var zone := _zone_of(fp, surface_zones)
-		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2120, low_props_only)
+		var allow_tall_1x2 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
+		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2120, low_props_only, allow_tall_1x2, placed_by_glb)
+		var glb := str(pick["glb"])
 		_mark(fp, occupied)
+		_record_placement(placed_by_glb, glb, c)
+		if bool(pick["tall"]):
+			tall_placed.append(c)
+			t3_tokens = maxf(0.0, t3_tokens - 0.8)
+		else:
+			t3_tokens = minf(t3_tokens + 0.45, 2.2)
 		var yaw := PI * 0.5 if DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x2125) > 0.5 else -PI * 0.5
-		slots.append(_make_slot(str(pick["glb"]), Vector3(float(c.x), 0.0, float(c.y) + 0.5),
+		slots.append(_make_slot(glb, Vector3(float(c.x), 0.0, float(c.y) + 0.5),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
-	# Pass 4: 1x1 单格障碍（稀疏高障碍留足间距，保持版面透气并可体验北侧 Dither）
-	var tall_placed: Array[Vector2i] = []
-	for c: Vector2i in sorted:
+	# Pass 4: 1x1 单格障碍（令牌桶驱动高障碍 + 同类防邻接，兜底 100% 覆盖）
+	for c: Vector2i in shuffled_1x1:
 		if occupied.has(c):
 			continue
 		var fp: Array[Vector2i] = [c]
 		_mark(fp, occupied)
 		var zone := str(surface_zones.get(c, "sidewalk"))
-		var far_from_tall := true
-		for tp: Vector2i in tall_placed:
-			if (tp - c).length() < 3.2:
-				far_from_tall = false
-				break
-		var allow_tall := (not low_props_only) and (not mech_center_set.has(c)) and far_from_tall
-		var pick := _pick_1x1(act_id, zone, c, seed_salt ^ 0x2111, allow_tall)
+		var allow_tall := (not low_props_only) and (not mech_center_set.has(c)) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.2)
+		var pick := _pick_1x1(act_id, zone, c, seed_salt ^ 0x2111, allow_tall, placed_by_glb)
+		var glb := str(pick["glb"])
+		_record_placement(placed_by_glb, glb, c)
 		if bool(pick["tall"]):
 			tall_placed.append(c)
+			t3_tokens = maxf(0.0, t3_tokens - 1.0)
+		else:
+			t3_tokens = minf(t3_tokens + 0.48, 2.4)
 		var yaw := _pick_cardinal_yaw(c, seed_salt ^ 0x3333)
-		slots.append(_make_slot(str(pick["glb"]), Vector3(float(c.x), 0.0, float(c.y)),
+		slots.append(_make_slot(glb, Vector3(float(c.x), 0.0, float(c.y)),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
 	return slots
+
+
+static func _deterministic_shuffle(src: Array[Vector2i], salt: int) -> Array[Vector2i]:
+	var arr: Array[Vector2i] = src.duplicate()
+	var n := arr.size()
+	for i in range(n - 1, 0, -1):
+		var h := DecorPreset.hash_01(i, n, salt ^ (i * 2654435761))
+		var j := int(floor(h * float(i + 1))) % (i + 1)
+		var tmp := arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+	return arr
+
+
+static func _far_enough(c: Vector2i, list: Array, min_dist: float) -> bool:
+	var min_sq := min_dist * min_dist
+	for p_v: Variant in list:
+		var p: Vector2i = p_v as Vector2i
+		var dx := float(p.x - c.x)
+		var dy := float(p.y - c.y)
+		if dx * dx + dy * dy < min_sq:
+			return false
+	return true
+
+
+static func _record_placement(bucket: Dictionary, glb: String, c: Vector2i) -> void:
+	if not bucket.has(glb):
+		var arr: Array[Vector2i] = [c]
+		bucket[glb] = arr
+	else:
+		(bucket[glb] as Array[Vector2i]).append(c)
 
 
 static func _pick_2x2(act_id: int) -> String:
@@ -303,54 +363,78 @@ static func _pick_2x2(act_id: int) -> String:
 			return GLB_RUIN_2X2
 
 
-static func _pick_2x1(act_id: int, zone: String, c: Vector2i, salt: int, low_props_only: bool) -> Dictionary:
+static func _pick_2x1(
+	act_id: int,
+	zone: String,
+	c: Vector2i,
+	salt: int,
+	low_props_only: bool,
+	allow_tall: bool,
+	placed_by_glb: Dictionary
+) -> Dictionary:
 	var r := DecorPreset.hash_01(c.x, c.y, salt)
 	match act_id:
 		1:
-			if not low_props_only and r < 0.42:
+			if allow_tall and r < 0.46 and _far_enough(c, placed_by_glb.get(GLB_ACT1_STUMP_2X1, []), 2.4):
 				return {"glb": GLB_ACT1_STUMP_2X1, "tall": true}
 			return {"glb": GLB_ACT1_LOG_2X1, "tall": false}
 		3:
-			return {"glb": GLB_ACT3_TURNSTILE_2X1 if r < 0.52 else GLB_ACT3_BENCH_2X1, "tall": false}
+			var prefer_ts := r < 0.52
+			if prefer_ts and not _far_enough(c, placed_by_glb.get(GLB_ACT3_TURNSTILE_2X1, []), 2.2):
+				prefer_ts = false
+			return {"glb": GLB_ACT3_TURNSTILE_2X1 if prefer_ts else GLB_ACT3_BENCH_2X1, "tall": false}
 		4:
-			return {"glb": GLB_ACT4_CABINET_2X1 if r < 0.54 else GLB_ACT4_INCUBATOR_2X1, "tall": false}
+			var prefer_cab := r < 0.54
+			if prefer_cab and not _far_enough(c, placed_by_glb.get(GLB_ACT4_CABINET_2X1, []), 2.2):
+				prefer_cab = false
+			return {"glb": GLB_ACT4_CABINET_2X1 if prefer_cab else GLB_ACT4_INCUBATOR_2X1, "tall": false}
 		_:
 			if zone == "asphalt":
-				return {"glb": GLB_GUARDRAIL_2X1 if r < 0.48 else GLB_BARRIER_2X1, "tall": false}
-			if low_props_only:
+				var prefer_gr := r < 0.50
+				if prefer_gr and not _far_enough(c, placed_by_glb.get(GLB_GUARDRAIL_2X1, []), 2.2):
+					prefer_gr = false
+				return {"glb": GLB_GUARDRAIL_2X1 if prefer_gr else GLB_BARRIER_2X1, "tall": false}
+			if low_props_only or not allow_tall:
 				return {"glb": GLB_BARRIER_2X1, "tall": false}
 			return {"glb": GLB_RUINWALL_2X1, "tall": true}
 
 
-static func _pick_1x1(act_id: int, zone: String, c: Vector2i, salt: int, allow_tall: bool) -> Dictionary:
+static func _pick_1x1(
+	act_id: int,
+	zone: String,
+	c: Vector2i,
+	salt: int,
+	allow_tall: bool,
+	placed_by_glb: Dictionary
+) -> Dictionary:
 	var r := DecorPreset.hash_01(c.x, c.y, salt)
 	match act_id:
 		1:
-			if allow_tall and r < 0.28:
+			if allow_tall and r < 0.34:
 				return {"glb": GLB_ACT1_TREE_1X1, "tall": true}
-			if r < 0.56:
+			if r >= 0.80 and _far_enough(c, placed_by_glb.get(GLB_ACT1_SIGN_1X1, []), 4.0):
+				return {"glb": GLB_ACT1_SIGN_1X1, "tall": false}
+			if r < 0.52 and _far_enough(c, placed_by_glb.get(GLB_ACT1_STUMP_1X1, []), 1.6):
 				return {"glb": GLB_ACT1_STUMP_1X1, "tall": false}
-			if r < 0.84:
-				return {"glb": GLB_ACT1_BOULDER_1X1, "tall": false}
-			return {"glb": GLB_ACT1_SIGN_1X1, "tall": false}
+			return {"glb": GLB_ACT1_BOULDER_1X1, "tall": false}
 		3:
-			if allow_tall and r < 0.26:
+			if allow_tall and r < 0.30:
 				return {"glb": GLB_ACT3_STEEL_1X1, "tall": true}
-			if r < 0.62:
+			if r < 0.58 and _far_enough(c, placed_by_glb.get(GLB_ACT3_PILLAR_1X1, []), 1.6):
 				return {"glb": GLB_ACT3_PILLAR_1X1, "tall": false}
 			return {"glb": GLB_ACT3_GRATE_1X1, "tall": false}
 		4:
-			if allow_tall and r < 0.28:
+			if allow_tall and r < 0.32:
 				return {"glb": GLB_ACT4_SERVER_1X1, "tall": true}
-			if r < 0.64:
+			if r < 0.60 and _far_enough(c, placed_by_glb.get(GLB_ACT4_TERMINAL_1X1, []), 2.2):
 				return {"glb": GLB_ACT4_TERMINAL_1X1, "tall": false}
 			return {"glb": GLB_ACT4_CRATE_1X1, "tall": false}
 		_:
 			if zone == "asphalt":
 				return {"glb": GLB_BARRIER_1X1 if r < 0.62 else GLB_PILLAR_1X1, "tall": false}
-			if allow_tall and r < 0.24:
+			if allow_tall and r < 0.28:
 				return {"glb": GLB_LAMP_1X1, "tall": true}
-			if r < 0.52:
+			if r < 0.52 and _far_enough(c, placed_by_glb.get(GLB_EBOX_1X1, []), 2.2):
 				return {"glb": GLB_EBOX_1X1, "tall": false}
 			if r < 0.78:
 				return {"glb": GLB_PILLAR_1X1, "tall": false}

@@ -137,229 +137,276 @@ def finish_and_export(name, bm, tag_layer, palette, out_path, mode="hard", hemi_
 
 
 def build_act2_props():
-    # 1. Barrier 1x1
+    # 1. Barrier 1x1（梯形防撞隔离墩 + 警示条带 + 脚部碎石苔藓）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_jersey_barrier(bm, tl, 0.82, center=(0.0, 0.0, 0.0), yaw=0.05, tag_body=0, tag_stripe=1)
+    add_jersey_barrier(bm, tl, 0.84, center=(0.0, 0.0, 0.0), yaw=0.05, tag_body=0, tag_stripe=1)
+    # 顶部警示漆分段块 + 接地混凝土碎屑与微苔
+    add_tagged_box(bm, tl, (0.22, 0.21, 0.14), (-0.22, 0.0, 0.54), (0.0, 0.0, 0.05), tag=1)
+    add_tagged_box(bm, tl, (0.22, 0.21, 0.14), (0.22, 0.0, 0.54), (0.0, 0.0, 0.05), tag=1)
+    add_tagged_box(bm, tl, (0.16, 0.14, 0.08), (-0.36, 0.26, 0.04), (0.1, -0.1, 0.4), tag=2)
+    add_tagged_ico(bm, tl, 1, 0.10, (0.34, -0.25, 0.05), (1.3, 0.9, 0.55), tag=3)
     finish_and_export(
         "PROP_Act2_Barrier_1x1", bm, tl,
-        {0: "#7A8284", 1: "#A89E82"},
+        {0: "#7A8284", 1: "#B6A172", 2: "#5C6466", 3: "#4A664E"},
         os.path.join(OUT_ACT2, "PROP_Act2_Barrier_1x1.glb"),
     )
 
-    # 2. Barrier 2x1（双联略微错缝）
+    # 2. Barrier 2x1（双联微错缝隔离墩 + 金属连接扣 + 警示条）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
     add_jersey_barrier(bm, tl, 0.88, center=(-0.47, 0.02, 0.0), yaw=0.04, tag_body=0, tag_stripe=1)
     add_jersey_barrier(bm, tl, 0.88, center=(0.47, -0.03, 0.0), yaw=-0.06, tag_body=0, tag_stripe=1)
+    for cx in (-0.68, -0.26, 0.26, 0.68):
+        add_tagged_box(bm, tl, (0.20, 0.21, 0.13), (cx, 0.0, 0.54), (0.0, 0.0, 0.02), tag=1)
+    add_tagged_box(bm, tl, (0.16, 0.14, 0.09), (0.0, 0.0, 0.42), (0.0, 0.0, 0.0), tag=2)
+    add_tagged_box(bm, tl, (0.18, 0.15, 0.09), (0.78, 0.26, 0.045), (0.08, 0.12, 0.5), tag=3)
+    add_tagged_ico(bm, tl, 1, 0.11, (-0.72, -0.24, 0.05), (1.2, 1.0, 0.5), tag=4)
     finish_and_export(
         "PROP_Act2_Barrier_2x1", bm, tl,
-        {0: "#788082", 1: "#B0A07C"},
+        {0: "#788082", 1: "#B6A072", 2: "#6B5242", 3: "#5C6366", 4: "#48644D"},
         os.path.join(OUT_ACT2, "PROP_Act2_Barrier_2x1.glb"),
     )
 
-    # 3. Guardrail 2x1（弯曲锈蚀钢护栏 + 双立柱）
+    # 3. Guardrail 2x1（双波纹高架波形护栏 + 螺栓立柱 + 混凝土底座 + 锈蚀弯折）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_box(bm, tl, (0.12, 0.12, 0.68), (-0.64, 0.0, 0.34), (0.05, 0.06, 0.0), tag=1)
-    add_tagged_box(bm, tl, (0.12, 0.12, 0.65), (0.64, 0.04, 0.32), (-0.06, -0.04, 0.0), tag=1)
-    add_tagged_box(bm, tl, (0.95, 0.08, 0.22), (-0.42, 0.05, 0.50), (0.0, 0.04, 0.09), tag=0)
-    add_tagged_box(bm, tl, (0.95, 0.08, 0.22), (0.44, 0.07, 0.47), (0.0, -0.07, -0.11), tag=0)
-    add_tagged_box(bm, tl, (0.28, 0.22, 0.14), (-0.64, 0.0, 0.07), tag=2)
-    add_tagged_box(bm, tl, (0.28, 0.22, 0.14), (0.64, 0.04, 0.07), tag=2)
+    for px, py, rz in [(-0.68, 0.0, 0.06), (0.0, 0.03, -0.02), (0.68, 0.04, -0.05)]:
+        add_tagged_box(bm, tl, (0.26, 0.22, 0.12), (px, py, 0.06), tag=2)
+        add_tagged_box(bm, tl, (0.10, 0.10, 0.68), (px, py, 0.36), (0.04, rz, 0.0), tag=1)
+        add_tagged_box(bm, tl, (0.14, 0.16, 0.16), (px, py + 0.04, 0.50), (0.0, rz, 0.0), tag=1)
+    # 双肋 W 型波形护栏板（上肋+下肋）
+    for z_off in (0.44, 0.58):
+        add_tagged_box(bm, tl, (0.96, 0.07, 0.11), (-0.43, 0.08, z_off), (0.0, 0.04, 0.07), tag=0)
+        add_tagged_box(bm, tl, (0.96, 0.07, 0.11), (0.44, 0.09, z_off - 0.03), (0.0, -0.08, -0.09), tag=0)
+    # 末端反光警示牌小片
+    add_tagged_box(bm, tl, (0.08, 0.11, 0.16), (-0.86, 0.10, 0.62), (0.0, 0.06, 0.08), tag=3)
     finish_and_export(
         "PROP_Act2_Guardrail_2x1", bm, tl,
-        {0: "#8A8E8C", 1: "#7B5B4A", 2: "#636B6D"},
+        {0: "#8E9390", 1: "#7B5946", 2: "#60686A", 3: "#BCA468"},
         os.path.join(OUT_ACT2, "PROP_Act2_Guardrail_2x1.glb"),
     )
 
-    # 4. RuinWall 2x1（碎裂砖混断墙 + 裸露锈钢筋）
+    # 4. RuinWall 2x1（分层碎裂砖混断墙 + 内部骨料阶梯 + 6 根弯曲锈钢筋 + 碎石与匍匐绿蔓）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_box(bm, tl, (1.76, 0.48, 0.48), (0.0, 0.0, 0.24), tag=0)
-    add_tagged_box(bm, tl, (1.10, 0.42, 0.56), (-0.28, 0.01, 0.72), (0.0, 0.03, 0.02), tag=0)
-    add_tagged_box(bm, tl, (0.52, 0.36, 0.30), (0.50, -0.02, 0.58), (0.04, -0.08, 0.05), tag=0)
-    # 局部外露弯曲锈钢筋
-    for rx, rz, ry in [(-0.45, 1.12, 0.12), (-0.12, 1.15, -0.18), (0.35, 0.84, 0.28), (0.62, 0.80, -0.22)]:
-        add_tagged_cone(bm, tl, 6, 0.022, 0.018, 0.34, (rx, 0.0, rz), (0.12, ry, 0.0), tag=1)
-    # 脚边少量碎石块（不画大朵粉花）
-    add_tagged_box(bm, tl, (0.26, 0.22, 0.14), (0.68, 0.24, 0.07), (0.1, 0.2, 0.4), tag=2)
-    add_tagged_box(bm, tl, (0.20, 0.18, 0.12), (-0.70, -0.22, 0.06), (-0.1, 0.1, -0.3), tag=2)
+    add_tagged_box(bm, tl, (1.78, 0.50, 0.44), (0.0, 0.0, 0.22), tag=0)
+    add_tagged_box(bm, tl, (1.16, 0.42, 0.54), (-0.28, 0.01, 0.68), (0.0, 0.03, 0.02), tag=0)
+    add_tagged_box(bm, tl, (0.56, 0.36, 0.30), (0.50, -0.02, 0.54), (0.04, -0.08, 0.05), tag=0)
+    add_tagged_box(bm, tl, (0.48, 0.30, 0.22), (-0.54, 0.02, 1.02), (-0.05, 0.08, 0.03), tag=2)
+    # 外露弯曲锈钢筋
+    for rx, rz, ry in [(-0.52, 1.24, 0.18), (-0.26, 1.12, -0.14), (0.02, 1.08, 0.24),
+                       (0.32, 0.80, 0.30), (0.54, 0.78, -0.22), (0.72, 0.72, 0.16)]:
+        add_tagged_cone(bm, tl, 5, 0.022, 0.016, 0.34, (rx, 0.0, rz), (0.14, ry, 0.0), tag=1)
+    # 脚边碎石堆 + 低饱和匍匐绿叶（严禁大朵粉花）
+    for (sx, sy, sz, ss) in [(0.68, 0.26, 0.08, (0.26, 0.22, 0.16)), (-0.70, -0.24, 0.06, (0.22, 0.18, 0.12)),
+                              (0.24, 0.28, 0.05, (0.18, 0.14, 0.10))]:
+        add_tagged_box(bm, tl, ss, (sx, sy, sz), (0.12, 0.18, 0.45), tag=2)
+    add_tagged_ico(bm, tl, 1, 0.15, (-0.18, 0.24, 0.12), (1.3, 0.9, 0.55), tag=3)
     finish_and_export(
         "PROP_Act2_RuinWall_2x1", bm, tl,
-        {0: "#6C7376", 1: "#7A523E", 2: "#586062"},
+        {0: "#6C7376", 1: "#7D513C", 2: "#575F62", 3: "#48654C"},
         os.path.join(OUT_ACT2, "PROP_Act2_RuinWall_2x1.glb"),
     )
 
-    # 5. Ruin 2x2（倾塌桥面大块混凝土残骸 + 钢筋束）
+    # 5. Ruin 2x2（倾塌桥面大块混凝土残骸 + 折断箱梁 + 钢筋束 + 苔藓簇）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_box(bm, tl, (1.72, 1.62, 0.34), (0.0, 0.0, 0.17), (0.0, 0.0, 0.04), tag=2)
-    add_tagged_box(bm, tl, (1.35, 0.92, 0.58), (-0.16, 0.22, 0.58), (0.14, -0.16, 0.12), tag=0)
-    add_tagged_box(bm, tl, (0.96, 0.84, 0.72), (0.32, -0.24, 0.62), (-0.12, 0.18, -0.22), tag=0)
-    add_tagged_box(bm, tl, (0.64, 0.58, 0.44), (-0.38, -0.36, 0.44), (0.08, 0.12, 0.35), tag=0)
+    add_tagged_box(bm, tl, (1.76, 1.66, 0.30), (0.0, 0.0, 0.15), (0.0, 0.0, 0.04), tag=2)
+    # 倾斜断裂桥面板主块
+    add_tagged_box(bm, tl, (1.42, 0.96, 0.48), (-0.14, 0.20, 0.56), (0.18, -0.22, 0.10), tag=0)
+    add_tagged_box(bm, tl, (1.02, 0.86, 0.68), (0.32, -0.24, 0.58), (-0.12, 0.18, -0.22), tag=0)
+    add_tagged_box(bm, tl, (0.68, 0.56, 0.42), (-0.42, -0.36, 0.42), (0.08, 0.12, 0.35), tag=0)
+    # 折断护栏残片
+    add_tagged_box(bm, tl, (0.94, 0.12, 0.22), (-0.18, 0.58, 0.84), (0.18, -0.22, 0.10), tag=4)
     for rx, ry, rz, ax, ay in [
-        (-0.55, 0.45, 0.98, 0.25, -0.35),
-        (-0.35, 0.35, 1.04, 0.18, -0.15),
-        (0.45, -0.35, 1.08, -0.22, 0.32),
-        (0.62, -0.15, 0.95, -0.15, 0.40),
+        (-0.58, 0.46, 0.96, 0.28, -0.35), (-0.34, 0.36, 1.02, 0.18, -0.15),
+        (-0.10, 0.42, 0.92, 0.22, 0.12), (0.45, -0.35, 1.06, -0.22, 0.32),
+        (0.64, -0.15, 0.95, -0.15, 0.42), (0.22, -0.52, 0.88, -0.30, -0.15),
     ]:
-        add_tagged_cone(bm, tl, 6, 0.026, 0.020, 0.46, (rx, ry, rz), (ax, ay, 0.0), tag=1)
+        add_tagged_cone(bm, tl, 5, 0.024, 0.018, 0.48, (rx, ry, rz), (ax, ay, 0.0), tag=1)
+    # 缝隙暗绿苔簇（零大型粉花）
+    add_tagged_ico(bm, tl, 1, 0.20, (-0.54, -0.10, 0.36), (1.3, 1.0, 0.55), tag=3)
+    add_tagged_ico(bm, tl, 1, 0.16, (0.46, 0.38, 0.32), (1.1, 1.1, 0.55), tag=3)
     finish_and_export(
         "PROP_Act2_Ruin_2x2", bm, tl,
-        {0: "#687074", 1: "#7E533E", 2: "#555D60"},
+        {0: "#687074", 1: "#7E533E", 2: "#545C60", 3: "#46634B", 4: "#8D928E"},
         os.path.join(OUT_ACT2, "PROP_Act2_Ruin_2x2.glb"),
     )
 
-    # 6. Lamp 1x1（高耸微歪城市路灯柱，高 2.15 格，测试北侧 Dither 遮挡透视）
+    # 6. Lamp 1x1（高耸微歪城市路灯柱 + 八角基座 + 折臂灯罩 + 垂落断线 + 攀藤）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_cone(bm, tl, 8, 0.30, 0.24, 0.30, (0.0, 0.0, 0.15), tag=2)
-    add_tagged_cone(bm, tl, 8, 0.08, 0.055, 1.85, (0.02, 0.0, 1.15), (0.04, 0.07, 0.0), tag=0)
-    # 悬臂与灯罩
-    add_tagged_box(bm, tl, (0.52, 0.07, 0.07), (0.24, 0.02, 2.02), (0.0, -0.18, 0.0), tag=0)
-    add_tagged_box(bm, tl, (0.30, 0.16, 0.10), (0.46, 0.02, 2.06), (0.0, -0.08, 0.0), tag=1)
+    add_tagged_cone(bm, tl, 8, 0.32, 0.25, 0.26, (0.0, 0.0, 0.13), tag=2)
+    add_tagged_cone(bm, tl, 8, 0.20, 0.14, 0.18, (0.0, 0.0, 0.32), tag=2)
+    add_tagged_cone(bm, tl, 8, 0.082, 0.052, 1.82, (0.03, 0.0, 1.20), (0.04, 0.07, 0.0), tag=0)
+    # 弧形双段悬臂 + 肋条灯罩 + 微裂灯玻璃
+    add_tagged_box(bm, tl, (0.34, 0.065, 0.065), (0.18, 0.01, 2.02), (0.0, -0.34, 0.0), tag=0)
+    add_tagged_box(bm, tl, (0.30, 0.065, 0.065), (0.42, 0.02, 2.10), (0.0, -0.06, 0.0), tag=0)
+    add_tagged_box(bm, tl, (0.34, 0.18, 0.09), (0.54, 0.02, 2.12), (0.0, -0.06, 0.0), tag=1)
+    add_tagged_box(bm, tl, (0.26, 0.13, 0.05), (0.54, 0.02, 2.05), (0.0, -0.06, 0.0), tag=3)
+    # 柱身缠绕爬藤暗绿叶簇
+    add_tagged_ico(bm, tl, 1, 0.13, (-0.04, 0.06, 0.58), (1.0, 1.0, 1.3), tag=4)
+    add_tagged_ico(bm, tl, 1, 0.11, (0.06, -0.05, 0.96), (0.9, 1.1, 1.2), tag=4)
     finish_and_export(
         "PROP_Act2_Lamp_1x1", bm, tl,
-        {0: "#5A6468", 1: "#8A8F8A", 2: "#6F7678"},
+        {0: "#586368", 1: "#7B827E", 2: "#6F7678", 3: "#B4BEC0", 4: "#446249"},
         os.path.join(OUT_ACT2, "PROP_Act2_Lamp_1x1.glb"),
     )
 
-    # 7. Pillar 1x1（风化混凝土柱墩）
+    # 7. Pillar 1x1（台阶基座 + 倒角风化混凝土柱墩 + 碎裂柱头 + 3 根外露钢筋）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_box(bm, tl, (0.76, 0.76, 0.24), (0.0, 0.0, 0.12), (0.0, 0.0, 0.04), tag=2)
-    add_tagged_box(bm, tl, (0.58, 0.58, 0.72), (0.0, 0.0, 0.58), (0.02, -0.02, 0.04), tag=0)
-    add_tagged_cone(bm, tl, 6, 0.022, 0.018, 0.28, (-0.14, 0.12, 1.04), (0.15, -0.2, 0.0), tag=1)
-    add_tagged_cone(bm, tl, 6, 0.022, 0.018, 0.24, (0.12, -0.10, 1.02), (-0.12, 0.18, 0.0), tag=1)
+    add_tagged_box(bm, tl, (0.80, 0.80, 0.20), (0.0, 0.0, 0.10), (0.0, 0.0, 0.04), tag=2)
+    add_tagged_box(bm, tl, (0.64, 0.64, 0.14), (0.0, 0.0, 0.26), (0.0, 0.0, 0.04), tag=2)
+    add_tagged_box(bm, tl, (0.54, 0.54, 0.68), (0.0, 0.0, 0.64), (0.02, -0.02, 0.04), tag=0)
+    add_tagged_box(bm, tl, (0.44, 0.34, 0.14), (-0.06, 0.08, 1.02), (0.08, -0.10, 0.06), tag=0)
+    for rx, ry, rz, ax, ay in [(-0.14, 0.12, 1.16, 0.15, -0.20), (0.14, -0.10, 1.12, -0.12, 0.18), (0.02, 0.16, 1.14, 0.22, 0.08)]:
+        add_tagged_cone(bm, tl, 5, 0.020, 0.016, 0.30, (rx, ry, rz), (ax, ay, 0.0), tag=1)
     finish_and_export(
         "PROP_Act2_Pillar_1x1", bm, tl,
-        {0: "#6C7477", 1: "#7E5640", 2: "#575F62"},
+        {0: "#6C7477", 1: "#7E553F", 2: "#575F62"},
         os.path.join(OUT_ACT2, "PROP_Act2_Pillar_1x1.glb"),
     )
 
-    # 8. EBox 1x1（路边旧配电箱）
+    # 8. EBox 1x1（百叶旧配电箱 + 半开柜门 + 内部仪表模块 + 斜防雨顶盖）
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_box(bm, tl, (0.70, 0.56, 0.18), (0.0, 0.0, 0.09), tag=2)
-    add_tagged_box(bm, tl, (0.58, 0.42, 0.76), (0.0, 0.0, 0.54), (0.03, -0.05, 0.06), tag=0)
-    add_tagged_box(bm, tl, (0.64, 0.48, 0.09), (0.0, 0.0, 0.95), (0.03, -0.05, 0.06), tag=1)
+    add_tagged_box(bm, tl, (0.74, 0.60, 0.16), (0.0, 0.0, 0.08), tag=2)
+    add_tagged_box(bm, tl, (0.58, 0.42, 0.78), (0.0, 0.0, 0.54), (0.03, -0.04, 0.06), tag=0)
+    # 微开的前柜门（右铰链向外张开）+ 警示小铭牌
+    add_tagged_box(bm, tl, (0.48, 0.05, 0.66), (0.10, 0.28, 0.54), (0.03, -0.04, -0.32), tag=3)
+    add_tagged_box(bm, tl, (0.16, 0.04, 0.14), (0.12, 0.31, 0.68), (0.03, -0.04, -0.32), tag=4)
+    # 侧面百叶散热条 + 斜顶盖
+    for lz in (0.36, 0.48, 0.60):
+        add_tagged_box(bm, tl, (0.06, 0.28, 0.05), (-0.30, 0.0, lz), (0.03, -0.04, 0.06), tag=2)
+    add_tagged_box(bm, tl, (0.66, 0.50, 0.10), (0.0, 0.0, 0.97), (0.06, -0.05, 0.06), tag=1)
     finish_and_export(
         "PROP_Act2_EBox_1x1", bm, tl,
-        {0: "#667472", 1: "#85654D", 2: "#5B6366"},
+        {0: "#637270", 1: "#856248", 2: "#555E62", 3: "#738280", 4: "#C2A662"},
         os.path.join(OUT_ACT2, "PROP_Act2_EBox_1x1.glb"),
     )
 
 
 def build_flora_models():
-    # 9. FLORA_Pink_Range_01 (row 0: 贴地极克制裂纹与微芽)
+    # 9. FLORA_Pink_Range_01 (row 0: 贴地深绿藤须环 + 4 枚含蓄微芽)
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_cone(bm, tl, 8, 0.24, 0.18, 0.03, (0.0, 0.0, 0.015), tag=0)
-    for ang in (0.3, 2.2, 4.4):
-        cx, cy = math.cos(ang) * 0.14, math.sin(ang) * 0.14
-        add_tagged_ico(bm, tl, 1, 0.055, (cx, cy, 0.04), (1.0, 1.0, 0.75), tag=1)
+    add_tagged_cone(bm, tl, 10, 0.26, 0.18, 0.028, (0.0, 0.0, 0.014), tag=0)
+    for k in range(4):
+        ang = k * (math.tau / 4.0) + 0.35
+        cx, cy = math.cos(ang) * 0.18, math.sin(ang) * 0.18
+        add_tagged_box(bm, tl, (0.18, 0.055, 0.024), (cx * 0.72, cy * 0.72, 0.018), (0.0, -0.10, ang), tag=0)
+        add_tagged_ico(bm, tl, 1, 0.056, (cx, cy, 0.044), (1.0, 1.0, 0.85), tag=1)
     finish_and_export(
         "FLORA_Pink_Range_01", bm, tl,
-        {0: "#4A6B54", 1: "#B67378"},
+        {0: "#476952", 1: "#BC747A"},
         os.path.join(OUT_FLORA, "FLORA_Pink_Range_01.glb"),
         mode="flora", hemi_center_z=0.0,
     )
 
-    # 10. FLORA_Pink_Bud_01 (row 1: 深墨绿藤须 + 闭合珊瑚粉苞)
+    # 10. FLORA_Pink_Bud_01 (row 1: 6 片舒展暗墨绿托叶 + 饱满珊瑚粉紧闭花苞 + 2 伴生侧苞)
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    for k in range(5):
-        ang = k * (math.tau / 5.0) + 0.2
-        cx, cy = math.cos(ang) * 0.20, math.sin(ang) * 0.20
-        add_tagged_box(bm, tl, (0.28, 0.10, 0.05), (cx, cy, 0.05), (0.0, -0.25, ang), tag=0)
-    add_tagged_ico(bm, tl, 1, 0.17, (0.0, 0.0, 0.18), (0.92, 0.92, 1.20), tag=1)
-    add_tagged_ico(bm, tl, 1, 0.11, (0.14, -0.10, 0.12), (0.95, 0.95, 1.10), tag=1)
-    add_tagged_ico(bm, tl, 1, 0.09, (-0.15, 0.11, 0.10), (0.95, 0.95, 1.10), tag=1)
+    for k in range(6):
+        ang = k * (math.tau / 6.0) + 0.2
+        cx, cy = math.cos(ang) * 0.23, math.sin(ang) * 0.23
+        add_tagged_box(bm, tl, (0.30, 0.11, 0.045), (cx, cy, 0.055), (0.0, -0.28, ang), tag=0)
+    add_tagged_ico(bm, tl, 1, 0.18, (0.0, 0.0, 0.20), (0.94, 0.94, 1.24), tag=1)
+    # 外包半开小花瓣层
+    for k in range(3):
+        ang = k * (math.tau / 3.0) + 0.5
+        add_tagged_ico(bm, tl, 1, 0.11, (math.cos(ang) * 0.12, math.sin(ang) * 0.12, 0.18), (0.95, 0.85, 1.15), tag=2)
+    add_tagged_ico(bm, tl, 1, 0.11, (0.16, -0.12, 0.12), (0.95, 0.95, 1.10), tag=1)
+    add_tagged_ico(bm, tl, 1, 0.095, (-0.17, 0.12, 0.11), (0.95, 0.95, 1.10), tag=1)
     finish_and_export(
         "FLORA_Pink_Bud_01", bm, tl,
-        {0: "#4A6B54", 1: "#E48386"},
+        {0: "#466852", 1: "#E68488", 2: "#F29C98"},
         os.path.join(OUT_FLORA, "FLORA_Pink_Bud_01.glb"),
         mode="flora", hemi_center_z=0.04,
     )
 
-    # 11. FLORA_Pink_Bloom_01 (row 2: 饱满 5 瓣珊瑚粉花簇 + 电光品红花蕊 + 深墨绿叶)
+    # 11. FLORA_Pink_Bloom_01 (row 2: 7 片深墨绿托叶 + 双层 5 瓣珊瑚粉主花 + 3 伴生小花 + 电光品红花蕊冠)
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    # 底层深墨绿舒展尖叶
-    for k in range(6):
-        ang = k * (math.tau / 6.0) + 0.35
-        cx, cy = math.cos(ang) * 0.34, math.sin(ang) * 0.34
-        add_tagged_box(bm, tl, (0.34, 0.16, 0.08), (cx, cy, 0.09), (0.0, -0.22, ang), tag=0)
-    # 主珊瑚粉 5 瓣花冠
+    for k in range(7):
+        ang = k * (math.tau / 7.0) + 0.35
+        cx, cy = math.cos(ang) * 0.35, math.sin(ang) * 0.35
+        add_tagged_box(bm, tl, (0.36, 0.16, 0.075), (cx, cy, 0.085), (0.0, -0.22, ang), tag=0)
+    # 外层 5 瓣舒展珊瑚粉大花瓣
     for k in range(5):
         ang = k * (math.tau / 5.0)
-        cx, cy = math.cos(ang) * 0.24, math.sin(ang) * 0.24
-        add_tagged_ico(bm, tl, 1, 0.21, (cx, cy, 0.24), (1.10, 0.92, 0.78), tag=1)
-    # 侧伴小花苞饱满填格
-    for (bx, by, br) in [(-0.26, -0.22, 0.15), (0.28, 0.20, 0.14), (0.24, -0.25, 0.13)]:
-        add_tagged_ico(bm, tl, 1, br, (bx, by, 0.20), (1.05, 1.05, 0.85), tag=1)
-    # 中心电光品红花蕊
-    add_tagged_ico(bm, tl, 1, 0.12, (0.0, 0.0, 0.34), (1.0, 1.0, 0.9), tag=2)
-    for k in range(3):
-        ang = k * (math.tau / 3.0) + 0.4
-        add_tagged_cone(bm, tl, 5, 0.032, 0.018, 0.18, (math.cos(ang) * 0.07, math.sin(ang) * 0.07, 0.42), (0.18, 0.18, ang), tag=2)
+        cx, cy = math.cos(ang) * 0.25, math.sin(ang) * 0.25
+        add_tagged_ico(bm, tl, 1, 0.21, (cx, cy, 0.23), (1.14, 0.94, 0.74), tag=1)
+    # 内层 5 瓣错位上翘淡珊瑚嫩瓣（增加绘本层叠立体感）
+    for k in range(5):
+        ang = k * (math.tau / 5.0) + math.pi / 5.0
+        cx, cy = math.cos(ang) * 0.15, math.sin(ang) * 0.15
+        add_tagged_ico(bm, tl, 1, 0.14, (cx, cy, 0.30), (1.05, 0.88, 0.82), tag=3)
+    # 侧伴饱满小花苞填格
+    for (bx, by, br) in [(-0.28, -0.22, 0.15), (0.29, 0.20, 0.14), (0.24, -0.26, 0.13)]:
+        add_tagged_ico(bm, tl, 1, br, (bx, by, 0.19), (1.05, 1.05, 0.84), tag=1)
+    # 中心电光品红花蕊 + 5 根翘起花丝
+    add_tagged_ico(bm, tl, 1, 0.12, (0.0, 0.0, 0.35), (1.0, 1.0, 0.9), tag=2)
+    for k in range(5):
+        ang = k * (math.tau / 5.0) + 0.2
+        add_tagged_cone(bm, tl, 5, 0.026, 0.015, 0.18, (math.cos(ang) * 0.075, math.sin(ang) * 0.075, 0.43), (0.22, 0.22, ang), tag=2)
     finish_and_export(
         "FLORA_Pink_Bloom_01", bm, tl,
-        {0: "#4A6B54", 1: "#F0928E", 2: "#D93BD2"},
+        {0: "#466852", 1: "#F08E8A", 2: "#D93BD2", 3: "#F7ABA4"},
         os.path.join(OUT_FLORA, "FLORA_Pink_Bloom_01.glb"),
         mode="flora", hemi_center_z=0.06,
     )
 
-    # 12. FLORA_MechB_Intact_01 (机关 B · 绒冠惊羞花完整态，对齐 SHEET_06)
+    # 12. FLORA_MechB_Intact_01 (机关 B · 绒冠惊羞花完整态：锯齿叶座 + 5 淡鹅黄护瓣 + 蓬松多簇暖乳白绒球)
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    # 基部嫩灰绿锯齿叶座
     for k in range(6):
         ang = k * (math.tau / 6.0)
-        cx, cy = math.cos(ang) * 0.30, math.sin(ang) * 0.30
-        add_tagged_box(bm, tl, (0.34, 0.14, 0.06), (cx, cy, 0.06), (0.0, -0.18, ang), tag=0)
-    # 中层微向上兜起的淡鹅黄护瓣 (#F7E8B5)
+        cx, cy = math.cos(ang) * 0.31, math.sin(ang) * 0.31
+        add_tagged_box(bm, tl, (0.36, 0.14, 0.055), (cx, cy, 0.055), (0.0, -0.20, ang), tag=0)
     for k in range(5):
         ang = k * (math.tau / 5.0) + 0.3
-        cx, cy = math.cos(ang) * 0.22, math.sin(ang) * 0.22
-        add_tagged_ico(bm, tl, 1, 0.16, (cx, cy, 0.19), (1.05, 0.72, 0.92), tag=1)
-    # 顶冠饱满暖乳白蓬松蒲公英绒冠 (#F5E6D0)
-    add_tagged_ico(bm, tl, 2, 0.29, (0.0, 0.0, 0.36), (1.05, 1.05, 0.88), tag=2)
-    for k in range(4):
-        ang = k * (math.tau / 4.0) + 0.5
-        add_tagged_ico(bm, tl, 1, 0.15, (math.cos(ang) * 0.16, math.sin(ang) * 0.16, 0.34), (1.0, 1.0, 0.85), tag=2)
+        cx, cy = math.cos(ang) * 0.23, math.sin(ang) * 0.23
+        add_tagged_ico(bm, tl, 1, 0.16, (cx, cy, 0.19), (1.08, 0.74, 0.94), tag=1)
+    # 核心大绒球 + 6 圈蓬松外簇，营造手绘蒲公英云团轮廓
+    add_tagged_ico(bm, tl, 2, 0.28, (0.0, 0.0, 0.37), (1.05, 1.05, 0.88), tag=2)
+    for k in range(6):
+        ang = k * (math.tau / 6.0) + 0.4
+        add_tagged_ico(bm, tl, 1, 0.145, (math.cos(ang) * 0.18, math.sin(ang) * 0.18, 0.34), (1.0, 1.0, 0.88), tag=2)
+    add_tagged_ico(bm, tl, 1, 0.15, (0.0, 0.0, 0.50), (1.05, 1.05, 0.72), tag=3)
     finish_and_export(
         "FLORA_MechB_Intact_01", bm, tl,
-        {0: "#7DA37E", 1: "#F7E8B5", 2: "#F5E6D0"},
+        {0: "#7BA27C", 1: "#F7E8B5", 2: "#F5E6D0", 3: "#FFF5E6"},
         os.path.join(OUT_FLORA, "FLORA_MechB_Intact_01.glb"),
         mode="flora", hemi_center_z=0.10,
     )
 
-    # 13. FLORA_MechB_Wilted_01 (机关 B 失效态：低对比灰绿扁平空花萼贴地)
+    # 13. FLORA_MechB_Wilted_01 (机关 B 失效态：低对比灰绿扁平空花萼 + 残茎)
     v3.reset_scene()
     bm = bmesh.new()
     tl = bm.faces.layers.int.new("tag")
-    add_tagged_cone(bm, tl, 8, 0.22, 0.16, 0.035, (0.0, 0.0, 0.018), tag=0)
-    for k in range(5):
-        ang = k * (math.tau / 5.0) + 0.15
-        cx, cy = math.cos(ang) * 0.22, math.sin(ang) * 0.22
-        add_tagged_box(bm, tl, (0.24, 0.09, 0.03), (cx, cy, 0.025), (0.0, 0.04, ang), tag=1)
+    add_tagged_cone(bm, tl, 10, 0.23, 0.16, 0.036, (0.0, 0.0, 0.018), tag=0)
+    add_tagged_cone(bm, tl, 6, 0.055, 0.035, 0.07, (0.0, 0.0, 0.05), tag=0)
+    for k in range(6):
+        ang = k * (math.tau / 6.0) + 0.15
+        cx, cy = math.cos(ang) * 0.23, math.sin(ang) * 0.23
+        add_tagged_box(bm, tl, (0.25, 0.09, 0.028), (cx, cy, 0.024), (0.0, 0.05, ang), tag=1)
     finish_and_export(
         "FLORA_MechB_Wilted_01", bm, tl,
-        {0: "#637268", 1: "#748377"},
+        {0: "#5F6F64", 1: "#748478"},
         os.path.join(OUT_FLORA, "FLORA_MechB_Wilted_01.glb"),
         mode="flora", hemi_center_z=0.0,
     )
