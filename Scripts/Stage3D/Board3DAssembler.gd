@@ -20,6 +20,7 @@ const TERRAIN_SHADER := preload("res://Resources/Shaders/V3/MToonTerrain.gdshade
 const PROP_SHADER := preload("res://Resources/Shaders/V3/MToonProp.gdshader")
 const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
 const MIST_SHADER := preload("res://Resources/Shaders/V3/AtmosMistLight.gdshader")
+const PUDDLE_SHADER := preload("res://Resources/Shaders/V3/WaterPuddle3D.gdshader")
 
 const RECESSED_WALL_HEIGHT := 1.35
 const RECESSED_WALL_FLARE := 0.52
@@ -33,6 +34,7 @@ var _floor_mat: ShaderMaterial = null
 var _prop_mat: ShaderMaterial = null
 var _outline_mat: ShaderMaterial = null
 var _mist_mat: ShaderMaterial = null
+var _puddle_mat: ShaderMaterial = null
 var _abyss_mat: StandardMaterial3D = null
 
 
@@ -422,6 +424,8 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	var origin: Vector2i = config.get("board_origin", Vector2i.ZERO)
 	var board_size: Vector2i = config.get("board_size", Vector2i(8, 8))
 	var perspective: String = str(config.get("perspective", "recessed"))
+	var act_id: int = clampi(int(config.get("act_id", 2 if perspective == "elevated" else 1)), 1, 4)
+	var seed_salt: int = int(config.get("seed_salt", 1))
 	var shadow_tint: Color = config.get("shadow_tint", Color("#2A3328"))
 	var floor_color: Color = config.get("floor_color", Color(0.68, 0.72, 0.62) if perspective == "recessed" else Color(0.70, 0.72, 0.73))
 	var wall_color: Color = config.get("wall_color", floor_color.darkened(0.22))
@@ -479,6 +483,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		root.add_child(mmi)
 
 	var center := board_center_world(origin, board_size)
+	var puddle_count := 0
 	if perspective == "elevated":
 		var abyss := MeshInstance3D.new()
 		abyss.name = "AbyssBackdrop"
@@ -490,6 +495,13 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		abyss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(abyss)
 		_build_abyss_buildings(root, origin, board_size)
+	elif act_id == 1:
+		_build_forest_canopy_ring(root, origin, board_size)
+	elif act_id == 3:
+		puddle_count = _build_metro_puddles(root, floor_cells, obstacle_cells, seed_salt, reduced_motion)
+		_build_metro_platform_strip(root, edges)
+	elif act_id == 4:
+		_build_archive_accent_trim(root, edges)
 
 	if mist_enabled:
 		var mist := MeshInstance3D.new()
@@ -510,13 +522,17 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		"floor_tri_count": floor_tris,
 		"shell_tri_count": shell_tris,
 		"obstacle_count": obstacle_cells.size(),
+		"puddle_count": puddle_count,
 		"build_ms": build_ms,
 	}
 
 
 func update_atmosphere(reduced_motion: bool, mist_enabled: bool, root: Node3D) -> void:
+	var rm := 1.0 if reduced_motion else 0.0
 	if _mist_mat != null:
-		_mist_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+		_mist_mat.set_shader_parameter("reduced_motion", rm)
+	if _puddle_mat != null:
+		_puddle_mat.set_shader_parameter("reduced_motion", rm)
 	if root != null:
 		var mist := root.get_node_or_null("AtmosMistPlane") as Node3D
 		if mist != null:
@@ -525,7 +541,7 @@ func update_atmosphere(reduced_motion: bool, mist_enabled: bool, root: Node3D) -
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_floor_mat, _prop_mat, _outline_mat, _mist_mat]:
+	for m: Material in [_floor_mat, _prop_mat, _outline_mat, _mist_mat, _puddle_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -591,7 +607,11 @@ static func fit_camera(
 func dispose(root: Node3D) -> void:
 	if root == null:
 		return
-	for node_name: String in ["FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh", "AbyssBackdrop", "AbyssBuildingsMMI", "AtmosMistPlane"]:
+	for node_name: String in [
+		"FloorMesh", "BoundaryShellMesh", "ObstaclesMultiMesh",
+		"AbyssBackdrop", "AbyssBuildingsMMI", "ForestCanopyMMI",
+		"WaterPuddlesMesh", "MetroTrimMesh", "ArchiveTrimMesh", "AtmosMistPlane",
+	]:
 		var child := root.get_node_or_null(node_name)
 		if child != null:
 			root.remove_child(child)
@@ -632,6 +652,162 @@ func _ensure_materials(shadow_tint: Color, floor_color: Color, prop_color: Color
 		_abyss_mat = StandardMaterial3D.new()
 		_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_abyss_mat.albedo_color = Color(0.16, 0.21, 0.24, 1.0)
+
+
+func _build_forest_canopy_ring(root: Node3D, origin: Vector2i, board_size: Vector2i) -> void:
+	var center := board_center_world(origin, board_size)
+	var half_x := float(maxi(board_size.x, 4)) * 0.5 + 2.2
+	var half_z := float(maxi(board_size.y, 4)) * 0.5 + 2.2
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var dome := SphereMesh.new()
+	dome.radius = 1.0
+	dome.height = 1.5
+	dome.radial_segments = 8
+	dome.rings = 4
+	mm.mesh = dome
+	var count := 20
+	mm.instance_count = count
+	for i in range(count):
+		var ang := TAU * float(i) / float(count) + 0.14
+		var rx := half_x + 1.3 + float((i * 5) % 3) * 0.85
+		var rz := half_z + 1.2 + float((i * 7) % 3) * 0.80
+		var wx := center.x + cos(ang) * rx
+		var wz := center.z + sin(ang) * rz
+		var s := 1.15 + float((i * 11) % 4) * 0.34
+		var xf := Transform3D(Basis.from_scale(Vector3(s, s * 0.72, s)), Vector3(wx, RECESSED_WALL_HEIGHT + 0.25, wz))
+		mm.set_instance_transform(i, xf)
+		var shade := 0.82 + float((i * 3) % 4) * 0.08
+		mm.set_instance_color(i, Color(0.24 * shade, 0.36 * shade, 0.25 * shade, 1.0))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "ForestCanopyMMI"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mmi)
+
+
+func _build_metro_puddles(
+	root: Node3D,
+	floor_cells: Array[Vector2i],
+	obstacle_cells: Array[Vector2i],
+	seed_salt: int,
+	reduced_motion: bool
+) -> int:
+	if _puddle_mat == null:
+		_puddle_mat = ShaderMaterial.new()
+		_puddle_mat.shader = PUDDLE_SHADER
+		_puddle_mat.set_shader_parameter("noise_tex", Stage3DTextures.get_seamless_noise_texture())
+	_puddle_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+
+	var obs_set: Dictionary = {}
+	for oc: Vector2i in obstacle_cells:
+		obs_set[oc] = true
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var placed := 0
+	for c: Vector2i in floor_cells:
+		if obs_set.has(c):
+			continue
+		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x3A91)
+		if h > 0.24:
+			continue
+		var pad := 0.04
+		var x0 := float(c.x) - 0.5 + pad
+		var x1 := float(c.x) + 0.5 - pad
+		var z0 := float(c.y) - 0.5 + pad
+		var z1 := float(c.y) + 0.5 - pad
+		_add_quad(
+			st,
+			Vector3(x0, 0.007, z0),
+			Vector3(x1, 0.007, z0),
+			Vector3(x1, 0.007, z1),
+			Vector3(x0, 0.007, z1),
+			Vector3.UP,
+			Vector2(0.0, 0.0),
+			Vector2(1.0, 1.0)
+		)
+		placed += 1
+	if placed == 0:
+		return 0
+	var mi := MeshInstance3D.new()
+	mi.name = "WaterPuddlesMesh"
+	mi.mesh = st.commit()
+	mi.material_override = _puddle_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return placed
+
+
+func _build_metro_platform_strip(root: Node3D, edges: Dictionary) -> void:
+	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var added := false
+	for seg: Dictionary in outer.get("south", []):
+		var z := float(seg["line"]) - 0.5
+		var x0 := float(seg["start"]) - 0.5
+		var x1 := float(seg["end"]) - 0.5
+		_add_quad(
+			st,
+			Vector3(x0, 0.005, z - 0.14),
+			Vector3(x1, 0.005, z - 0.14),
+			Vector3(x1, 0.005, z - 0.02),
+			Vector3(x0, 0.005, z - 0.02),
+			Vector3.UP,
+			Vector2(x0, 0.0),
+			Vector2(x1, 1.0)
+		)
+		added = true
+	if not added:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#C2A94F")
+	var mi := MeshInstance3D.new()
+	mi.name = "MetroTrimMesh"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+
+
+func _build_archive_accent_trim(root: Node3D, edges: Dictionary) -> void:
+	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var added := false
+	for seg: Dictionary in outer.get("north", []):
+		var z := float(seg["line"]) - 0.5
+		var x0 := float(seg["start"]) - 0.5
+		var x1 := float(seg["end"]) - 0.5
+		_add_quad(
+			st,
+			Vector3(x0, 0.005, z + 0.02),
+			Vector3(x1, 0.005, z + 0.02),
+			Vector3(x1, 0.005, z + 0.12),
+			Vector3(x0, 0.005, z + 0.12),
+			Vector3.UP,
+			Vector2(x0, 0.0),
+			Vector2(x1, 1.0)
+		)
+		added = true
+	if not added:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#A8BCC4")
+	var mi := MeshInstance3D.new()
+	mi.name = "ArchiveTrimMesh"
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 
 
 func _build_abyss_buildings(root: Node3D, origin: Vector2i, board_size: Vector2i) -> void:
