@@ -106,8 +106,8 @@ static func apply_sun_quality(sun: DirectionalLight3D, preset: int) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_enabled = use_shadows
 	sun.shadow_blur = float(cfg["shadow_blur"])
-	sun.shadow_bias = 0.02
-	sun.shadow_normal_bias = 0.9
+	sun.shadow_bias = 0.045
+	sun.shadow_normal_bias = 1.4
 	if DisplayServer.get_name() == "headless":
 		return
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)

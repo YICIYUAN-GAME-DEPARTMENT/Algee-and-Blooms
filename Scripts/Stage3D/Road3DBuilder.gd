@@ -220,13 +220,16 @@ func _ensure_materials(shadow_tint: Color) -> void:
 	_asphalt_mat.set_shader_parameter("shadow_tint", shadow_tint)
 
 	if _curb_mat == null:
-		_curb_mat = ShaderMaterial.new()
-		_curb_mat.shader = PROP_SHADER
-		_curb_mat.set_shader_parameter("base_color", Color.WHITE)
-		_curb_mat.set_shader_parameter("struct_tex", Stage3DTextures.get_default_prop_struct_texture())
-		_curb_mat.set_shader_parameter("noise_tex", noise_tex)
-		_curb_mat.set_shader_parameter("use_vertex_color", true)
-	_curb_mat.set_shader_parameter("shadow_tint", shadow_tint)
+		_curb_mat = Stage3DMToon.make_material({
+			"shadow_tint": shadow_tint,
+			"receive_shadow_rate": 1.0,
+			"shading_grade_rate": 0.35,
+			"outline_width": 0.0,
+			"use_uv2_normal": false,
+			"use_vertex_color": true,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_curb_mat, shadow_tint)
 
 
 static func _generate_control_points(

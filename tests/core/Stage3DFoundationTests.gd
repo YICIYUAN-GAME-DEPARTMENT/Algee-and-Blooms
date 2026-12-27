@@ -135,6 +135,13 @@ func _test_mtoon_addon_available() -> void:
 	_check(ResourceLoader.exists(shader_path), "Godot-MToon-Shader mtoon.gdshader exists")
 	var sh := load(shader_path) as Shader
 	_check(sh != null, "Godot-MToon-Shader mtoon.gdshader loads cleanly")
+	var mat := Stage3DMToon.make_material({"sway_amp": 0.02, "outline_width": Stage3DMToon.OUTLINE_PROP})
+	_check(mat != null and mat.shader != null, "Stage3DMToon builds valid MToon ShaderMaterial")
+	_check(mat.shader.resource_path.find("/mtoon") != -1 and mat.shader.resource_path.find("/mtoon_outline") == -1, "MToon V3 surface path matches MToon Inspector plugin")
+	var np := mat.next_pass as ShaderMaterial
+	_check(np != null and np.shader != null and np.shader.resource_path.find("mtoon_outline") != -1, "MToon V3 outline next_pass matches MToon Inspector plugin")
+	Stage3DMToon.set_sway(mat, 0.045, 3.2, false)
+	_check(absf(float(mat.get_shader_parameter("_SwayAmp")) - float(np.get_shader_parameter("_SwayAmp"))) < 0.0001, "MToon V3 surface and outline sway stay strictly synchronized")
 
 
 func _test_phase1_glb_assets() -> void:

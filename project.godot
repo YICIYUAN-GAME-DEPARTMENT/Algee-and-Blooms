@@ -55,6 +55,10 @@ window/stretch/mode="canvas_items"
 
 project/assembly_name="Growth"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/Godot-MToon-Shader/plugin.cfg")
+
 [input]
 
 ui_accept={
@@ -105,8 +109,6 @@ pause={
 
 [rendering]
 
-renderer/rendering_method="forward_plus"
-renderer/rendering_method.mobile="mobile"
 textures/canvas_textures/default_texture_filter=2
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0

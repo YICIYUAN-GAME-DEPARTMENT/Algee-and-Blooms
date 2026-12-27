@@ -14,9 +14,6 @@ extends RefCounted
 ##           set_reduced_motion / get_triggered_counts / get_shared_materials / dispose
 ## ============================================================================
 
-const FLORA_SHADER := preload("res://Resources/Shaders/V3/MToonFlora.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
-
 const GLB_A1_PAD := "res://Art3D/Flora/FLORA_MechA1_Pad_01.glb"
 const GLB_A1_BUD := "res://Art3D/Flora/FLORA_MechA1_Bud_01.glb"
 const GLB_A1_BLOOM := "res://Art3D/Flora/FLORA_MechA1_Bloom_01.glb"
@@ -36,7 +33,6 @@ var _shadow_tint := Color("#1F2D3A")
 var _reduced_motion := false
 
 var _bloom_mat: ShaderMaterial = null
-var _outline_mat: ShaderMaterial = null
 var _vein_mat: StandardMaterial3D = null
 var _preview_mat: StandardMaterial3D = null
 
@@ -174,7 +170,7 @@ func sync_state(triggered_flags: Array[bool], claimed_cells: Array[Vector2i]) ->
 		if pad_node != null:
 			pad_node.scale = Vector3(0.95, 0.55, 0.95) if is_trig else Vector3.ONE
 		if pad_mat != null:
-			pad_mat.set_shader_parameter("base_color", Color(0.50, 0.53, 0.50, 1.0) if is_trig else col)
+			Stage3DMToon.set_base_color(pad_mat, Color(0.50, 0.53, 0.50, 1.0) if is_trig else col)
 		if bud_node != null:
 			bud_node.visible = not is_trig
 		if is_trig:
@@ -236,13 +232,9 @@ func play_trigger_fx(pair_index: int, added_cells: Array, reduced_motion: bool) 
 
 func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
-	var rm := 1.0 if enabled else 0.0
-	if _bloom_mat != null:
-		_bloom_mat.set_shader_parameter("reduced_motion", rm)
+	Stage3DMToon.set_reduced_motion(_bloom_mat, enabled)
 	for entry: Dictionary in _pairs:
-		var bud_mat := entry["bud_mat"] as ShaderMaterial
-		if bud_mat != null:
-			bud_mat.set_shader_parameter("reduced_motion", rm)
+		Stage3DMToon.set_reduced_motion(entry["bud_mat"] as ShaderMaterial, enabled)
 
 
 func get_triggered_counts() -> Vector2i:
@@ -251,7 +243,7 @@ func get_triggered_counts() -> Vector2i:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_bloom_mat, _outline_mat, _vein_mat, _preview_mat]:
+	for m: Material in [_bloom_mat, _vein_mat, _preview_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -272,20 +264,17 @@ func dispose() -> void:
 
 
 func _ensure_materials() -> void:
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = OUTLINE_SHADER
-		_outline_mat.set_shader_parameter("outline_width", 0.014)
-		_outline_mat.set_shader_parameter("use_uv2_normal", true)
-
 	if _bloom_mat == null:
-		_bloom_mat = ShaderMaterial.new()
-		_bloom_mat.shader = FLORA_SHADER
-		_bloom_mat.set_shader_parameter("base_color", Color.WHITE)
-		_bloom_mat.set_shader_parameter("use_vertex_color", true)
-		_bloom_mat.set_shader_parameter("sway_amp", 0.018)
-		_bloom_mat.next_pass = _outline_mat
-	_bloom_mat.set_shader_parameter("shadow_tint", _shadow_tint)
+		_bloom_mat = Stage3DMToon.make_material({
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.0,
+			"outline_width": Stage3DMToon.OUTLINE_FLORA,
+			"use_uv2_normal": true,
+			"sway_amp": 0.016,
+			"reduced_motion": _reduced_motion,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_bloom_mat, _shadow_tint)
 
 	if _vein_mat == null:
 		_vein_mat = StandardMaterial3D.new()
@@ -302,15 +291,17 @@ func _ensure_materials() -> void:
 
 
 func _make_tinted_flora_mat(col: Color, sway: float) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = FLORA_SHADER
-	mat.set_shader_parameter("base_color", col)
-	mat.set_shader_parameter("shadow_tint", _shadow_tint)
-	mat.set_shader_parameter("use_vertex_color", true)
-	mat.set_shader_parameter("sway_amp", sway)
-	mat.set_shader_parameter("reduced_motion", 1.0 if _reduced_motion else 0.0)
-	mat.next_pass = _outline_mat
-	return mat
+	return Stage3DMToon.make_material({
+		"color": col,
+		"shadow_tint": _shadow_tint,
+		"receive_shadow_rate": 0.0,
+		"rim_color": col * 0.25,
+		"rim_power": 3.0,
+		"outline_width": Stage3DMToon.OUTLINE_FLORA,
+		"use_uv2_normal": true,
+		"sway_amp": sway,
+		"reduced_motion": _reduced_motion,
+	})
 
 
 func _create_mmi(node_name: String, mesh: Mesh, mat: Material, cast_shadow: bool) -> MultiMeshInstance3D:

@@ -13,9 +13,6 @@ extends RefCounted
 ## 对外入口：build / update_occlusion / get_shared_materials / get_prop_count / dispose
 ## ============================================================================
 
-const PROP_SHADER := preload("res://Resources/Shaders/V3/MToonProp.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
-
 # 第 1 幕：密林与旧日遗迹（7 件）
 const GLB_ACT1_MEGAROCKS_2X2 := "res://Art3D/Act1_Forest/PROP_Act1_MegaRocks_2x2.glb"
 const GLB_ACT1_LOG_2X1 := "res://Art3D/Act1_Forest/PROP_Act1_Log_2x1.glb"
@@ -54,7 +51,6 @@ const GLB_ACT4_CRATE_1X1 := "res://Art3D/Act4_Archive/PROP_Act4_Crate_1x1.glb"
 const OCCLUDED_ALPHA := 0.36
 
 var _prop_mat: ShaderMaterial = null
-var _outline_mat: ShaderMaterial = null
 var _container: Node3D = null
 var _tall_entries: Array[Dictionary] = []
 var _placed_count := 0
@@ -173,9 +169,8 @@ func get_prop_count() -> int:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_prop_mat, _outline_mat]:
-		if m != null:
-			out.append(m)
+	if _prop_mat != null:
+		out.append(_prop_mat)
 	return out
 
 
@@ -195,21 +190,21 @@ func dispose(root: Node3D = null) -> void:
 
 
 func _ensure_materials(shadow_tint: Color) -> void:
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = OUTLINE_SHADER
-		_outline_mat.set_shader_parameter("outline_width", 0.018)
-		_outline_mat.set_shader_parameter("use_uv2_normal", true)
-
 	if _prop_mat == null:
-		_prop_mat = ShaderMaterial.new()
-		_prop_mat.shader = PROP_SHADER
-		_prop_mat.set_shader_parameter("base_color", Color.WHITE)
-		_prop_mat.set_shader_parameter("struct_tex", Stage3DTextures.get_default_prop_struct_texture())
-		_prop_mat.set_shader_parameter("noise_tex", Stage3DTextures.get_seamless_noise_texture())
-		_prop_mat.set_shader_parameter("use_vertex_color", true)
-		_prop_mat.next_pass = _outline_mat
-	_prop_mat.set_shader_parameter("shadow_tint", shadow_tint)
+		_prop_mat = Stage3DMToon.make_material({
+			"shadow_tint": shadow_tint,
+			"receive_shadow_rate": 1.0,
+			"shading_grade_rate": 0.45,
+			"shading_grade_tex": Stage3DTextures.get_default_prop_struct_texture(),
+			"shade_toony": 0.96,
+			"shade_shift": 0.02,
+			"outline_width": Stage3DMToon.OUTLINE_PROP,
+			"use_uv2_normal": true,
+			"use_vertex_color": true,
+			"use_dither": true,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_prop_mat, shadow_tint)
 
 
 func _match_slots(

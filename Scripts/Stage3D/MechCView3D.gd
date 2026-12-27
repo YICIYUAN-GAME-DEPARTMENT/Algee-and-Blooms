@@ -14,9 +14,6 @@ extends RefCounted
 ##           sync_doors / on_key_collected / set_reduced_motion / get_counts / get_shared_materials / dispose
 ## ============================================================================
 
-const FLORA_SHADER := preload("res://Resources/Shaders/V3/MToonFlora.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
-
 const GLB_MOTHER_CLOSED := "res://Art3D/Flora/FLORA_MechC_MotherClosed_01.glb"
 const GLB_MOTHER_OPEN := "res://Art3D/Flora/FLORA_MechC_MotherOpen_01.glb"
 const GLB_POD_4 := "res://Art3D/Flora/FLORA_MechC_Pod4_01.glb"
@@ -40,7 +37,6 @@ var _shadow_tint := Color("#1F2D3A")
 var _reduced_motion := false
 var _time := 0.0
 
-var _outline_mat: ShaderMaterial = null
 var _socket_mesh: SphereMesh = null
 var _wisp_mesh: SphereMesh = null
 var _halo_mesh: TorusMesh = null
@@ -279,8 +275,8 @@ func sync_doors(door_states: Array[Dictionary]) -> void:
 			if not was_unlocked:
 				body.mesh = open_mesh
 				body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				body_mat.set_shader_parameter("base_color", col.lerp(Color(0.84, 0.88, 0.82), 0.35))
-				body_mat.set_shader_parameter("sway_amp", 0.0)
+				Stage3DMToon.set_base_color(body_mat, col.lerp(Color(0.84, 0.88, 0.82), 0.35))
+				Stage3DMToon.set_sway(body_mat, 0.0, 1.6, _reduced_motion)
 				body.scale = Vector3.ONE
 				if not _reduced_motion and _host != null:
 					body.scale = Vector3(0.45, 1.35, 0.45)
@@ -315,11 +311,8 @@ func on_key_collected(cell: Vector2i, key_id: int, target_door_cells: Array[Vect
 
 func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
-	var rm := 1.0 if enabled else 0.0
 	for d: Dictionary in _doors:
-		var mat := d["body_mat"] as ShaderMaterial
-		if mat != null:
-			mat.set_shader_parameter("reduced_motion", rm)
+		Stage3DMToon.set_reduced_motion(d["body_mat"] as ShaderMaterial, enabled)
 
 
 ## 返回 (剩余钥匙数, 锁定门数, 已解锁门数) 供测试核对。
@@ -340,8 +333,6 @@ func get_counts() -> Vector3i:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	if _outline_mat != null:
-		out.append(_outline_mat)
 	for d: Dictionary in _doors:
 		var m := d["body_mat"] as Material
 		if m != null:
@@ -362,11 +353,6 @@ func dispose() -> void:
 
 
 func _ensure_shared_assets() -> void:
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = OUTLINE_SHADER
-		_outline_mat.set_shader_parameter("outline_width", 0.015)
-		_outline_mat.set_shader_parameter("use_uv2_normal", true)
 	if _socket_mesh == null:
 		_socket_mesh = SphereMesh.new()
 		_socket_mesh.radius = 0.072
@@ -388,15 +374,17 @@ func _ensure_shared_assets() -> void:
 
 
 func _make_flora_mat(col: Color, sway: float) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = FLORA_SHADER
-	mat.set_shader_parameter("base_color", col)
-	mat.set_shader_parameter("shadow_tint", _shadow_tint)
-	mat.set_shader_parameter("use_vertex_color", true)
-	mat.set_shader_parameter("sway_amp", sway)
-	mat.set_shader_parameter("reduced_motion", 1.0 if _reduced_motion else 0.0)
-	mat.next_pass = _outline_mat
-	return mat
+	return Stage3DMToon.make_material({
+		"color": col,
+		"shadow_tint": _shadow_tint,
+		"receive_shadow_rate": 0.0,
+		"rim_color": col * 0.28,
+		"rim_power": 3.0,
+		"outline_width": Stage3DMToon.OUTLINE_FLORA,
+		"use_uv2_normal": true,
+		"sway_amp": sway,
+		"reduced_motion": _reduced_motion,
+	})
 
 
 func _build_crown_sockets(sockets_root: Node3D, count: int) -> Array:

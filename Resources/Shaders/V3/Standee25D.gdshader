@@ -1,14 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque, ambient_light_disabled;
 
-// V3 2.5D 纸艺希望立牌 & 连续程序化贴地管道着色器（Standee25D，对齐 addons/Godot-MToon-Shader 硬阴影公式）。
-// - 投受分离：本体 cast_shadow=OFF，仅接收 3D 世界阴影（ALPHA_SCISSOR_THRESHOLD 保证三后端稳定收影）。
-// - shape_mode:
-//     0 = 阿吉光滑胶囊/头盔球面解析法线（支持 spritesheet 局部帧 UV）
-//     1 = 查理 128×128 三面切角方盒法线图
-//     2 = 终点蓝花光滑碗状/半球解析法线
-//     3 = 散落花瓣微凸枕形解析法线
-//     4 = 供氧管道连续程序化贴地条带（零贴图，UV.x=连续弧长，UV.y=横向，COLOR=水平法线 R + 总弧长）
+// V3 2.5D 纸艺希望立牌 & 3D 供氧管道着色器（对齐真 MToon 冷暖硬阴影 + 贴纸厚白裁剪边）。
+// - 纸艺立牌（shape_mode 0..3）：投受分离（本体 cast_shadow=OFF），带比 3D 炭墨线更厚的暖白裁剪边 + 极细外切轮廓；
+// - 供氧管道（shape_mode 4）：真实 3D 圆柱表面 + next_pass 走真 MToon Screen-Space 超厚硬描边。
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform sampler2D shape_normal_tex : filter_linear;
@@ -17,15 +12,23 @@ uniform vec2 atlas_grid = vec2(1.0, 1.0);
 uniform vec2 frame_coord = vec2(0.0, 0.0);
 uniform vec4 shadow_tint : source_color = vec4(0.165, 0.200, 0.157, 1.0);
 uniform vec4 sun_tint : source_color = vec4(1.02, 1.0, 0.96, 1.0);
-uniform float shading_toony : hint_range(0.0, 0.995) = 0.95;
-uniform float shading_shift : hint_range(-1.0, 1.0) = -0.12;
+uniform float shading_toony : hint_range(0.0, 0.995) = 0.96;
+uniform float shading_shift : hint_range(-1.0, 1.0) = -0.10;
 uniform vec4 cyan_glow_color : source_color = vec4(0.271, 0.847, 0.910, 1.0);
 uniform vec4 urgent_color : source_color = vec4(0.949, 0.620, 0.373, 1.0);
 uniform float emission_strength : hint_range(0.0, 1.5) = 0.36;
 uniform float urgency : hint_range(0.0, 1.0) = 0.0;
 uniform float reduced_motion : hint_range(0.0, 1.0) = 0.0;
-uniform float boil_amp : hint_range(0.0, 0.02) = 0.0025;
+uniform float boil_amp : hint_range(0.0, 0.02) = 0.0020;
 uniform float pipe_alpha : hint_range(0.0, 1.0) = 1.0;
+
+// 2.5D 纸艺贴纸厚白裁剪边参数
+uniform float uv_pad : hint_range(0.0, 0.16) = 0.08;
+uniform float paper_border_width : hint_range(0.0, 0.08) = 0.044;
+uniform float paper_rim_width : hint_range(0.0, 0.025) = 0.008;
+uniform float border_aspect : hint_range(0.4, 2.0) = 1.0;
+uniform vec4 paper_border_color : source_color = vec4(0.976, 0.957, 0.910, 1.0);
+uniform vec4 paper_rim_color : source_color = vec4(0.175, 0.205, 0.195, 1.0);
 
 varying vec2 v_local_uv;
 varying float v_pipe_total_len;
@@ -50,48 +53,79 @@ float bayer4x4(vec2 frag_xy) {
 	return (m[idx] + 0.5) / 16.0;
 }
 
+vec4 sample_frame_tex(vec2 sub_uv, vec2 jitter) {
+	if (sub_uv.x < 0.0 || sub_uv.x > 1.0 || sub_uv.y < 0.0 || sub_uv.y > 1.0) {
+		return vec4(0.0);
+	}
+	if (atlas_grid.x > 1.0 || atlas_grid.y > 1.0) {
+		vec2 cell_size = vec2(1.0) / atlas_grid;
+		vec2 uv = clamp(
+			(frame_coord + sub_uv) * cell_size + jitter * cell_size,
+			frame_coord * cell_size + vec2(0.001),
+			(frame_coord + vec2(1.0)) * cell_size - vec2(0.001)
+		);
+		return texture(albedo_tex, uv);
+	}
+	vec2 uv = clamp(sub_uv + jitter, vec2(0.001), vec2(0.999));
+	return texture(albedo_tex, uv);
+}
+
+float sample_dilated_alpha(vec2 sub_uv, float radius) {
+	float max_a = 0.0;
+	vec2 rad = vec2(radius, radius * border_aspect);
+	for (int i = 0; i < 16; i++) {
+		float ang = float(i) * 0.39269908;
+		vec2 off = vec2(cos(ang), sin(ang)) * rad;
+		max_a = max(max_a, sample_frame_tex(sub_uv + off, vec2(0.0)).a);
+		if (max_a > 0.5) {
+			return max_a;
+		}
+	}
+	// 内圈补采样，防止细尖角（花蕊/耳尖）漏白边
+	vec2 half_rad = rad * 0.55;
+	for (int i = 0; i < 8; i++) {
+		float ang = float(i) * 0.78539816 + 0.1963;
+		vec2 off = vec2(cos(ang), sin(ang)) * half_rad;
+		max_a = max(max_a, sample_frame_tex(sub_uv + off, vec2(0.0)).a);
+		if (max_a > 0.5) {
+			return max_a;
+		}
+	}
+	return max_a;
+}
+
 void vertex() {
 	v_local_uv = UV;
 	mat3 view_rot = mat3(VIEW_MATRIX);
 	v_view_basis_x = normalize(view_rot * (MODEL_NORMAL_MATRIX * vec3(1.0, 0.0, 0.0)));
 	v_view_basis_y = normalize(view_rot * (MODEL_NORMAL_MATRIX * vec3(0.0, 1.0, 0.0)));
 	v_view_basis_z = normalize(view_rot * (MODEL_NORMAL_MATRIX * vec3(0.0, 0.0, 1.0)));
-	if (shape_mode == 4) {
-		v_pipe_total_len = max(COLOR.a * 64.0, 0.5);
-	} else {
-		v_pipe_total_len = 1.0;
-	}
+	v_pipe_total_len = (shape_mode == 4) ? max(COLOR.a * 64.0, 0.5) : 1.0;
 }
 
 void fragment() {
 	float t_boil = floor(TIME * 4.0) * (1.0 - reduced_motion);
 
 	if (shape_mode == 4) {
-		// ── 真实 3D 圆柱供氧管道（保留网格光滑 3D 法线，外轮廓交由 MToonOutline next_pass 立体包边）──
 		float s = UV.x;
 		float total_len = v_pipe_total_len;
 
-		// 炭黑波纹橡胶软管本体
 		float rib = 0.5 + 0.5 * sin(s * 34.0);
 		vec3 hose_dark = vec3(0.157, 0.188, 0.180);
 		vec3 hose_mid = vec3(0.240, 0.285, 0.275);
 		vec3 col = mix(hose_dark, hose_mid, rib * 0.72);
 
-		// 绝对等距青蓝荧光环带（每 0.55 格一环）
 		float ring_phase = abs(fract(s / 0.55) - 0.5);
 		float ring_mask = 1.0 - smoothstep(0.06, 0.12, ring_phase);
 		col = mix(col, cyan_glow_color.rgb, ring_mask * 0.94);
 
-		// 两端立体银灰金属卡箍收口
 		float cap_mask = (1.0 - smoothstep(0.09, 0.15, s)) + (1.0 - smoothstep(0.09, 0.15, max(0.0, total_len - s)));
 		cap_mask = clamp(cap_mask, 0.0, 1.0);
 		col = mix(col, vec3(0.68, 0.72, 0.72), cap_mask * 0.92);
 
 		float active = 1.0 - reduced_motion;
-		float flow = 0.5 + 0.5 * sin(TIME * 2.6 * active - s * 5.0);
-		flow = mix(0.6, flow, active);
-		float urg_pulse = 0.5 + 0.5 * sin(TIME * 5.4 * active);
-		urg_pulse = mix(0.7, urg_pulse, active);
+		float flow = mix(0.6, 0.5 + 0.5 * sin(TIME * 2.6 * active - s * 5.0), active);
+		float urg_pulse = mix(0.7, 0.5 + 0.5 * sin(TIME * 5.4 * active), active);
 		vec3 em = cyan_glow_color.rgb * ring_mask * (0.30 + 0.28 * flow);
 		em += urgent_color.rgb * ring_mask * urgency * (0.25 + 0.45 * urg_pulse);
 
@@ -105,70 +139,68 @@ void fragment() {
 		ROUGHNESS = 1.0;
 		METALLIC = 0.0;
 	} else {
-		// ── 2.5D 立牌（阿吉 / 查理 / 终点蓝花 / 散落花瓣）──
-		vec2 sub_uv = v_local_uv;
-		vec2 sample_uv = sub_uv;
-		if (atlas_grid.x > 1.0 || atlas_grid.y > 1.0) {
-			vec2 cell_size = vec2(1.0) / atlas_grid;
-			vec2 uv_jitter = vec2(0.0);
-			if (boil_amp > 0.0001 && reduced_motion < 0.5) {
-				uv_jitter = vec2(
-					hash_boil(floor(sub_uv * 22.0), t_boil),
-					hash_boil(floor(sub_uv * 22.0) + 17.0, t_boil)
-				) * boil_amp * cell_size;
-			}
-			sample_uv = clamp(
-				(frame_coord + sub_uv) * cell_size + uv_jitter,
-				frame_coord * cell_size + vec2(0.001),
-				(frame_coord + vec2(1.0)) * cell_size - vec2(0.001)
-			);
-		} else if (boil_amp > 0.0001 && reduced_motion < 0.5) {
-			vec2 uv_jitter = vec2(
-				hash_boil(floor(sub_uv * 20.0), t_boil),
-				hash_boil(floor(sub_uv * 20.0) + 13.0, t_boil)
+		// 扩充安全留白区，确保厚白纸艺裁剪边 360° 包裹且永不在四边被裁切
+		vec2 sub_uv = (v_local_uv - vec2(0.5)) * (1.0 + 2.0 * uv_pad) + vec2(0.5);
+		vec2 uv_jitter = vec2(0.0);
+		if (boil_amp > 0.0001 && reduced_motion < 0.5) {
+			uv_jitter = vec2(
+				hash_boil(floor(sub_uv * 22.0), t_boil),
+				hash_boil(floor(sub_uv * 22.0) + 17.0, t_boil)
 			) * boil_amp;
-			sample_uv = clamp(sub_uv + uv_jitter, vec2(0.001), vec2(0.999));
 		}
 
-		vec4 tex = texture(albedo_tex, sample_uv);
-		// 自动提取青蓝希望阵营自发光遮罩（零额外纹理显存）
-		float cyan_mask = smoothstep(0.08, 0.28, tex.b - tex.r) * smoothstep(0.05, 0.24, tex.g - tex.r);
+		vec4 tex = sample_frame_tex(sub_uv, uv_jitter);
+		if (tex.a >= 0.42) {
+			float cyan_mask = smoothstep(0.08, 0.28, tex.b - tex.r) * smoothstep(0.05, 0.24, tex.g - tex.r);
+			vec2 p = clamp(sub_uv, vec2(0.0), vec2(1.0)) * 2.0 - 1.0;
+			vec3 mn = vec3(0.0, 0.0, 1.0);
+			if (shape_mode == 0) {
+				float x = clamp(p.x * 0.72, -0.72, 0.72);
+				float y = mix(0.18, 0.42, clamp(1.0 - sub_uv.y, 0.0, 1.0));
+				float z = sqrt(max(0.25, 1.0 - x * x - y * y * 0.5));
+				mn = normalize(vec3(x, y, z));
+			} else if (shape_mode == 1) {
+				vec3 nm = texture(shape_normal_tex, clamp(sub_uv, vec2(0.0), vec2(1.0))).rgb * 2.0 - 1.0;
+				mn = normalize(nm);
+			} else if (shape_mode == 2) {
+				float x = clamp(p.x * 0.72, -0.72, 0.72);
+				float y = clamp((-p.y) * 0.72 + 0.16, -0.72, 0.86);
+				float z = sqrt(max(0.20, 1.0 - x * x * 0.75 - y * y * 0.6));
+				mn = normalize(vec3(x, y, z));
+			} else {
+				float x = clamp(p.x * 0.55, -0.55, 0.55);
+				float y = clamp((-p.y) * 0.55, -0.55, 0.55);
+				float z = sqrt(max(0.45, 1.0 - x * x - y * y));
+				mn = normalize(vec3(x, y, z));
+			}
+			NORMAL = normalize(v_view_basis_x * mn.x + v_view_basis_y * mn.y + v_view_basis_z * mn.z);
 
-		// 低频光滑几何形状法线（模型稳定空间，绝不随 flip_h 或帧切换跳变）
-		vec2 p = sub_uv * 2.0 - 1.0; // -1..1, +Y 向上对应 v 减小
-		vec3 mn = vec3(0.0, 0.0, 1.0);
-		if (shape_mode == 0) {
-			// 阿吉：光滑圆柱 + 顶部头盔微凸法线（Y 分量恒向上，避免下半身朝地背光发黑）
-			float x = clamp(p.x * 0.72, -0.72, 0.72);
-			float y = mix(0.18, 0.42, clamp(1.0 - sub_uv.y, 0.0, 1.0));
-			float z = sqrt(max(0.25, 1.0 - x * x - y * y * 0.5));
-			mn = normalize(vec3(x, y, z));
-		} else if (shape_mode == 1) {
-			// 查理：128×128 三面切角方盒法线贴图
-			vec3 nm = texture(shape_normal_tex, sub_uv).rgb * 2.0 - 1.0;
-			mn = normalize(nm);
-		} else if (shape_mode == 2) {
-			// 终点蓝花：碗状/半球解析法线（顶缘受光、下腹微暗）
-			float x = clamp(p.x * 0.72, -0.72, 0.72);
-			float y = clamp((-p.y) * 0.72 + 0.16, -0.72, 0.86);
-			float z = sqrt(max(0.20, 1.0 - x * x * 0.75 - y * y * 0.6));
-			mn = normalize(vec3(x, y, z));
+			float active = 1.0 - reduced_motion;
+			float breath = mix(0.65, 0.5 + 0.5 * sin(TIME * 2.4 * active), active);
+			vec3 glow_col = mix(cyan_glow_color.rgb, urgent_color.rgb, urgency * 0.55 * breath);
+
+			ALBEDO = tex.rgb;
+			EMISSION = glow_col * cyan_mask * (emission_strength + 0.22 * breath);
+			ALPHA = 1.0;
+		} else if (paper_border_width > 0.001) {
+			// 厚暖白裁剪纸边（比 3D 炭墨线更粗）+ 最外侧极细压切暗边
+			float white_a = sample_dilated_alpha(sub_uv, paper_border_width);
+			vec3 card_n = normalize(v_view_basis_y * 0.34 + v_view_basis_z * 0.94);
+			NORMAL = card_n;
+			if (white_a >= 0.42) {
+				ALBEDO = paper_border_color.rgb;
+				EMISSION = paper_border_color.rgb * 0.08;
+				ALPHA = 1.0;
+			} else if (paper_rim_width > 0.0005 && sample_dilated_alpha(sub_uv, paper_border_width + paper_rim_width) >= 0.42) {
+				ALBEDO = paper_rim_color.rgb;
+				EMISSION = vec3(0.0);
+				ALPHA = 1.0;
+			} else {
+				discard;
+			}
 		} else {
-			// 散落花瓣：贴地微凸枕形法线（绕 X 轴平铺，局部 +Z 朝世界 +Y）
-			float x = clamp(p.x * 0.55, -0.55, 0.55);
-			float y = clamp((-p.y) * 0.55, -0.55, 0.55);
-			float z = sqrt(max(0.45, 1.0 - x * x - y * y));
-			mn = normalize(vec3(x, y, z));
+			discard;
 		}
-		NORMAL = normalize(v_view_basis_x * mn.x + v_view_basis_y * mn.y + v_view_basis_z * mn.z);
-
-		float active = 1.0 - reduced_motion;
-		float breath = mix(0.65, 0.5 + 0.5 * sin(TIME * 2.4 * active), active);
-		vec3 glow_col = mix(cyan_glow_color.rgb, urgent_color.rgb, urgency * 0.55 * breath);
-
-		ALBEDO = tex.rgb;
-		EMISSION = glow_col * cyan_mask * (emission_strength + 0.22 * breath);
-		ALPHA = tex.a;
 		ALPHA_SCISSOR_THRESHOLD = 0.42;
 		ROUGHNESS = 1.0;
 		METALLIC = 0.0;

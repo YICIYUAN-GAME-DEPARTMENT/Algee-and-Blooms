@@ -14,9 +14,6 @@ extends RefCounted
 ##           play_wilt_fx / set_reduced_motion / get_shared_materials / dispose
 ## ============================================================================
 
-const FLORA_SHADER := preload("res://Resources/Shaders/V3/MToonFlora.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
-
 const GLB_PINK_RANGE := "res://Art3D/Flora/FLORA_Pink_Range_01.glb"
 const GLB_PINK_BUD := "res://Art3D/Flora/FLORA_Pink_Bud_01.glb"
 const GLB_PINK_BLOOM := "res://Art3D/Flora/FLORA_Pink_Bloom_01.glb"
@@ -31,7 +28,6 @@ var _reduced_motion := false
 var _flora_mat: ShaderMaterial = null
 var _bud_mat: ShaderMaterial = null
 var _range_mat: ShaderMaterial = null
-var _outline_mat: ShaderMaterial = null
 var _aura_mat: StandardMaterial3D = null
 
 var _range_mmi: MultiMeshInstance3D = null
@@ -96,13 +92,8 @@ func sync_mechanisms(
 
 func sync_urgency(is_urgent: bool, reduced_motion: bool) -> void:
 	_reduced_motion = reduced_motion
-	var rm := 1.0 if reduced_motion else 0.0
-	if _bud_mat != null:
-		_bud_mat.set_shader_parameter("reduced_motion", rm)
-		_bud_mat.set_shader_parameter("sway_amp", 0.048 if is_urgent else 0.022)
-		_bud_mat.set_shader_parameter("sway_speed", 3.4 if is_urgent else 1.6)
-	if _flora_mat != null:
-		_flora_mat.set_shader_parameter("reduced_motion", rm)
+	Stage3DMToon.set_sway(_bud_mat, 0.045 if is_urgent else 0.020, 3.4 if is_urgent else 1.6, reduced_motion)
+	Stage3DMToon.set_reduced_motion(_flora_mat, reduced_motion)
 
 
 ## 同步 3D 花核视觉（休眠/负阶段染蓝缩苞 + 弧形露珠轮数指示；已占格盛放花核）。
@@ -134,7 +125,7 @@ func sync_mech_cores(centers: Array[Vector2i], levels: Array, claimed_cells: Arr
 			var dorm_mat := entry["dorm_mat"] as ShaderMaterial
 			var cool_t := clampf(float(absi(mini(lv, 0))) / 5.0, 0.25, 1.0)
 			var base_tint := Color(1.0, 0.92, 0.94).lerp(Color(0.56, 0.72, 0.96), cool_t)
-			dorm_mat.set_shader_parameter("base_color", base_tint)
+			Stage3DMToon.set_base_color(dorm_mat, base_tint)
 			body.material_override = dorm_mat
 			_sync_dormant_pips(pips_root, absi(mini(lv, 0)))
 
@@ -221,10 +212,8 @@ func play_wilt_fx(cell: Vector2i, reduced_motion: bool) -> void:
 
 func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
-	var rm := 1.0 if enabled else 0.0
 	for mat: ShaderMaterial in [_flora_mat, _bud_mat, _range_mat]:
-		if mat != null:
-			mat.set_shader_parameter("reduced_motion", rm)
+		Stage3DMToon.set_reduced_motion(mat, enabled)
 
 
 func get_wilting_counts() -> Vector2i:
@@ -233,7 +222,7 @@ func get_wilting_counts() -> Vector2i:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_flora_mat, _bud_mat, _range_mat, _outline_mat, _aura_mat]:
+	for m: Material in [_flora_mat, _bud_mat, _range_mat, _aura_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -258,37 +247,58 @@ func dispose() -> void:
 
 
 func _ensure_materials() -> void:
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = OUTLINE_SHADER
-		_outline_mat.set_shader_parameter("outline_width", 0.014)
-		_outline_mat.set_shader_parameter("use_uv2_normal", true)
-
+	# 活体 3D 植物使用真 MToon 管线：关闭自收影（_ReceiveShadowRate=0）根除穿插子面黑斑，仍投射干净硬影，
+	# 并与 next_pass 描边严格同步摇曳，彻底杜绝摇曳穿模。
 	if _flora_mat == null:
-		_flora_mat = ShaderMaterial.new()
-		_flora_mat.shader = FLORA_SHADER
-		_flora_mat.set_shader_parameter("base_color", Color.WHITE)
-		_flora_mat.set_shader_parameter("use_vertex_color", true)
-		_flora_mat.set_shader_parameter("sway_amp", 0.020)
-		_flora_mat.next_pass = _outline_mat
-	_flora_mat.set_shader_parameter("shadow_tint", _shadow_tint)
+		_flora_mat = Stage3DMToon.make_material({
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.0,
+			"shading_grade_rate": 0.35,
+			"shade_toony": 0.96,
+			"shade_shift": 0.02,
+			"rim_color": Color(0.24, 0.21, 0.19, 1.0),
+			"rim_power": 3.5,
+			"rim_mix": 0.65,
+			"outline_width": Stage3DMToon.OUTLINE_FLORA,
+			"use_uv2_normal": true,
+			"sway_amp": 0.018,
+			"sway_speed": 1.6,
+			"reduced_motion": _reduced_motion,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_flora_mat, _shadow_tint)
 
 	if _bud_mat == null:
-		_bud_mat = ShaderMaterial.new()
-		_bud_mat.shader = FLORA_SHADER
-		_bud_mat.set_shader_parameter("base_color", Color.WHITE)
-		_bud_mat.set_shader_parameter("use_vertex_color", true)
-		_bud_mat.set_shader_parameter("sway_amp", 0.022)
-		_bud_mat.next_pass = _outline_mat
-	_bud_mat.set_shader_parameter("shadow_tint", _shadow_tint)
+		_bud_mat = Stage3DMToon.make_material({
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.0,
+			"shading_grade_rate": 0.35,
+			"shade_toony": 0.96,
+			"shade_shift": 0.02,
+			"rim_color": Color(0.26, 0.22, 0.20, 1.0),
+			"rim_power": 3.2,
+			"rim_mix": 0.65,
+			"outline_width": Stage3DMToon.OUTLINE_SUBTLE,
+			"use_uv2_normal": true,
+			"sway_amp": 0.020,
+			"sway_speed": 1.6,
+			"reduced_motion": _reduced_motion,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_bud_mat, _shadow_tint)
 
 	if _range_mat == null:
-		_range_mat = ShaderMaterial.new()
-		_range_mat.shader = FLORA_SHADER
-		_range_mat.set_shader_parameter("base_color", Color.WHITE)
-		_range_mat.set_shader_parameter("use_vertex_color", true)
-		_range_mat.set_shader_parameter("sway_amp", 0.0)
-	_range_mat.set_shader_parameter("shadow_tint", _shadow_tint)
+		_range_mat = Stage3DMToon.make_material({
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.25,
+			"shading_grade_rate": 0.25,
+			"outline_width": 0.0,
+			"use_uv2_normal": true,
+			"sway_amp": 0.0,
+			"reduced_motion": _reduced_motion,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_range_mat, _shadow_tint)
 
 	if _aura_mat == null:
 		_aura_mat = StandardMaterial3D.new()
@@ -340,7 +350,14 @@ func _rebuild_core_nodes(centers: Array[Vector2i]) -> void:
 		pips.name = "DormantPips"
 		pivot.add_child(pips)
 		_core_root.add_child(pivot)
-		var dorm_mat := _bud_mat.duplicate() as ShaderMaterial
+		var dorm_mat := Stage3DMToon.make_material({
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.0,
+			"outline_width": Stage3DMToon.OUTLINE_FLORA,
+			"use_uv2_normal": true,
+			"sway_amp": 0.016,
+			"reduced_motion": _reduced_motion,
+		})
 		_core_entries.append({"pivot": pivot, "body": body, "pips": pips, "dorm_mat": dorm_mat})
 
 

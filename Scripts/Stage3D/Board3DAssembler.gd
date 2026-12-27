@@ -627,20 +627,19 @@ func _ensure_materials(shadow_tint: Color, floor_color: Color, prop_color: Color
 	_floor_mat.set_shader_parameter("base_color", floor_color)
 	_floor_mat.set_shader_parameter("shadow_tint", shadow_tint)
 
-	if _outline_mat == null:
-		_outline_mat = ShaderMaterial.new()
-		_outline_mat.shader = OUTLINE_SHADER
-		_outline_mat.set_shader_parameter("outline_width", 0.022)
-		_outline_mat.set_shader_parameter("use_uv2_normal", false)
-
 	if _prop_mat == null:
-		_prop_mat = ShaderMaterial.new()
-		_prop_mat.shader = PROP_SHADER
-		_prop_mat.set_shader_parameter("struct_tex", Stage3DTextures.get_default_prop_struct_texture())
-		_prop_mat.set_shader_parameter("noise_tex", noise_tex)
-		_prop_mat.next_pass = _outline_mat
-	_prop_mat.set_shader_parameter("base_color", prop_color)
-	_prop_mat.set_shader_parameter("shadow_tint", shadow_tint)
+		_prop_mat = Stage3DMToon.make_material({
+			"color": prop_color,
+			"shadow_tint": shadow_tint,
+			"receive_shadow_rate": 1.0,
+			"shading_grade_rate": 0.45,
+			"shading_grade_tex": Stage3DTextures.get_default_prop_struct_texture(),
+			"outline_width": Stage3DMToon.OUTLINE_PROP,
+			"use_uv2_normal": false,
+		})
+	else:
+		Stage3DMToon.set_base_color(_prop_mat, prop_color)
+		Stage3DMToon.set_shade_tint(_prop_mat, shadow_tint)
 
 	if _mist_mat == null:
 		_mist_mat = ShaderMaterial.new()

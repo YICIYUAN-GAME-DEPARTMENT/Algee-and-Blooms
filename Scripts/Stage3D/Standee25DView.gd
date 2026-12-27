@@ -264,7 +264,11 @@ func _ensure_materials() -> void:
 		_algee_mat.set_shader_parameter("atlas_grid", Vector2(3.0, 4.0))
 		_algee_mat.set_shader_parameter("frame_coord", Vector2(2.0, 0.0))
 		_algee_mat.set_shader_parameter("emission_strength", 0.28)
-		_algee_mat.set_shader_parameter("boil_amp", 0.002)
+		_algee_mat.set_shader_parameter("boil_amp", 0.0018)
+		_algee_mat.set_shader_parameter("uv_pad", 0.08)
+		_algee_mat.set_shader_parameter("paper_border_width", 0.048)
+		_algee_mat.set_shader_parameter("paper_rim_width", 0.008)
+		_algee_mat.set_shader_parameter("border_aspect", 120.0 / 176.0)
 	_algee_mat.set_shader_parameter("shadow_tint", _shadow_tint)
 
 	if _charlie_mat == null:
@@ -274,7 +278,11 @@ func _ensure_materials() -> void:
 		_charlie_mat.set_shader_parameter("shape_mode", 1)
 		_charlie_mat.set_shader_parameter("shape_normal_tex", Stage3DTextures.get_charlie_box_normal_texture())
 		_charlie_mat.set_shader_parameter("emission_strength", 0.42)
-		_charlie_mat.set_shader_parameter("boil_amp", 0.002)
+		_charlie_mat.set_shader_parameter("boil_amp", 0.0018)
+		_charlie_mat.set_shader_parameter("uv_pad", 0.08)
+		_charlie_mat.set_shader_parameter("paper_border_width", 0.046)
+		_charlie_mat.set_shader_parameter("paper_rim_width", 0.008)
+		_charlie_mat.set_shader_parameter("border_aspect", 1.0)
 	_charlie_mat.set_shader_parameter("shadow_tint", _shadow_tint)
 
 	if _goal_mat == null:
@@ -283,7 +291,11 @@ func _ensure_materials() -> void:
 		_goal_mat.set_shader_parameter("albedo_tex", GOAL_TEX)
 		_goal_mat.set_shader_parameter("shape_mode", 2)
 		_goal_mat.set_shader_parameter("emission_strength", 0.46)
-		_goal_mat.set_shader_parameter("boil_amp", 0.003)
+		_goal_mat.set_shader_parameter("boil_amp", 0.0022)
+		_goal_mat.set_shader_parameter("uv_pad", 0.08)
+		_goal_mat.set_shader_parameter("paper_border_width", 0.044)
+		_goal_mat.set_shader_parameter("paper_rim_width", 0.008)
+		_goal_mat.set_shader_parameter("border_aspect", 136.0 / 172.0)
 	_goal_mat.set_shader_parameter("shadow_tint", _shadow_tint)
 
 	if _petal_mat == null:
@@ -292,7 +304,11 @@ func _ensure_materials() -> void:
 		_petal_mat.set_shader_parameter("albedo_tex", PETAL_TEX)
 		_petal_mat.set_shader_parameter("shape_mode", 3)
 		_petal_mat.set_shader_parameter("emission_strength", 0.25)
-		_petal_mat.set_shader_parameter("boil_amp", 0.002)
+		_petal_mat.set_shader_parameter("boil_amp", 0.0015)
+		_petal_mat.set_shader_parameter("uv_pad", 0.05)
+		_petal_mat.set_shader_parameter("paper_border_width", 0.024)
+		_petal_mat.set_shader_parameter("paper_rim_width", 0.006)
+		_petal_mat.set_shader_parameter("border_aspect", 1.0)
 	_petal_mat.set_shader_parameter("shadow_tint", _shadow_tint)
 
 	if _blob_mat == null:
@@ -303,7 +319,7 @@ func _ensure_materials() -> void:
 
 
 func _build_algee() -> void:
-	var w := 0.94
+	var w := 0.94 * 1.16
 	var h := w * (176.0 / 120.0) * ALGEE_HEIGHT_COMP
 	_algee_pivot = Node3D.new()
 	_algee_pivot.name = "AlgeeStandee"
@@ -325,7 +341,7 @@ func _build_algee() -> void:
 
 
 func _build_charlie() -> void:
-	var size := 0.92
+	var size := 0.92 * 1.16
 	_charlie_pivot = Node3D.new()
 	_charlie_pivot.name = "CharlieStandee"
 	_charlie_mesh = _make_bottom_pivot_quad(size, size, _charlie_mat)
@@ -344,7 +360,7 @@ func _build_charlie() -> void:
 
 
 func _build_goal() -> void:
-	var w := 0.96
+	var w := 0.96 * 1.16
 	var h := w * (172.0 / 136.0) * GOAL_HEIGHT_COMP
 	_goal_pivot = Node3D.new()
 	_goal_pivot.name = "GoalStandee"

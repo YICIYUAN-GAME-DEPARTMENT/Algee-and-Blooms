@@ -15,7 +15,7 @@ extends RefCounted
 ## ============================================================================
 
 const STANDEE_SHADER := preload("res://Resources/Shaders/V3/Standee25D.gdshader")
-const OUTLINE_SHADER := preload("res://Resources/Shaders/V3/MToonOutline.gdshader")
+const MTOON_OUTLINE_SHADER := preload("res://Resources/Shaders/V3/mtoon_outline_v3.gdshader")
 
 const PIPE_RADIUS := 0.155
 const PIPE_CENTER_Y := 0.140
@@ -212,9 +212,13 @@ func attach(parent: Node3D, shadow_tint: Color) -> void:
 	if parent == null:
 		return
 	_outline_mat = ShaderMaterial.new()
-	_outline_mat.shader = OUTLINE_SHADER
-	_outline_mat.set_shader_parameter("outline_width", 0.015)
-	_outline_mat.set_shader_parameter("use_uv2_normal", false)
+	_outline_mat.shader = MTOON_OUTLINE_SHADER
+	_outline_mat.set_shader_parameter("_OutlineWidthMode", 2.0)
+	_outline_mat.set_shader_parameter("_OutlineWidth", Stage3DMToon.OUTLINE_PIPE)
+	_outline_mat.set_shader_parameter("_OutlineColorMode", 0.0)
+	_outline_mat.set_shader_parameter("_OutlineColor", Color("#1C2422"))
+	_outline_mat.set_shader_parameter("_UseUv2OutlineNormal", false)
+	_outline_mat.set_shader_parameter("_UseDitherFade", false)
 
 	_material = ShaderMaterial.new()
 	_material.shader = STANDEE_SHADER
