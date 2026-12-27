@@ -17,6 +17,7 @@ extends RefCounted
 const GLB_A1_PAD := "res://Art3D/Flora/FLORA_MechA1_Pad_01.glb"
 const GLB_A1_BUD := "res://Art3D/Flora/FLORA_MechA1_Bud_01.glb"
 const GLB_A1_BLOOM := "res://Art3D/Flora/FLORA_MechA1_Bloom_01.glb"
+const VEIN_SHADER := preload("res://Resources/Shaders/V3/MyceliumVein3D.gdshader")
 
 ## 避让希望青（H≈0.52）与常规珊瑚粉（H≈0.006）的递进高区分度荧光色板
 const GROUP_PALETTE: Array[Color] = [
@@ -33,11 +34,11 @@ var _shadow_tint := Color("#1F2D3A")
 var _reduced_motion := false
 
 var _bloom_mat: ShaderMaterial = null
-var _vein_mat: StandardMaterial3D = null
+var _vein_mat: ShaderMaterial = null
 var _preview_mat: StandardMaterial3D = null
 
 var _veins_mesh_node: MeshInstance3D = null
-var _preview_mmi: MultiMeshInstance3D = null
+var _preview_outline_node: MeshInstance3D = null
 var _bloom_mmi: MultiMeshInstance3D = null
 
 var _pairs: Array[Dictionary] = [] # {trigger, center, level, color, preview, triggered, pad_node, bud_node, pad_mat, bud_mat, curve_pts}
@@ -78,12 +79,11 @@ func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
 	_veins_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_container.add_child(_veins_mesh_node)
 
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.28
-	ring.outer_radius = 0.37
-	ring.rings = 12
-	ring.ring_segments = 4
-	_preview_mmi = _create_mmi("A1PreviewMMI", ring, _preview_mat, false)
+	_preview_outline_node = MeshInstance3D.new()
+	_preview_outline_node.name = "A1PreviewOutlineMesh"
+	_preview_outline_node.material_override = _preview_mat
+	_preview_outline_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_container.add_child(_preview_outline_node)
 
 	var fallback_bloom := SphereMesh.new()
 	fallback_bloom.radius = 0.32
@@ -205,6 +205,11 @@ func play_trigger_fx(pair_index: int, added_cells: Array, reduced_motion: bool) 
 	if pair_index >= 0 and pair_index < _pairs.size():
 		var entry: Dictionary = _pairs[pair_index]
 		col = entry["color"]
+		var pad_node := entry["pad_node"] as MeshInstance3D
+		if pad_node != null and is_instance_valid(pad_node):
+			pad_node.scale = Vector3(1.06, 0.32, 1.06)
+			var ptw := pad_node.create_tween()
+			ptw.tween_property(pad_node, "scale", Vector3(0.95, 0.55, 0.95), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		var pts: PackedVector3Array = entry["curve_pts"]
 		if pts.size() >= 2:
 			_spawn_vein_pulse(pts, col)
@@ -221,18 +226,17 @@ func play_trigger_fx(pair_index: int, added_cells: Array, reduced_motion: bool) 
 		pop.position = Board3DAssembler.cell_to_world(c, 0.02)
 		pop.scale = Vector3.ONE * 0.22
 		_container.add_child(pop)
-		var tw := _host.create_tween()
+		var tw := pop.create_tween()
 		tw.tween_property(pop, "scale", Vector3.ONE * 1.18, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(pop, "scale", Vector3.ONE, 0.12)
-		tw.tween_callback(func() -> void:
-			if is_instance_valid(pop):
-				pop.queue_free()
-		)
+		tw.tween_callback(pop.queue_free)
 
 
 func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
 	Stage3DMToon.set_reduced_motion(_bloom_mat, enabled)
+	if _vein_mat != null:
+		_vein_mat.set_shader_parameter("reduced_motion", 1.0 if enabled else 0.0)
 	for entry: Dictionary in _pairs:
 		Stage3DMToon.set_reduced_motion(entry["bud_mat"] as ShaderMaterial, enabled)
 
@@ -259,7 +263,7 @@ func dispose() -> void:
 		_container.queue_free()
 	_container = null
 	_veins_mesh_node = null
-	_preview_mmi = null
+	_preview_outline_node = null
 	_bloom_mmi = null
 
 
@@ -277,17 +281,16 @@ func _ensure_materials() -> void:
 		Stage3DMToon.set_shade_tint(_bloom_mat, _shadow_tint)
 
 	if _vein_mat == null:
-		_vein_mat = StandardMaterial3D.new()
-		_vein_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_vein_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_vein_mat.vertex_color_use_as_albedo = true
-		_vein_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_vein_mat = ShaderMaterial.new()
+		_vein_mat.shader = VEIN_SHADER
+	_vein_mat.set_shader_parameter("reduced_motion", 1.0 if _reduced_motion else 0.0)
 
 	if _preview_mat == null:
 		_preview_mat = StandardMaterial3D.new()
 		_preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_preview_mat.vertex_color_use_as_albedo = true
+		_preview_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 
 func _make_tinted_flora_mat(col: Color, sway: float) -> ShaderMaterial:
@@ -329,6 +332,7 @@ func _clear_pair_nodes() -> void:
 
 
 func _rebuild_veins_and_previews() -> void:
+	# 1. 立体半管荧光菌丝脉络（3 段拱形截面，UV.x=流光方向，UV.y=拱高，COLOR.a 编码未触发/已触发）
 	if _veins_mesh_node != null:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -339,9 +343,11 @@ func _rebuild_veins_and_previews() -> void:
 				continue
 			var col: Color = entry["color"]
 			var is_trig: bool = bool(entry["triggered"])
-			var vcol := Color(col.r, col.g, col.b, 0.20 if is_trig else 0.78)
-			var half_w := 0.032 if is_trig else 0.052
-			for s in range(pts.size() - 1):
+			var vcol := Color(col.r, col.g, col.b, 0.22 if is_trig else 0.92)
+			var half_w := 0.036 if is_trig else 0.062
+			var arch_h := 0.022 if is_trig else 0.044
+			var seg_count := pts.size() - 1
+			for s in range(seg_count):
 				var a := pts[s]
 				var b := pts[s + 1]
 				var dir := (b - a)
@@ -349,36 +355,87 @@ func _rebuild_veins_and_previews() -> void:
 				if dir.length_squared() < 0.0001:
 					continue
 				var side := Vector3(-dir.z, 0.0, dir.x).normalized() * half_w
-				var v0 := a - side
-				var v1 := a + side
-				var v2 := b + side
-				var v3 := b - side
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v0)
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v1)
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v2)
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v0)
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v2)
-				st.set_color(vcol); st.set_normal(Vector3.UP); st.add_vertex(v3)
+				var u0 := float(s) / float(seg_count)
+				var u1 := float(s + 1) / float(seg_count)
+				# 3 段拱形：左脚(-1,0) -> 左肩(-0.45,0.88) -> 右肩(+0.45,0.88) -> 右脚(+1,0)
+				var prof_x: Array[float] = [-1.0, -0.45, 0.45, 1.0]
+				var prof_y: Array[float] = [0.0, 0.88, 0.88, 0.0]
+				for k in range(3):
+					var p00 := a + side * prof_x[k] + Vector3(0.0, arch_h * prof_y[k], 0.0)
+					var p01 := a + side * prof_x[k + 1] + Vector3(0.0, arch_h * prof_y[k + 1], 0.0)
+					var p10 := b + side * prof_x[k] + Vector3(0.0, arch_h * prof_y[k], 0.0)
+					var p11 := b + side * prof_x[k + 1] + Vector3(0.0, arch_h * prof_y[k + 1], 0.0)
+					var vy0 := prof_y[k]
+					var vy1 := prof_y[k + 1]
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, vy0)); st.add_vertex(p00)
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, vy1)); st.add_vertex(p01)
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, vy1)); st.add_vertex(p11)
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u0, vy0)); st.add_vertex(p00)
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, vy1)); st.add_vertex(p11)
+					st.set_color(vcol); st.set_normal(Vector3.UP); st.set_uv(Vector2(u1, vy0)); st.add_vertex(p10)
 				has_vein = true
 		_veins_mesh_node.mesh = st.commit() if has_vein else null
 
-	if _preview_mmi != null and _preview_mmi.multimesh != null:
-		var prev_items: Array[Dictionary] = []
+	# 2. 合并外轮廓预警虚线框（自动剔除相邻预警格内部共用边，清爽零噪点，1 DrawCall）
+	if _preview_outline_node != null:
+		var st_p := SurfaceTool.new()
+		st_p.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var has_prev := false
+		var y := 0.016
+		var bar_w := 0.075
 		for entry: Dictionary in _pairs:
 			if bool(entry["triggered"]):
 				continue
 			var col: Color = entry["color"]
-			var pcol := Color(col.r, col.g, col.b, 0.42)
+			var pcol := Color(col.r, col.g, col.b, 0.72)
+			var fcol := Color(col.r, col.g, col.b, 0.14)
 			var preview: Array[Vector2i] = entry["preview"]
+			var pset: Dictionary = {}
 			for c: Vector2i in preview:
-				prev_items.append({"cell": c, "color": pcol})
-		var mm := _preview_mmi.multimesh
-		mm.instance_count = prev_items.size()
-		for i in range(prev_items.size()):
-			var item: Dictionary = prev_items[i]
-			var c: Vector2i = item["cell"]
-			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Board3DAssembler.cell_to_world(c, 0.015)))
-			mm.set_instance_color(i, item["color"])
+				pset[c] = true
+			for c: Vector2i in preview:
+				var cx := float(c.x)
+				var cz := float(c.y)
+				# 极淡范围底色片
+				_add_flat_quad(st_p, Vector3(cx - 0.44, y - 0.004, cz - 0.44), Vector3(cx + 0.44, y - 0.004, cz + 0.44), fcol)
+				has_prev = true
+				# 四方向外边界虚线段（仅当邻格不在本组预览集中时绘制）
+				if not pset.has(c + Vector2i.UP):
+					_add_dashed_edge_x(st_p, cx - 0.46, cx + 0.46, cz - 0.45, bar_w, y, pcol)
+				if not pset.has(c + Vector2i.DOWN):
+					_add_dashed_edge_x(st_p, cx - 0.46, cx + 0.46, cz + 0.45, bar_w, y, pcol)
+				if not pset.has(c + Vector2i.LEFT):
+					_add_dashed_edge_z(st_p, cz - 0.46, cz + 0.46, cx - 0.45, bar_w, y, pcol)
+				if not pset.has(c + Vector2i.RIGHT):
+					_add_dashed_edge_z(st_p, cz - 0.46, cz + 0.46, cx + 0.45, bar_w, y, pcol)
+		_preview_outline_node.mesh = st_p.commit() if has_prev else null
+
+
+static func _add_flat_quad(st: SurfaceTool, pmin: Vector3, pmax: Vector3, col: Color) -> void:
+	var a := Vector3(pmin.x, pmin.y, pmin.z)
+	var b := Vector3(pmax.x, pmin.y, pmin.z)
+	var c := Vector3(pmax.x, pmin.y, pmax.z)
+	var d := Vector3(pmin.x, pmin.y, pmax.z)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(a)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(b)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(c)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(a)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(c)
+	st.set_color(col); st.set_normal(Vector3.UP); st.add_vertex(d)
+
+
+static func _add_dashed_edge_x(st: SurfaceTool, x0: float, x1: float, z: float, w: float, y: float, col: Color) -> void:
+	var hw := w * 0.5
+	var mid := (x0 + x1) * 0.5
+	_add_flat_quad(st, Vector3(x0, y, z - hw), Vector3(mid - 0.08, y, z + hw), col)
+	_add_flat_quad(st, Vector3(mid + 0.08, y, z - hw), Vector3(x1, y, z + hw), col)
+
+
+static func _add_dashed_edge_z(st: SurfaceTool, z0: float, z1: float, x: float, w: float, y: float, col: Color) -> void:
+	var hw := w * 0.5
+	var mid := (z0 + z1) * 0.5
+	_add_flat_quad(st, Vector3(x - hw, y, z0), Vector3(x + hw, y, mid - 0.08), col)
+	_add_flat_quad(st, Vector3(x - hw, y, mid + 0.08), Vector3(x + hw, y, z1), col)
 
 
 static func _sample_vein_curve(pad_cell: Vector2i, target_cell: Vector2i, pair_idx: int) -> PackedVector3Array:
@@ -414,12 +471,9 @@ func _spawn_vein_pulse(pts: PackedVector3Array, col: Color) -> void:
 	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	orb.position = pts[0] + Vector3(0.0, 0.08, 0.0)
 	_container.add_child(orb)
-	var tw := _host.create_tween()
+	var tw := orb.create_tween()
 	var seg_dur := 0.18 / float(maxi(pts.size() - 1, 1))
 	for i in range(1, pts.size()):
 		tw.tween_property(orb, "position", pts[i] + Vector3(0.0, 0.08, 0.0), seg_dur)
 	tw.tween_property(orb, "scale", Vector3.ONE * 0.01, 0.08)
-	tw.tween_callback(func() -> void:
-		if is_instance_valid(orb):
-			orb.queue_free()
-	)
+	tw.tween_callback(orb.queue_free)

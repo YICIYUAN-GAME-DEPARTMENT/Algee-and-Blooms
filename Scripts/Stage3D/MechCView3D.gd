@@ -38,6 +38,8 @@ var _reduced_motion := false
 var _time := 0.0
 
 var _socket_mesh: SphereMesh = null
+var _bezel_mesh: TorusMesh = null
+var _bezel_mat: StandardMaterial3D = null
 var _wisp_mesh: SphereMesh = null
 var _halo_mesh: TorusMesh = null
 
@@ -279,9 +281,10 @@ func sync_doors(door_states: Array[Dictionary]) -> void:
 				Stage3DMToon.set_sway(body_mat, 0.0, 1.6, _reduced_motion)
 				body.scale = Vector3.ONE
 				if not _reduced_motion and _host != null:
-					body.scale = Vector3(0.45, 1.35, 0.45)
-					var tw := _host.create_tween()
-					tw.tween_property(body, "scale", Vector3(1.12, 0.92, 1.12), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					_play_five_petal_bloom_open(d["pivot"] as Node3D, col)
+					body.scale = Vector3(0.35, 0.25, 0.35)
+					var tw := body.create_tween()
+					tw.tween_property(body, "scale", Vector3(1.10, 1.0, 1.10), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 					tw.tween_property(body, "scale", Vector3.ONE, 0.12)
 		else:
 			sockets_root.visible = true
@@ -355,10 +358,20 @@ func dispose() -> void:
 func _ensure_shared_assets() -> void:
 	if _socket_mesh == null:
 		_socket_mesh = SphereMesh.new()
-		_socket_mesh.radius = 0.072
-		_socket_mesh.height = 0.144
+		_socket_mesh.radius = 0.075
+		_socket_mesh.height = 0.15
 		_socket_mesh.radial_segments = 8
 		_socket_mesh.rings = 4
+	if _bezel_mesh == null:
+		_bezel_mesh = TorusMesh.new()
+		_bezel_mesh.inner_radius = 0.070
+		_bezel_mesh.outer_radius = 0.112
+		_bezel_mesh.rings = 10
+		_bezel_mesh.ring_segments = 4
+	if _bezel_mat == null:
+		_bezel_mat = StandardMaterial3D.new()
+		_bezel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_bezel_mat.albedo_color = Color("#182420")
 	if _wisp_mesh == null:
 		_wisp_mesh = SphereMesh.new()
 		_wisp_mesh.radius = 0.052
@@ -399,11 +412,18 @@ func _build_crown_sockets(sockets_root: Node3D, count: int) -> Array:
 		var smat := StandardMaterial3D.new()
 		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		smat.albedo_color = SOCKET_UNLIT_COLOR
+		var pos := Vector3(cos(ang) * ring_r, y_h, sin(ang) * ring_r)
+		var bezel := MeshInstance3D.new()
+		bezel.mesh = _bezel_mesh
+		bezel.material_override = _bezel_mat
+		bezel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bezel.position = pos - Vector3(0.0, 0.025, 0.0)
+		sockets_root.add_child(bezel)
 		var mi := MeshInstance3D.new()
 		mi.mesh = _socket_mesh
 		mi.material_override = smat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(cos(ang) * ring_r, y_h, sin(ang) * ring_r)
+		mi.position = pos
 		sockets_root.add_child(mi)
 		mats.append(smat)
 	return mats
@@ -455,7 +475,7 @@ func _spawn_pollen_arc(from_cell: Vector2i, to_cell: Vector2i, col: Color) -> vo
 	var peak := p0.lerp(p1, 0.5) + Vector3(0.0, 1.15, 0.0)
 	orb.position = p0
 	_container.add_child(orb)
-	var tw := _host.create_tween()
+	var tw := orb.create_tween()
 	tw.tween_method(func(t: float) -> void:
 		if not is_instance_valid(orb):
 			return
@@ -465,6 +485,78 @@ func _spawn_pollen_arc(from_cell: Vector2i, to_cell: Vector2i, col: Color) -> vo
 	, 0.0, 1.0, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(orb, "scale", Vector3.ONE * 0.01, 0.08)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(orb):
-			orb.queue_free()
+		_spawn_socket_flash(p1, col)
+		orb.queue_free()
 	)
+
+
+## 授粉弧抵达巨苞冠顶时的瞬间光环闪烁反馈。
+func _spawn_socket_flash(world_pos: Vector3, col: Color) -> void:
+	if _container == null or _host == null:
+		return
+	var ring := MeshInstance3D.new()
+	ring.mesh = _halo_mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = world_pos
+	ring.scale = Vector3.ONE * 0.35
+	_container.add_child(ring)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3.ONE * 1.45, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+## 真 3D 五瓣铰链盛放开苞动画（5 片花壳绕底端向外翻折 82° + 荧光花粉迸散）。
+func _play_five_petal_bloom_open(pivot: Node3D, col: Color) -> void:
+	if pivot == null or not is_instance_valid(pivot) or _host == null:
+		return
+	var fx_root := Node3D.new()
+	fx_root.name = "BloomOpenFx"
+	pivot.add_child(fx_root)
+	var petal_mesh := SphereMesh.new()
+	petal_mesh.radius = 0.20
+	petal_mesh.height = 0.56
+	petal_mesh.radial_segments = 8
+	petal_mesh.rings = 4
+	var petal_mat := _make_flora_mat(Color("#2A6857"), 0.0)
+	for k in range(5):
+		var ang := TAU * float(k) / 5.0
+		var hinge := Node3D.new()
+		hinge.rotation.y = ang
+		hinge.position = Vector3(cos(ang) * 0.14, 0.08, sin(ang) * 0.14)
+		fx_root.add_child(hinge)
+		var leaf := MeshInstance3D.new()
+		leaf.mesh = petal_mesh
+		leaf.material_override = petal_mat
+		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		leaf.scale = Vector3(0.95, 1.0, 0.42)
+		leaf.position = Vector3(0.0, 0.28, 0.0)
+		hinge.add_child(leaf)
+		var tw := leaf.create_tween().set_parallel(true)
+		tw.tween_property(hinge, "rotation:z", -deg_to_rad(82.0), 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(leaf, "scale", Vector3(0.05, 0.05, 0.05), 0.14).set_delay(0.24)
+	# 10 粒柔和同色授粉光点向上绽散
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.albedo_color = col.lightened(0.35)
+	for i in range(10):
+		var ang := TAU * float(i) / 10.0 + 0.15
+		var sp := MeshInstance3D.new()
+		sp.mesh = _wisp_mesh
+		sp.material_override = spark_mat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = Vector3(0.0, 0.32, 0.0)
+		fx_root.add_child(sp)
+		var dist := 0.52 + float(i % 3) * 0.14
+		var dst := Vector3(cos(ang) * dist, 0.65 + float(i % 2) * 0.22, sin(ang) * dist)
+		var stw := sp.create_tween().set_parallel(true)
+		stw.tween_property(sp, "position", dst, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_property(sp, "scale", Vector3.ONE * 0.01, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var cleanup := fx_root.create_tween()
+	cleanup.tween_interval(0.42)
+	cleanup.tween_callback(fx_root.queue_free)

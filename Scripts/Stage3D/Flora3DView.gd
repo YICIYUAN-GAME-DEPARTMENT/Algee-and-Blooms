@@ -29,9 +29,11 @@ var _flora_mat: ShaderMaterial = null
 var _bud_mat: ShaderMaterial = null
 var _range_mat: ShaderMaterial = null
 var _aura_mat: StandardMaterial3D = null
+var _urgent_halo_mat: StandardMaterial3D = null
 
 var _range_mmi: MultiMeshInstance3D = null
 var _next_mmi: MultiMeshInstance3D = null
+var _urgent_halo_mmi: MultiMeshInstance3D = null
 var _claimed_mmi: MultiMeshInstance3D = null
 var _wilting_intact_mmi: MultiMeshInstance3D = null
 var _wilting_aura_mmi: MultiMeshInstance3D = null
@@ -41,6 +43,7 @@ var _core_root: Node3D = null
 var _core_entries: Array[Dictionary] = []
 var _last_intact_count := 0
 var _last_wilted_count := 0
+var _idle_time := 0.0
 
 
 func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
@@ -70,6 +73,7 @@ func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
 	ring.rings = 16
 	ring.ring_segments = 6
 	_wilting_aura_mmi = _create_mmi("WiltingAuraMMI", ring, _aura_mat, false)
+	_urgent_halo_mmi = _create_mmi("UrgencyHaloMMI", ring, _urgent_halo_mat, false)
 
 	_core_root = Node3D.new()
 	_core_root.name = "MechCores3D"
@@ -86,8 +90,23 @@ func sync_mechanisms(
 	_reduced_motion = reduced_motion
 	_fill_mmi(_range_mmi, future_cells, 0.005, 1.0, false)
 	_fill_mmi(_next_mmi, next_cells, 0.0, 1.08 if is_urgent else 1.0, true)
+	var empty_u: Array[Vector2i] = []
+	_fill_mmi(_urgent_halo_mmi, next_cells if is_urgent else empty_u, 0.015, 0.96, false)
 	_fill_mmi(_claimed_mmi, claimed_cells, 0.0, 1.0, true)
 	sync_urgency(is_urgent, reduced_motion)
+
+
+## 休眠花核露珠轻柔公转（减少动效时完全静止）。
+func update_idle(delta: float, reduced_motion: bool) -> void:
+	_reduced_motion = reduced_motion
+	if reduced_motion or _core_entries.is_empty():
+		return
+	_idle_time += delta
+	for entry: Dictionary in _core_entries:
+		var pips := entry["pips"] as Node3D
+		if pips != null and is_instance_valid(pips) and pips.visible:
+			pips.rotation.y = _idle_time * 0.95
+			pips.position.y = sin(_idle_time * 2.4) * 0.028
 
 
 func sync_urgency(is_urgent: bool, reduced_motion: bool) -> void:
@@ -165,13 +184,10 @@ func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) ->
 		pop.position = Board3DAssembler.cell_to_world(c, 0.02)
 		pop.scale = Vector3.ONE * 0.25
 		_root.add_child(pop)
-		var tw := _host.create_tween()
+		var tw := pop.create_tween()
 		tw.tween_property(pop, "scale", Vector3.ONE * 1.16, dur * 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(pop, "scale", Vector3.ONE, dur * 0.5)
-		tw.tween_callback(func() -> void:
-			if is_instance_valid(pop):
-				pop.queue_free()
-		)
+		tw.tween_callback(pop.queue_free)
 
 
 ## 机关 B 踩踏惊散瞬间：暖乳白绒絮 + 淡鹅黄护瓣 3D 粒子向外炸散。
@@ -191,23 +207,25 @@ func play_wilt_fx(cell: Vector2i, reduced_motion: bool) -> void:
 	petal_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	petal_mat.albedo_color = Color("#F7E8B5")
 
-	for i in range(8):
-		var ang := TAU * float(i) / 8.0 + 0.25
+	for i in range(16):
+		var ang := TAU * float(i) / 16.0 + float(i % 3) * 0.14
 		var p := MeshInstance3D.new()
 		p.mesh = puff_mesh
-		p.material_override = puff_mat if (i % 2 == 0) else petal_mat
+		p.material_override = puff_mat if (i % 3 != 0) else petal_mat
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		p.position = origin
+		var r0 := 0.08 + float(i % 4) * 0.04
+		var start_p := origin + Vector3(cos(ang) * r0, float(i % 3) * 0.05, sin(ang) * r0)
+		p.position = start_p
+		p.scale = Vector3.ONE * (0.72 + float(i % 4) * 0.18)
 		_root.add_child(p)
-		var dist := 0.48 + float(i % 3) * 0.16
-		var target := origin + Vector3(cos(ang) * dist, 0.34 + float(i % 2) * 0.14, sin(ang) * dist)
-		var tw := _host.create_tween().set_parallel(true)
-		tw.tween_property(p, "position", target, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(p, "scale", Vector3.ONE * 0.01, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.chain().tween_callback(func() -> void:
-			if is_instance_valid(p):
-				p.queue_free()
-		)
+		var dist := 0.44 + float(i % 4) * 0.15
+		var swirl_ang := ang + (0.65 if (i % 2 == 0) else -0.55)
+		var target := origin + Vector3(cos(swirl_ang) * dist, 0.42 + float(i % 3) * 0.18, sin(swirl_ang) * dist)
+		var dur := 0.36 + float(i % 3) * 0.08
+		var tw := p.create_tween().set_parallel(true)
+		tw.tween_property(p, "position", target, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector3.ONE * 0.01, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(p.queue_free)
 
 
 func set_reduced_motion(enabled: bool) -> void:
@@ -222,7 +240,7 @@ func get_wilting_counts() -> Vector2i:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_flora_mat, _bud_mat, _range_mat, _aura_mat]:
+	for m: Material in [_flora_mat, _bud_mat, _range_mat, _aura_mat, _urgent_halo_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -232,13 +250,15 @@ func dispose() -> void:
 	_core_entries.clear()
 	_last_intact_count = 0
 	_last_wilted_count = 0
-	for node: Node in [_range_mmi, _next_mmi, _claimed_mmi, _wilting_intact_mmi, _wilting_aura_mmi, _wilting_wilted_mmi, _core_root]:
+	_idle_time = 0.0
+	for node: Node in [_range_mmi, _next_mmi, _urgent_halo_mmi, _claimed_mmi, _wilting_intact_mmi, _wilting_aura_mmi, _wilting_wilted_mmi, _core_root]:
 		if node != null and is_instance_valid(node):
 			if node.get_parent() != null:
 				node.get_parent().remove_child(node)
 			node.queue_free()
 	_range_mmi = null
 	_next_mmi = null
+	_urgent_halo_mmi = null
 	_claimed_mmi = null
 	_wilting_intact_mmi = null
 	_wilting_aura_mmi = null
@@ -305,6 +325,12 @@ func _ensure_materials() -> void:
 		_aura_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_aura_mat.albedo_color = Color(0.96, 0.91, 0.78, 0.28)
+
+	if _urgent_halo_mat == null:
+		_urgent_halo_mat = StandardMaterial3D.new()
+		_urgent_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_urgent_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_urgent_halo_mat.albedo_color = Color(0.95, 0.36, 0.44, 0.44)
 
 
 func _create_mmi(node_name: String, mesh: Mesh, mat: Material, cast_shadow: bool) -> MultiMeshInstance3D:

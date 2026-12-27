@@ -57,6 +57,7 @@ func _process(delta: float) -> void:
 	if _setup_done:
 		_standees.update_idle(delta)
 		var rm := SettingsManager.reduced_motion if SettingsManager != null else false
+		_flora.update_idle(delta, rm)
 		_mech_c.update_idle(delta, rm)
 		_water.update(delta, rm)
 
