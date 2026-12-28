@@ -1259,7 +1259,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 22,
-					"MultiMeshInstance3D": 11,
+					"MultiMeshInstance3D": 12,
 					"Node2D": 6,
 					"Node3D": 19,
 					"OptionButton": 5,
@@ -1272,7 +1272,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 242,
+				"node_count": 243,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1422,7 +1422,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 30,
-					"MultiMeshInstance3D": 11,
+					"MultiMeshInstance3D": 12,
 					"Node2D": 10,
 					"Node3D": 23,
 					"OptionButton": 5,
@@ -1435,7 +1435,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 269,
+				"node_count": 270,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1611,7 +1611,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 36,
-					"MultiMeshInstance3D": 16,
+					"MultiMeshInstance3D": 17,
 					"Node2D": 16,
 					"Node3D": 30,
 					"OptionButton": 5,
@@ -1624,7 +1624,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 313,
+				"node_count": 314,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1784,7 +1784,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 48,
-					"MultiMeshInstance3D": 17,
+					"MultiMeshInstance3D": 18,
 					"Node2D": 15,
 					"Node3D": 29,
 					"OptionButton": 5,
@@ -1797,7 +1797,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 312,
+				"node_count": 313,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [

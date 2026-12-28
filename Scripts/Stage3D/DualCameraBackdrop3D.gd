@@ -103,11 +103,11 @@ func fit(
 			env.fog_enabled = true
 			env.fog_mode = Environment.FOG_MODE_DEPTH
 			env.fog_light_color = _bg_color
-			env.fog_density = 0.82
-			env.fog_depth_curve = 1.25
-			# 棋盘区 0% 起雾，深渊街网与远景楼群平滑融入空气感雾色
-			env.fog_depth_begin = dist + board_d * 0.48 + 3.2
-			env.fog_depth_end = env.fog_depth_begin + 24.0
+			env.fog_density = 0.58
+			env.fog_depth_curve = 1.35
+			# 棋盘区 0% 起雾，二层废城与近景圣殿保持立体层次，远景平滑融入雾色
+			env.fog_depth_begin = dist + board_d * 0.48 + 5.8
+			env.fog_depth_end = env.fog_depth_begin + 34.0
 		else:
 			env.fog_enabled = false
 

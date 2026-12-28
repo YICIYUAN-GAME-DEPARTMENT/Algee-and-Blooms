@@ -24,7 +24,7 @@ const RECESSED_WALL_FLARE := 0.52
 const RECESSED_LIP_HEIGHT := 0.14
 const RECESSED_HOLE_DEPTH := 1.10
 const ELEVATED_DECK_DEPTH := 0.72
-const ELEVATED_PIER_BOTTOM := -7.8
+const ELEVATED_PIER_BOTTOM := -4.4
 const ELEVATED_PIER_STEP := 3
 
 var _floor_mat: ShaderMaterial = null
@@ -299,6 +299,7 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 			var cx: float = float(seg["start"])
 			_add_tapered_pier(st, Vector3(cx, -d, z - 0.36), 0.46, 0.30, d - ELEVATED_PIER_BOTTOM)
 			_add_box(st, Vector3(cx, -d - 0.12, z - 0.36), Vector3(0.68, 0.24, 0.64))
+			_add_box(st, Vector3(cx, ELEVATED_PIER_BOTTOM + 0.18, z - 0.36), Vector3(0.92, 0.36, 0.88) if not is_sanctuary else Vector3(1.04, 0.40, 0.98))
 		elif span >= 2:
 			var offset: int = 0
 			while offset < span:
@@ -306,7 +307,8 @@ static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dic
 				if cx + 0.35 <= x1:
 					_add_tapered_pier(st, Vector3(cx, -d, z - 0.38), 0.56, 0.34, d - ELEVATED_PIER_BOTTOM)
 					_add_box(st, Vector3(cx, -d - 0.14, z - 0.38), Vector3(0.84, 0.28, 0.76))
-					_add_box(st, Vector3(cx, -d - 1.90, z - 0.38), Vector3(0.62, 0.18, 0.60))
+					_add_box(st, Vector3(cx, -d - 1.55, z - 0.38), Vector3(0.62, 0.18, 0.60))
+					_add_box(st, Vector3(cx, ELEVATED_PIER_BOTTOM + 0.18, z - 0.38), Vector3(0.96, 0.36, 0.92) if not is_sanctuary else Vector3(1.08, 0.40, 1.02))
 				offset += ELEVATED_PIER_STEP
 
 
@@ -467,7 +469,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		shell_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		root.add_child(shell_node)
 
-	_build_floor_edge_ink(root, edges)
+	_build_floor_edge_ink(root, edges, theme_id)
 
 	var skip_default_obs: bool = bool(config.get("skip_default_obstacles", false))
 	if not skip_default_obs and not obstacle_cells.is_empty():
@@ -496,7 +498,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 
 	var center := board_center_world(origin, board_size)
 	if perspective == "elevated":
-		_outer_terrain.build_elevated_abyss(root, origin, board_size, seed_salt, theme_id)
+		_outer_terrain.build_elevated_abyss(root, origin, board_size, seed_salt, theme_id, floor_cells, shadow_tint)
 	else:
 		_outer_terrain.build_recessed_basin(root, {
 			"act_id": act_id,
@@ -786,12 +788,12 @@ static func _encode_oct_normal(n: Vector3) -> Vector2:
 
 
 ## 沿全部暴露地板边（外缘 + 内部洞口）绘制清晰手绘炭墨硬折边，强化地板与墙体的绘本描边层次。
-func _build_floor_edge_ink(root: Node3D, edges: Dictionary) -> void:
+func _build_floor_edge_ink(root: Node3D, edges: Dictionary, theme_id: String = "") -> void:
 	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
 	var holes: Dictionary = edges["holes"] if edges.has("holes") else {"north": [], "south": [], "west": [], "east": []}
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var w := 0.056
+	var w := 0.072 if theme_id == SceneTheme3D.THEME_CITY_STREET else 0.056
 	var y := 0.0045
 	var added := false
 	for group: Dictionary in [outer, holes]:
