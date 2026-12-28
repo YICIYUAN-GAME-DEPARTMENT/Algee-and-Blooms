@@ -318,6 +318,9 @@ func _append_wall_sculpt_reliefs(
 				var cx := float(p) + 0.15
 				_add_colored_box(st, Vector3(cx, -0.38, z + 0.05), Vector3(0.14, 0.62, 0.10), rib_col)
 		return
+	# 2B 废弃都市街区为全平路面，不立基坑北墙柱肋
+	if act_id == 2:
+		return
 
 	# 下沉凹坑北墙建筑雕塑细节（紧贴 OuterTerrain3D 水密垂直壁面：Act 1 叠岩苔檐 / Act 3 地铁立柱 / Act 4 洁净壁柱）
 	var col_a := Color(0.38, 0.44, 0.34, 1.0) if act_id == 1 else (Color(0.34, 0.42, 0.46, 1.0) if act_id == 3 else Color(0.50, 0.56, 0.59, 1.0))

@@ -8,6 +8,8 @@ uniform sampler2D road_sdf_tex : filter_linear;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool use_albedo_tex = false;
+uniform float albedo_tex_strength : hint_range(0.0, 1.0) = 0.78;
+uniform bool enable_crosswalks = false;
 uniform float uv_scale = 0.5;
 uniform vec2 sdf_origin_world = vec2(-1.5, -1.5);
 uniform vec2 sdf_size_world = vec2(12.0, 12.0);
@@ -49,16 +51,30 @@ void fragment() {
 
 	vec3 col = asphalt_color.rgb * (0.94 + (n_fine.b - 0.5) * 0.12);
 	if (use_albedo_tex) {
-		col *= texture(albedo_tex, v_world_pos.xz * uv_scale).rgb;
+		vec3 tex_col = texture(albedo_tex, v_world_pos.xz * uv_scale).rgb;
+		vec3 balanced = tex_col * mix(vec3(1.0), asphalt_color.rgb * 1.55, 0.32);
+		col = mix(col, balanced, albedo_tex_strength);
 	}
 	// 细微车辙暗带
 	float track = exp(-pow((d - road_half_width * 0.48) * 3.8, 2.0));
 	col *= (1.0 - track * 0.09);
 
-	// 光顺弯道标线（中心褪色黄虚线 + 四车道白分道线 + 路边白实线）
-	float dash_cycle = fract(s / 1.35);
-	float in_dash = smoothstep(0.04, 0.09, dash_cycle) * (1.0 - smoothstep(0.50, 0.55, dash_cycle));
+	// 光顺弯道标线（中心褪色黄虚线 + 四车道白分道线 + 路边白实线 + 2B 斑马线）
 	float wear = smoothstep(0.24, 0.62, n.g);
+	float in_crosswalk = 0.0;
+	if (enable_crosswalks) {
+		float cw_cycle = fract((s + 1.8) / 6.8) * 6.8;
+		float cw_band = smoothstep(0.06, 0.12, cw_cycle) * (1.0 - smoothstep(1.18, 1.24, cw_cycle));
+		float stripe = fract(d / 0.42);
+		float stripe_m = smoothstep(0.14, 0.22, stripe) * (1.0 - smoothstep(0.68, 0.76, stripe));
+		float cw_width = 1.0 - smoothstep(road_half_width - 0.28, road_half_width - 0.16, d);
+		in_crosswalk = cw_band;
+		float cw_mask = cw_band * stripe_m * cw_width * (0.76 + wear * 0.24) * (1.0 - peel * 0.85);
+		col = mix(col, vec3(0.84, 0.84, 0.80), cw_mask * 0.82);
+	}
+
+	float dash_cycle = fract(s / 1.35);
+	float in_dash = smoothstep(0.04, 0.09, dash_cycle) * (1.0 - smoothstep(0.50, 0.55, dash_cycle)) * (1.0 - in_crosswalk);
 	float center_line = (1.0 - smoothstep(0.055, 0.090, d)) * in_dash * (0.72 + wear * 0.28);
 	col = mix(col, dash_color.rgb, center_line * (1.0 - peel * 0.7));
 

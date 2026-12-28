@@ -172,11 +172,19 @@ func _ensure_materials(shadow_tint: Color, theme: Dictionary = {}) -> void:
 		_asphalt_mat.shader = ROAD_SDF_SHADER
 		_asphalt_mat.set_shader_parameter("noise_tex", noise_tex)
 	_asphalt_mat.set_shader_parameter("shadow_tint", shadow_tint)
+	var road_style: String = str(theme.get("road_style", "overpass"))
+	var is_street := (road_style == "city_street")
+	_asphalt_mat.set_shader_parameter("enable_crosswalks", is_street)
+	_asphalt_mat.set_shader_parameter(
+		"asphalt_color",
+		Color(0.38, 0.41, 0.43, 1.0) if is_street else Color(0.35, 0.38, 0.41, 1.0)
+	)
 	var ext_road := Stage3DTextures.load_optional_texture(str(theme.get("road_albedo_tex_path", "")))
 	_asphalt_mat.set_shader_parameter("use_albedo_tex", ext_road != null)
 	if ext_road != null:
 		_asphalt_mat.set_shader_parameter("albedo_tex", ext_road)
-		_asphalt_mat.set_shader_parameter("uv_scale", 0.35)
+		_asphalt_mat.set_shader_parameter("uv_scale", 0.22)
+		_asphalt_mat.set_shader_parameter("albedo_tex_strength", 0.78)
 
 	if _curb_mat == null:
 		_curb_mat = Stage3DMToon.make_material({

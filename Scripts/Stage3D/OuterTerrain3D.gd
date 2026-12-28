@@ -68,7 +68,11 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	var dist_map: Dictionary = {} # Vector2i -> int
 	var south_fg: Dictionary = {} # Vector2i -> true
 	var creek_cells: Dictionary = {} # Vector2i -> int (1=channel, 2=pebble_bank)
+	var street_road_cells: Dictionary = {} # Vector2i -> int (1=asphalt, 2=sidewalk_clear)
 	var is_creek := (theme_id == SceneTheme3D.THEME_FOREST_CREEK)
+	var is_street := (theme_id == SceneTheme3D.THEME_CITY_STREET)
+	var board_cx := float(origin.x) + float(maxi(board_size.x, 1)) * 0.5 - 0.5
+	var board_cz := float(origin.y) + float(maxi(board_size.y, 1)) * 0.5 - 0.5
 	for y in range(min_y, max_y + 1):
 		for x in range(min_x, max_x + 1):
 			var c := Vector2i(x, y)
@@ -94,6 +98,17 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 				elif c_band == 2:
 					creek_cells[c] = 2
 					h = minf(h, 0.28)
+			elif is_street:
+				var on_ns_avenue := absf(float(c.x) - board_cx) <= 1.25
+				var on_ew_avenue := absf(float(c.y) - board_cz) <= 1.25
+				if on_ns_avenue or on_ew_avenue:
+					street_road_cells[c] = 1
+					h = 0.02
+				elif d_board <= 2 or fg_dist > 0:
+					street_road_cells[c] = 2
+					h = 0.03
+				else:
+					h = 0.04
 			heights[c] = h
 			if fg_dist > 0:
 				south_fg[c] = true
@@ -140,6 +155,9 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 				top_col = Color("#46A7AD").lerp(Color("#76CFD2"), cn * 0.45)
 			else:
 				top_col = Color("#7E8778").lerp(Color("#5E7559"), cn * 0.45)
+		elif is_street and street_road_cells.has(c) and int(street_road_cells[c]) == 1:
+			var sn := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x57EE)
+			top_col = Color("#484F54").lerp(Color("#52585C"), sn * 0.5)
 		var wall_col := _wall_color_for_theme(act_id, theme)
 		var x0 := float(c.x) - 0.5
 		var x1 := float(c.x) + 0.5
@@ -210,9 +228,11 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 
 	# 2b. 原语 C（正空间隆起巨构基座）：与外围地形合批，0 额外 DrawCall、100% 水密接地
 	_append_massing_pedestals(st, massing_cells, theme, seed_salt)
-	# 2c. 1B 溪谷远景：外围清溪浪沫与北侧高坡探出的攀藤废弃高架桥墩剪影（预告第 2 幕，0 额外 DrawCall）
+	# 2c. 1B 溪谷远景 / 2B 街区沿街商铺 + 远景玻璃温室穹顶（0 额外 DrawCall）
 	if is_creek:
 		_append_creek_foreshadow_overpass(st, origin, board_size, heights, creek_cells, seed_salt)
+	elif is_street:
+		_append_city_street_context(st, origin, board_size, street_road_cells, south_fg, dist_map, seed_salt)
 
 	var raw_mesh := st.commit()
 	if raw_mesh != null and raw_mesh.get_surface_count() > 0:
@@ -224,8 +244,16 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		terrain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_container.add_child(terrain_node)
 
-	# 3. 外围接地 3D 环景（按 8 子场景分流，避开 1B 清溪河道）
-	var scenery_count := _build_outer_scenery(act_id, theme_id, heights, dist_map, south_fg, creek_cells, seed_salt)
+	# 3. 外围接地 3D 环景（按 8 子场景分流，避开 1B 清溪河道与 2B 主街车道）
+	var scenery_skip: Dictionary = creek_cells.duplicate()
+	if is_street:
+		for sk_v: Variant in street_road_cells.keys():
+			if int(street_road_cells[sk_v]) == 1:
+				scenery_skip[sk_v] = true
+		for c_v: Variant in dist_map.keys():
+			if int(dist_map[c_v]) >= 3:
+				scenery_skip[c_v] = true
+	var scenery_count := _build_outer_scenery(act_id, theme_id, heights, dist_map, south_fg, scenery_skip, seed_salt)
 
 	# 4. 背景透视层远景底面（Layer 2：确保双相机模式在超宽屏下也拥有无缝远景承托）
 	var center := Board3DAssembler.board_center_world(origin, board_size)
@@ -418,12 +446,13 @@ func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) 
 		_terrain_mat.set_shader_parameter("use_vertex_color", true)
 		_terrain_mat.set_shader_parameter("grid_line_strength", 0.0)
 		_terrain_mat.set_shader_parameter("use_surface_sdf", false)
-	# 第 1 幕自然林地关闭逐格黑线描边（保留棋盘自身炭墨边界），其余建筑幕保留轻描边
+	# 第 1 幕自然林地关闭逐格黑线描边（保留棋盘自身炭墨边界），2B 街区用极轻描边，其余建筑幕保留轻描边
+	var is_city_street := (str(theme.get("id", "")) == SceneTheme3D.THEME_CITY_STREET)
 	if act_id == 1:
 		_terrain_mat.next_pass = null
-	elif _terrain_mat.next_pass == null:
+	else:
 		_terrain_mat.next_pass = Stage3DMToon.make_outline_pass({
-			"outline_width": Stage3DMToon.OUTLINE_TERRAIN * 0.42,
+			"outline_width": Stage3DMToon.OUTLINE_TERRAIN * (0.28 if is_city_street else 0.42),
 			"use_uv2_normal": true,
 			"outline_color_mode": 0.0,
 			"outline_color": Color("#212E22"),
@@ -464,9 +493,9 @@ func _build_outer_scenery(
 	var min_d := 2
 	match theme_id:
 		SceneTheme3D.THEME_CITY_STREET:
-			glb_path = Props3DView.GLB_RUINWALL_2X1
-			density = 0.16
-			min_d = 2
+			glb_path = Props3DView.GLB_ACT1_TREE_1X1
+			density = 0.22
+			min_d = 1
 		SceneTheme3D.THEME_GLASS_CONSERVATORY:
 			glb_path = Props3DView.GLB_ACT3_PILLAR_1X1
 			density = 0.16
@@ -553,10 +582,8 @@ static func _chebyshev_dist_to_set(c: Vector2i, cell_set: Dictionary, max_r: int
 
 static func _compute_outer_height(c: Vector2i, act_id: int, theme_id: String, d_board: int, fg_dist: int, seed_salt: int) -> float:
 	if theme_id == SceneTheme3D.THEME_CITY_STREET:
-		# 2B 废弃都市街区：同高度无缝延展的方砖人行道（d<=2），外圈起低矮沿街商铺建筑退线，绝不悬空
-		if fg_dist > 0:
-			return 0.06
-		return 0.08 if d_board <= 2 else (0.96 if d_board == 3 else 1.42)
+		# 2B 废弃都市街区：全平地面延展人行道，绝不悬空成坑
+		return 0.03
 	if fg_dist == 1:
 		return 0.14
 	if fg_dist == 2:
@@ -733,6 +760,82 @@ static func _append_creek_foreshadow_overpass(
 	var seg_mid_z := ridge_z - 0.18
 	_add_box_colored(st, Vector3(seg_mid_x, deck_y + 0.14, seg_mid_z), Vector3(pier_step * 1.44, 0.30, 0.88), deck_col)
 	_add_box_colored(st, Vector3(seg_mid_x - 0.25, deck_y + 0.32, seg_mid_z + 0.10), Vector3(pier_step * 0.84, 0.10, 0.72), vine_col)
+
+
+## 2B 废弃都市街区外围：大道黄虚线延展 + 沿街低矮红砖/混凝土商铺 + 北端远景玻璃温室穹顶（预告第 3 幕）。
+static func _append_city_street_context(
+	st: SurfaceTool,
+	origin: Vector2i,
+	board_size: Vector2i,
+	street_road_cells: Dictionary,
+	south_fg: Dictionary,
+	dist_map: Dictionary,
+	seed_salt: int
+) -> void:
+	var board_cx := float(origin.x) + float(maxi(board_size.x, 1)) * 0.5 - 0.5
+	var board_cz := float(origin.y) + float(maxi(board_size.y, 1)) * 0.5 - 0.5
+	var dash_col := Color("#C2B078")
+	var brick_palette := [Color("#8F5D4E"), Color("#9B725D"), Color("#7E7A70"), Color("#866858")]
+	var trim_col := Color("#AEA89C")
+	var win_col := Color("#2B3438")
+	var vine_col := Color("#46693E")
+
+	# 1. 延展大道中心褪色黄虚线
+	for c_v: Variant in street_road_cells.keys():
+		if int(street_road_cells[c_v]) != 1:
+			continue
+		var c: Vector2i = c_v as Vector2i
+		if absf(float(c.x) - board_cx) <= 0.6 and (absi(c.y) % 2 == 0):
+			_add_quad(st, Vector3(board_cx - 0.07, 0.032, float(c.y) - 0.30),
+					Vector3(board_cx + 0.07, 0.032, float(c.y) - 0.30),
+					Vector3(board_cx + 0.07, 0.032, float(c.y) + 0.30),
+					Vector3(board_cx - 0.07, 0.032, float(c.y) + 0.30), Vector3.UP, dash_col)
+		elif absf(float(c.y) - board_cz) <= 0.6 and (absi(c.x) % 2 == 0):
+			_add_quad(st, Vector3(float(c.x) - 0.30, 0.032, board_cz - 0.07),
+					Vector3(float(c.x) + 0.30, 0.032, board_cz - 0.07),
+					Vector3(float(c.x) + 0.30, 0.032, board_cz + 0.07),
+					Vector3(float(c.x) - 0.30, 0.032, board_cz + 0.07), Vector3.UP, dash_col)
+
+	# 2. 沿街低矮红砖/混凝土残破商铺立面（仅在 d>=3 且非南前景、非道路处生成，绝不遮挡棋盘）
+	for c_v: Variant in dist_map.keys():
+		var c: Vector2i = c_v as Vector2i
+		var d_b: int = int(dist_map[c])
+		if d_b < 3 or d_b > 4 or south_fg.has(c):
+			continue
+		if float(c.y) > board_cz + float(board_size.y) * 0.45 and d_b < 4:
+			continue
+		if street_road_cells.has(c) and int(street_road_cells[c]) == 1:
+			continue
+		if (c.x + c.y) % 2 != 0:
+			continue
+		var h1 := DecorPreset.hash_01(c.x * 13, c.y * 19, seed_salt ^ 0x2B55)
+		if h1 > 0.72:
+			continue
+		var bw := 1.45 + h1 * 0.45
+		var bd := 1.35 + DecorPreset.hash_01(c.x, c.y + 7, seed_salt ^ 0x2B56) * 0.35
+		var bh := 1.15 + h1 * 0.95
+		var b_col: Color = brick_palette[absi(c.x * 7 + c.y * 11) % brick_palette.size()]
+		var cx := float(c.x)
+		var cz := float(c.y)
+		_add_box_colored(st, Vector3(cx, bh * 0.5, cz), Vector3(bw, bh, bd), b_col)
+		# 檐口女儿墙与门楣条
+		_add_box_colored(st, Vector3(cx, bh + 0.06, cz), Vector3(bw + 0.10, 0.12, bd + 0.10), trim_col)
+		# 朝南深色破窗示意
+		_add_box_colored(st, Vector3(cx - bw * 0.22, bh * 0.58, cz + bd * 0.51), Vector3(0.32, 0.36, 0.04), win_col)
+		_add_box_colored(st, Vector3(cx + bw * 0.22, bh * 0.58, cz + bd * 0.51), Vector3(0.32, 0.36, 0.04), win_col)
+		if h1 < 0.38:
+			_add_box_colored(st, Vector3(cx + bw * 0.36, bh * 0.42, cz + bd * 0.53), Vector3(0.18, bh * 0.72, 0.06), vine_col)
+
+	# 3. 北侧大道尽头的第 3 幕玻璃温室穹顶预告地标（避开顶栏中央标题，呼应 ARTBOOK_2B_CityStreet.jpg）
+	var dome_z := float(origin.y) - 3.6
+	var iron_col := Color("#355249")
+	var glass_col := Color("#7FA8A5")
+	_add_box_colored(st, Vector3(board_cx, 0.55, dome_z), Vector3(4.2, 1.10, 2.2), glass_col)
+	_add_box_colored(st, Vector3(board_cx, 1.16, dome_z), Vector3(4.4, 0.14, 2.4), iron_col)
+	_add_box_colored(st, Vector3(board_cx, 1.62, dome_z), Vector3(2.8, 0.80, 1.8), glass_col.lightened(0.08))
+	_add_box_colored(st, Vector3(board_cx, 2.15, dome_z), Vector3(1.5, 0.38, 1.2), glass_col.lightened(0.14))
+	for rx: float in [-1.6, -0.8, 0.0, 0.8, 1.6]:
+		_add_box_colored(st, Vector3(board_cx + rx, 0.62, dome_z + 1.12), Vector3(0.10, 1.24, 0.08), iron_col)
 
 
 static func _add_box_colored(st: SurfaceTool, center: Vector3, size: Vector3, col: Color) -> void:
