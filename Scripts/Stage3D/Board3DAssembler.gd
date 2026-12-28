@@ -250,14 +250,14 @@ static func build_floor_mesh(rects: Array[Rect2i]) -> ArrayMesh:
 
 
 ## 根据暴露边界生成 3D 立面壳体 ArrayMesh（支持 classify_exposed_edges 与旧 collect_exposed_edges）。
-static func build_shell_mesh(edges: Dictionary, perspective_mode: String, massing_cells: Dictionary = {}) -> ArrayMesh:
+static func build_shell_mesh(edges: Dictionary, perspective_mode: String, massing_cells: Dictionary = {}, is_sanctuary: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
 	var holes: Dictionary = edges["holes"] if edges.has("holes") else {"north": [], "south": [], "west": [], "east": []}
 
 	if perspective_mode == "elevated":
-		_build_elevated_shell(st, outer, holes)
+		_build_elevated_shell(st, outer, holes, is_sanctuary)
 		for c_v: Variant in massing_cells.keys():
 			var c: Vector2i = c_v as Vector2i
 			var mh: float = float(massing_cells[c])
@@ -277,24 +277,24 @@ static func _build_recessed_shell(st: SurfaceTool, _outer: Dictionary, holes: Di
 	_build_drop_walls(st, holes, RECESSED_HOLE_DEPTH)
 
 
-static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary) -> void:
+static func _build_elevated_shell(st: SurfaceTool, outer: Dictionary, holes: Dictionary, is_sanctuary: bool = false) -> void:
 	var d := ELEVATED_DECK_DEPTH
 	_build_drop_walls(st, outer, d)
 	_build_drop_walls(st, holes, d)
-	# 仅对外缘南侧按节律落混凝土桥墩与顶沿厚唇 + 局部外露细钢筋（含 1 格孤立窄桥头桥墩保护）
 	var south_runs: Array = outer.get("south", [])
 	for seg: Dictionary in south_runs:
 		var z: float = float(seg["line"]) - 0.5
 		var x0: float = float(seg["start"]) - 0.5
 		var x1: float = float(seg["end"]) - 0.5
-		# 顶部混凝土挑檐厚唇（凸显高架桥板断面层次）
-		_add_box(st, Vector3((x0 + x1) * 0.5, -0.07, z + 0.04), Vector3(x1 - x0, 0.14, 0.10))
+		# 顶部混凝土/石雕挑檐厚唇
+		_add_box(st, Vector3((x0 + x1) * 0.5, -0.07, z + 0.04), Vector3(x1 - x0, 0.14 if not is_sanctuary else 0.18, 0.10 if not is_sanctuary else 0.14))
 		var span: int = int(seg["end"]) - int(seg["start"])
-		# 间歇裸露细钢筋条（零额外 DrawCall）
-		for k in range(span):
-			if ((int(seg["start"]) + k) * 7 + int(seg["line"]) * 13) % 3 == 0:
-				var rx: float = float(seg["start"]) + float(k) + 0.18
-				_add_box(st, Vector3(rx, -0.44, z + 0.12), Vector3(0.035, 0.035, 0.26))
+		if not is_sanctuary:
+			# 高架模式保留间歇裸露细钢筋条；圣殿悬桥洁净石雕无钢筋
+			for k in range(span):
+				if ((int(seg["start"]) + k) * 7 + int(seg["line"]) * 13) % 3 == 0:
+					var rx: float = float(seg["start"]) + float(k) + 0.18
+					_add_box(st, Vector3(rx, -0.44, z + 0.12), Vector3(0.035, 0.035, 0.26))
 		if span == 1:
 			var cx: float = float(seg["start"])
 			_add_tapered_pier(st, Vector3(cx, -d, z - 0.36), 0.46, 0.30, d - ELEVATED_PIER_BOTTOM)
@@ -435,12 +435,13 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	_floor_mat.set_shader_parameter("use_albedo_tex", ext_albedo != null)
 	if ext_albedo != null:
 		_floor_mat.set_shader_parameter("albedo_tex", ext_albedo)
-		_floor_mat.set_shader_parameter("uv_scale", 0.20)
+		_floor_mat.set_shader_parameter("uv_scale", 0.25 if act_id == 4 else 0.20)
 
 	var rects := greedy_merge_rects(floor_cells)
 	var edges := classify_exposed_edges(floor_cells)
 	var floor_mesh := build_floor_mesh(rects)
-	var shell_mesh := build_shell_mesh(edges, perspective, massing_cells)
+	var is_sanctuary := (theme_id == SceneTheme3D.THEME_CORE_SANCTUARY)
+	var shell_mesh := build_shell_mesh(edges, perspective, massing_cells, is_sanctuary)
 
 	var floor_node := MeshInstance3D.new()
 	floor_node.name = "FloorMesh"

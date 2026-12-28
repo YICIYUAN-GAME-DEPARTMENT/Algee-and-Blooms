@@ -286,8 +286,8 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"base_type": "carved_basin",
 				"perspective": "recessed",
 				"shadow_tint": Color("#242E38"),
-				"floor_color": Color(0.76, 0.79, 0.78),
-				"wall_color": Color(0.55, 0.60, 0.62),
+				"floor_color": Color(0.79, 0.82, 0.81),
+				"wall_color": Color(0.57, 0.62, 0.64),
 				"bg_color": Color(0.125, 0.155, 0.175),
 				"sun_color": Color(0.98, 0.99, 1.0),
 				"has_road": false,
@@ -308,7 +308,7 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"road_albedo_tex_path": "",
 				"prop_brush_tex_path": TEX_BRUSH_ARCHIVE,
 				"matcap_tex_path": TEX_MATCAP_GLASS,
-				"matcap_color": Color(0.20, 0.30, 0.34, 1.0),
+				"matcap_color": Color(0.28, 0.42, 0.46, 1.0),
 			}
 		THEME_CORE_SANCTUARY:
 			return {
@@ -317,8 +317,8 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"base_type": "elevated_span",
 				"perspective": "elevated",
 				"shadow_tint": Color("#1D2C3A"),
-				"floor_color": Color(0.80, 0.83, 0.83),
-				"wall_color": Color(0.62, 0.68, 0.71),
+				"floor_color": Color(0.84, 0.87, 0.87),
+				"wall_color": Color(0.68, 0.74, 0.77),
 				"bg_color": Color(0.065, 0.105, 0.145),
 				"sun_color": Color(0.95, 0.99, 1.0),
 				"has_road": false,

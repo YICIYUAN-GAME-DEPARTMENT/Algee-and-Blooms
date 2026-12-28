@@ -121,7 +121,7 @@ func dispose(host_stage: Node3D = null, board_root: Node3D = null) -> void:
 func _build_light_shafts(act_id: int, has_shafts: bool, center: Vector3, board_size: Vector2i, seed_salt: int) -> void:
 	if not has_shafts:
 		return
-	var col := Color(1.0, 0.94, 0.72, 0.085) if act_id == 1 else (Color(0.70, 0.92, 0.98, 0.075) if act_id == 3 else Color(0.76, 0.94, 1.0, 0.082))
+	var col := Color(1.0, 0.94, 0.72, 0.085) if act_id == 1 else (Color(0.70, 0.92, 0.98, 0.075) if act_id == 3 else Color(0.76, 0.94, 1.0, 0.062))
 	var col_top := Color(col.r, col.g, col.b, col.a * 1.15)
 	var col_bot := Color(col.r, col.g, col.b, 0.0)
 
@@ -136,10 +136,10 @@ func _build_light_shafts(act_id: int, has_shafts: bool, center: Vector3, board_s
 		var bx := center.x + (float(i) / float(count - 1) - 0.5) * span_x * 1.7 + (h1 - 0.5) * 1.2
 		var bz := center.z + (h2 - 0.5) * span_z * 1.1
 		var w := 0.85 + h1 * 0.55
-		# 沿主太阳光线方向斜向投下的轻柔光带
+		# 沿主太阳光线方向斜向投下的轻柔光带（顶端延伸至屏外避免平切硬边）
 		var p_bot_l := Vector3(bx - w * 0.5, 0.05, bz)
 		var p_bot_r := Vector3(bx + w * 0.5, 0.05, bz)
-		var drift := Vector3(-2.6, 5.2, -2.4)
+		var drift := Vector3(-4.2, 8.6, -3.9)
 		var p_top_l := p_bot_l + drift
 		var p_top_r := p_bot_r + drift
 		st.set_color(col_bot); st.set_normal(Vector3.BACK); st.add_vertex(p_bot_l)

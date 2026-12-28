@@ -228,7 +228,7 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 
 	# 2b. 原语 C（正空间隆起巨构基座）：与外围地形合批，0 额外 DrawCall、100% 水密接地
 	_append_massing_pedestals(st, massing_cells, theme, seed_salt)
-	# 2c. 1B 溪谷 / 2B 街区 / 3A 地铁隧道口 / 3B 玻璃温室穹顶与档案库入口（0 额外 DrawCall）
+	# 2c. 1B 溪谷 / 2B 街区 / 3A 地铁隧道口 / 3B 玻璃温室穹顶 / 4A 档案库洁净剖面（0 额外 DrawCall）
 	if is_creek:
 		_append_creek_foreshadow_overpass(st, origin, board_size, heights, creek_cells, seed_salt)
 	elif is_street:
@@ -237,6 +237,8 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		_append_sunken_metro_context(st, origin, board_size)
 	elif theme_id == SceneTheme3D.THEME_GLASS_CONSERVATORY:
 		_append_glass_conservatory_context(st, origin, board_size)
+	elif theme_id == SceneTheme3D.THEME_ARCHIVE_HALL:
+		_append_archive_hall_context(st, origin, board_size, heights, seed_salt)
 
 	var raw_mesh := st.commit()
 	if raw_mesh != null and raw_mesh.get_surface_count() > 0:
@@ -683,17 +685,36 @@ func _build_sanctuary_cavern_abyss(root: Node3D, origin: Vector2i, board_size: V
 	var x0 := center.x - span * 0.5; var x1 := center.x + span * 0.5
 	var z0 := center.z - span * 0.5; var z1 := center.z + span * 0.5
 	var water_y := -10.5
-	_add_quad(st, Vector3(x0, water_y, z0), Vector3(x1, water_y, z0), Vector3(x1, water_y, z1), Vector3(x0, water_y, z1), Vector3.UP, Color("#0E1C28"))
-	# 幽蓝星尘水光斑点
-	for i in range(42):
+	_add_quad(st, Vector3(x0, water_y, z0), Vector3(x1, water_y, z0), Vector3(x1, water_y, z1), Vector3(x0, water_y, z1), Vector3.UP, Color("#0A1722"))
+	# 幽蓝细腻菱形星尘水光斑点（避免方块像素感）
+	for i in range(64):
 		var hx := DecorPreset.hash_01(i * 13, 7, seed_salt ^ 0x57A8)
 		var hz := DecorPreset.hash_01(i * 23, 11, seed_salt ^ 0x57B9)
-		var px := center.x + (hx - 0.5) * span * 0.55
-		var pz := center.z + (hz - 0.5) * span * 0.55
-		var r := 0.22 + DecorPreset.hash_01(i, 3, seed_salt) * 0.38
-		_add_quad(st, Vector3(px - r, water_y + 0.04, pz - r), Vector3(px + r, water_y + 0.04, pz - r),
-				Vector3(px + r, water_y + 0.04, pz + r), Vector3(px - r, water_y + 0.04, pz + r),
-				Vector3.UP, Color("#2C5E74"))
+		var px := center.x + (hx - 0.5) * span * 0.42
+		var pz := center.z + (hz - 0.5) * span * 0.42
+		var r := 0.08 + DecorPreset.hash_01(i, 3, seed_salt) * 0.11
+		var c_dot := Color("#5FD8E8") if (i % 3 == 0) else Color("#3E8EA8")
+		_add_quad(st, Vector3(px, water_y + 0.04, pz - r), Vector3(px + r, water_y + 0.04, pz),
+				Vector3(px, water_y + 0.04, pz + r), Vector3(px - r, water_y + 0.04, pz),
+				Vector3.UP, c_dot)
+
+	# 远景同心洁白圣殿石拱环廊剪影 + 幽暗溶洞岩壁柱（呼应 ARTBOOK_4B_CoreSanctuary.jpg）
+	var arch_col := Color("#5B707B")
+	var arch_top := Color("#8398A2")
+	var rock_col := Color("#121F2A")
+	var ring_r := maxf(float(maxi(board_size.x, board_size.y)) * 0.85, 10.2)
+	var pillar_n := 14
+	for i in range(pillar_n):
+		var ang := TAU * float(i) / float(pillar_n)
+		var px := center.x + cos(ang) * ring_r
+		var pz := center.z + sin(ang) * ring_r
+		_add_box_colored(st, Vector3(px, water_y + 4.8, pz), Vector3(1.15, 9.6, 1.15), arch_col)
+		_add_box_colored(st, Vector3(px, water_y + 9.4, pz), Vector3(1.65, 0.72, 1.65), arch_top)
+		# 外环溶洞岩柱剪影
+		var rx := center.x + cos(ang + 0.22) * (ring_r + 5.8)
+		var rz := center.z + sin(ang + 0.22) * (ring_r + 5.8)
+		var rh := 11.5 + DecorPreset.hash_01(i, 17, seed_salt ^ 0x4B02) * 5.5
+		_add_box_colored(st, Vector3(rx, water_y + rh * 0.5, rz), Vector3(4.2, rh, 3.8), rock_col)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
@@ -906,6 +927,40 @@ static func _append_glass_conservatory_context(st: SurfaceTool, origin: Vector2i
 	var dz := wall_z - 1.5
 	_add_box_colored(st, Vector3(dx, 1.95, dz), Vector3(2.6, 0.95, 1.6), glass_col.darkened(0.08))
 	_add_box_colored(st, Vector3(dx, 2.48, dz), Vector3(1.6, 0.42, 1.1), glass_col)
+
+
+## 4A 地下档案厅：建筑解剖剖面风 — 洁净冷白高墙（带淡青状态灯槽与观测窗）+ 外圈深暖褐岩层剖面（呼应 ARTBOOK_4A）。
+static func _append_archive_hall_context(
+	st: SurfaceTool,
+	origin: Vector2i,
+	board_size: Vector2i,
+	_heights: Dictionary,
+	seed_salt: int
+) -> void:
+	var board_cx := float(origin.x) + float(maxi(board_size.x, 1)) * 0.5 - 0.5
+	var wall_z := float(origin.y) - 1.35
+	var span_w := float(maxi(board_size.x, 6))
+	var panel_col := Color("#C2CBCB")
+	var strip_col := Color("#53C8DA")
+	var win_frame := Color("#5B676D")
+	var win_glass := Color("#304B56")
+	var rock_col := Color("#52453A")
+
+	# 1. 北壁连续洁净白墙板 + 淡青灯槽 + 玻璃观测窗
+	_add_box_colored(st, Vector3(board_cx, 1.48, wall_z - 0.16), Vector3(span_w + 1.8, 1.05, 0.28), panel_col)
+	_add_box_colored(st, Vector3(board_cx, 1.96, wall_z + 0.01), Vector3(span_w + 1.6, 0.07, 0.06), strip_col)
+	for side: float in [-1.0, 1.0]:
+		var wx := board_cx + side * (span_w * 0.30)
+		_add_box_colored(st, Vector3(wx, 1.46, wall_z + 0.01), Vector3(1.9, 0.62, 0.08), win_frame)
+		_add_box_colored(st, Vector3(wx, 1.46, wall_z + 0.05), Vector3(1.66, 0.44, 0.04), win_glass)
+
+	# 2. 档案厅外圈深暖褐岩层剖面起伏棱脊（呼应 ARTBOOK_4A 剖面岩壳）
+	for i in range(10):
+		var rx := float(origin.x) - 1.5 + float(i) * (span_w + 3.0) / 9.0
+		var h_r := DecorPreset.hash_01(i * 17, origin.y, seed_salt ^ 0x4A01)
+		var rz := wall_z - 1.35 - h_r * 0.85
+		var rh := 1.05 + h_r * 0.72
+		_add_box_colored(st, Vector3(rx, 1.2 + rh * 0.5, rz), Vector3(1.35 + h_r * 0.65, rh, 1.05), rock_col.darkened(h_r * 0.14))
 
 
 static func _add_box_colored(st: SurfaceTool, center: Vector3, size: Vector3, col: Color) -> void:
