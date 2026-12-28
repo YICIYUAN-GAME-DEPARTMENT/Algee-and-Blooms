@@ -62,35 +62,35 @@ void fragment() {
 		discard;
 	}
 
-	// 2. 岸外潮湿深色石砖晕圈
-	float wet_mask = smoothstep(0.24, 0.46, sdf);
-	float body_mask = smoothstep(0.46, 0.52, sdf);
-	float depth_t = smoothstep(0.50, 0.86, sdf);
+	// 2. 柔和湿润边过渡（杜绝厚实白边造成的「不可通行水域」错觉）
+	float wet_mask = smoothstep(0.20, 0.46, sdf);
+	float body_mask = smoothstep(0.40, 0.62, sdf);
+	float depth_t = smoothstep(0.48, 0.88, sdf);
 
-	// 3. 低频缓动水波与天窗斜向反光带
+	// 3. 低频缓动水波与轻柔天光反光带
 	float wave_a = texture(noise_tex, v_world_pos.xz * 0.52 + vec2(t * 0.042, -t * 0.030)).r;
 	float wave_b = texture(noise_tex, v_world_pos.xz * 0.88 + vec2(-t * 0.026, t * 0.036)).r;
 	float wave = (wave_a + wave_b) * 0.5;
 
 	float sky_coord = v_world_pos.x * 0.62 + v_world_pos.z * 0.46 + (wave - 0.5) * 0.90;
-	float sheen = smoothstep(0.64, 0.85, sin(sky_coord * 2.8) * 0.5 + 0.5);
-	float sparkle = smoothstep(0.76, 0.90, wave) * 0.36;
+	float sheen = smoothstep(0.68, 0.88, sin(sky_coord * 2.8) * 0.5 + 0.5);
+	float sparkle = smoothstep(0.80, 0.93, wave) * 0.22;
 
-	// 4. 北侧障碍/墙体假倒影（G 通道驱动，波纹轻微扭曲，零 SSR 开销）
-	float refl_mask = field.g * smoothstep(0.50, 0.72, sdf);
+	// 4. 北侧障碍/墙体清透假倒影（G 通道驱动，让地板纹理与格线依然清晰可读）
+	float refl_mask = field.g * smoothstep(0.52, 0.76, sdf);
 	vec3 water_col = mix(water_shallow.rgb, water_deep.rgb, depth_t);
-	water_col = mix(water_col, vec3(0.11, 0.17, 0.22), refl_mask * 0.52);
-	water_col = mix(water_col, sky_sheen.rgb, clamp(sheen * 0.52 + sparkle, 0.0, 0.78) * (1.0 - refl_mask * 0.5));
+	water_col = mix(water_col, vec3(0.14, 0.20, 0.24), refl_mask * 0.28);
+	water_col = mix(water_col, sky_sheen.rgb, clamp(sheen * 0.26 + sparkle, 0.0, 0.42) * (1.0 - refl_mask * 0.45));
 
-	// 5. 极细手绘泡沫/弯月面岸线 + 阿吉踩水扩散涟漪
-	float shoreline = smoothstep(0.45, 0.50, sdf) * (1.0 - smoothstep(0.52, 0.58, sdf));
+	// 5. 极淡湿润反光细边 + 清透踩水扩散涟漪（提醒玩家这是可踏过的浅雨水膜）
+	float shoreline = smoothstep(0.42, 0.50, sdf) * (1.0 - smoothstep(0.50, 0.60, sdf));
 	float rip = max(eval_ripple(v_world_pos.xz, ripple_0, water_time), eval_ripple(v_world_pos.xz, ripple_1, water_time));
-	water_col = mix(water_col, foam_color.rgb, clamp(shoreline * 0.72 + rip * 0.85 * body_mask, 0.0, 0.92));
+	water_col = mix(water_col, foam_color.rgb, clamp(shoreline * 0.16 + rip * 0.68 * body_mask, 0.0, 0.72));
 
 	vec3 final_col = mix(wet_rim_color.rgb, water_col, body_mask);
 	float water_alpha = mix(water_shallow.a, water_deep.a, depth_t);
-	water_alpha = clamp(water_alpha + shoreline * 0.18 + rip * 0.25 * body_mask, 0.0, 0.92);
-	float final_alpha = mix(wet_rim_color.a * wet_mask, water_alpha, body_mask) * floor_clip;
+	water_alpha = clamp(water_alpha + shoreline * 0.05, 0.0, 0.42);
+	float final_alpha = clamp(mix(wet_rim_color.a * wet_mask, water_alpha, body_mask) + rip * 0.30 * body_mask, 0.0, 0.72) * floor_clip;
 
 	ALBEDO = final_col;
 	ALPHA = final_alpha;

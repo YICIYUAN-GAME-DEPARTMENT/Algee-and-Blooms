@@ -87,6 +87,8 @@ var _launch_tween: Tween = null
 
 func _ready() -> void:
 	_load_landmarks_manifest()
+	if _survey_popup != null:
+		_survey_popup.z_index = 40
 
 	_back.pressed.connect(GameManager.back_to_main_menu)
 	_prev_act_btn.pressed.connect(_step_chapter.bind(-1))

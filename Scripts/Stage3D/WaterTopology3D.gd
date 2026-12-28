@@ -166,26 +166,26 @@ func _ensure_material(reduced_motion: bool, water_style: String = "metro") -> vo
 	_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
 	match water_style:
 		"creek":
-			# 1B 倒木溪谷：清澈浅青绿山溪水泊 + 暖湿泥岸 + 亮白手绘水沫
-			_mat.set_shader_parameter("wet_rim_color", Color(0.18, 0.22, 0.16, 0.42))
-			_mat.set_shader_parameter("water_shallow", Color(0.34, 0.67, 0.69, 0.64))
-			_mat.set_shader_parameter("water_deep", Color(0.19, 0.48, 0.54, 0.80))
-			_mat.set_shader_parameter("sky_sheen", Color(0.84, 0.96, 0.96, 0.95))
-			_mat.set_shader_parameter("foam_color", Color(0.92, 0.97, 0.96, 0.92))
+			# 1B 倒木溪谷：清透薄层雨水/浅溪反光膜（清楚透出可走地板纹理与判格线）
+			_mat.set_shader_parameter("wet_rim_color", Color(0.24, 0.26, 0.18, 0.24))
+			_mat.set_shader_parameter("water_shallow", Color(0.40, 0.68, 0.68, 0.18))
+			_mat.set_shader_parameter("water_deep", Color(0.26, 0.52, 0.56, 0.30))
+			_mat.set_shader_parameter("sky_sheen", Color(0.86, 0.96, 0.96, 0.56))
+			_mat.set_shader_parameter("foam_color", Color(0.86, 0.96, 0.96, 0.34))
 		"irrigation":
-			# 3B 玻璃温室：温润浅灌溉水洼 + 苔青反光
-			_mat.set_shader_parameter("wet_rim_color", Color(0.15, 0.22, 0.19, 0.40))
-			_mat.set_shader_parameter("water_shallow", Color(0.28, 0.53, 0.51, 0.56))
-			_mat.set_shader_parameter("water_deep", Color(0.16, 0.35, 0.37, 0.74))
-			_mat.set_shader_parameter("sky_sheen", Color(0.76, 0.91, 0.88, 0.90))
-			_mat.set_shader_parameter("foam_color", Color(0.82, 0.93, 0.90, 0.86))
+			# 3B 玻璃温室：清透浅灌溉水膜
+			_mat.set_shader_parameter("wet_rim_color", Color(0.18, 0.24, 0.20, 0.20))
+			_mat.set_shader_parameter("water_shallow", Color(0.32, 0.56, 0.53, 0.16))
+			_mat.set_shader_parameter("water_deep", Color(0.20, 0.40, 0.41, 0.26))
+			_mat.set_shader_parameter("sky_sheen", Color(0.80, 0.92, 0.89, 0.50))
+			_mat.set_shader_parameter("foam_color", Color(0.82, 0.93, 0.90, 0.30))
 		_:
-			# 3A 沉没地铁：复古蓝灰地下积水
-			_mat.set_shader_parameter("wet_rim_color", Color(0.14, 0.21, 0.25, 0.44))
-			_mat.set_shader_parameter("water_shallow", Color(0.28, 0.45, 0.52, 0.62))
-			_mat.set_shader_parameter("water_deep", Color(0.16, 0.30, 0.38, 0.80))
-			_mat.set_shader_parameter("sky_sheen", Color(0.72, 0.88, 0.94, 0.94))
-			_mat.set_shader_parameter("foam_color", Color(0.78, 0.91, 0.95, 0.88))
+			# 3A 沉没地铁：清透蓝灰可踩浅积水
+			_mat.set_shader_parameter("wet_rim_color", Color(0.16, 0.22, 0.26, 0.22))
+			_mat.set_shader_parameter("water_shallow", Color(0.32, 0.49, 0.56, 0.20))
+			_mat.set_shader_parameter("water_deep", Color(0.20, 0.36, 0.44, 0.34))
+			_mat.set_shader_parameter("sky_sheen", Color(0.76, 0.90, 0.95, 0.52))
+			_mat.set_shader_parameter("foam_color", Color(0.80, 0.92, 0.95, 0.32))
 
 
 ## 低频噪声 + 细胞自动机平滑聚团，保证水泊呈有机连片池塘而非散落孤立圆点。

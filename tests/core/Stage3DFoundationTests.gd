@@ -728,6 +728,39 @@ func _test_phase4_scene_themes_and_semantics() -> void:
 	_check((res_overpass["void_carved_cells"] as Array).size() == 4, "OverpassDeck carves interior 2x2 into Primitive B void")
 	_check((res_overpass["render_floor_cells"] as Array).size() == 94, "OverpassDeck removes 2 edge + 4 void cells from render floor")
 
+	# 薄半岛防误吃守卫：1 格宽从北缘伸入棋盘内部的隔离墙不得被原语 A 吃成悬崖
+	var pen_obs: Array[Vector2i] = [Vector2i(5, 0), Vector2i(5, 1), Vector2i(5, 2)]
+	var pen_cfg := {
+		"floor_cells": floor_cells,
+		"obstacle_cells": pen_obs,
+		"spawn_cell": Vector2i(0, 5),
+		"goal_cell": Vector2i(9, 5),
+		"seed_salt": 2027,
+	}
+	var res_pen := BoardSemanticAnalyzer3D.analyze(pen_cfg, SceneTheme3D.get_theme(SceneTheme3D.THEME_FOREST_CREEK))
+	_check((res_pen["edge_eroded_cells"] as Array).is_empty(), "Thin 1-cell inward peninsula wall is protected from Primitive A erosion")
+
+	# 透视相机下 2.5D 立牌水平朝向必须平行相机平面（zero radial yaw skew）且花瓣悬浮高于机关芽
+	var test_root := Node3D.new()
+	add_child(test_root)
+	var test_cam := Camera3D.new()
+	test_cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	test_cam.rotation_degrees = Vector3(-48.0, 0.0, 0.0)
+	test_cam.position = Vector3(5.0, 14.0, 18.0)
+	test_root.add_child(test_cam)
+	test_cam.make_current()
+	var sv := Standee25DView.new()
+	sv.attach(test_root, test_root, Color("#2A3328"))
+	sv.setup_entities(Vector2i(0, 5), Vector2i(10, 5), [Vector2i(4, 4)])
+	sv.update_camera_facing(test_cam)
+	_check(absf(sv._algee_face.rotation.y) < 0.001 and absf(sv._charlie_face.rotation.y) < 0.001 and absf(sv._goal_face.rotation.y) < 0.001,
+			"Standees stay parallel to camera plane under perspective projection (zero radial skew)")
+	var petal_node := test_root.get_node_or_null("Petal_4_4") as Node3D
+	_check(petal_node != null and petal_node.position.y >= 0.20, "Collectible petal floats clearly above ground/range buds (y>=0.20)")
+	sv.dispose()
+	remove_child(test_root)
+	test_root.free()
+
 
 func _test_phase4_texture_and_matcap_slots() -> void:
 	var missing := Stage3DTextures.load_optional_texture("res://Art3D/Textures/DOES_NOT_EXIST.png")

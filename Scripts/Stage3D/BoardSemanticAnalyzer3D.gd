@@ -124,10 +124,12 @@ static func analyze(config: Dictionary, theme: Dictionary) -> Dictionary:
 			var touches_orig_hole: bool = bool(comp["touches_orig_hole"])
 
 			if touches_outer:
-				# 原语 A（外围吞并）：贴边连片 ≥ 2 格且不打通既有内部洞口
+				# 原语 A（外围吞并）：防薄半岛误吃守卫 — 仅迭代剥离真正处于厚边/外角内凹的格子，
+				# 绝不把伸入棋盘内部的 1 格宽薄隔离墙吃成 1m 深悬崖切进花海。
 				if sz >= 2 and not touches_orig_hole:
-					for c: Vector2i in cells:
-						edge_eroded_set[c] = true
+					var eroded := _select_thick_edge_erosion(cells, floor_set, outer_void, orig_holes)
+					for ec: Vector2i in eroded:
+						edge_eroded_set[ec] = true
 			else:
 				# 居中大片障碍（≥ 3 格或含 2×2）：按子场景现实语法分流原语 B（镂空）vs 原语 C（隆起巨构）
 				if sz >= 3 or bool(comp["has_2x2"]):
@@ -313,6 +315,43 @@ static func _extract_unprotected_components(
 			"touches_orig_hole": touches_hole,
 		})
 	return comps
+
+
+## 迭代剥离贴外缘的厚边/外角内凹格：只吃掉 4 邻域中至少有 2 个非地板格（外虚空或已剥离格）
+## 且不紧邻既有内部洞口的格子，防止伸入棋盘内部的 1 格宽薄半岛墙被误吃成 1m 悬崖。
+static func _select_thick_edge_erosion(
+	cells: Array[Vector2i],
+	floor_set: Dictionary,
+	outer_void: Dictionary,
+	orig_holes: Dictionary
+) -> Array[Vector2i]:
+	var remaining: Dictionary = {}
+	for c: Vector2i in cells:
+		remaining[c] = true
+	var eroded_set: Dictionary = {}
+	var changed := true
+	while changed:
+		changed = false
+		var to_erode: Array[Vector2i] = []
+		for c_v: Variant in remaining.keys():
+			var c: Vector2i = c_v as Vector2i
+			var non_floor_nbs := 0
+			var touches_hole := false
+			for d: Vector2i in CARDINAL_DIRS:
+				var nb := c + d
+				if orig_holes.has(nb):
+					touches_hole = true
+					break
+				if not floor_set.has(nb) or outer_void.has(nb) or eroded_set.has(nb):
+					non_floor_nbs += 1
+			if not touches_hole and non_floor_nbs >= 2:
+				to_erode.append(c)
+		if not to_erode.is_empty():
+			changed = true
+			for ec: Vector2i in to_erode:
+				remaining.erase(ec)
+				eroded_set[ec] = true
+	return _dict_keys_sorted(eroded_set)
 
 
 static func _choose_interior_primitive(

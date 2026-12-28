@@ -103,6 +103,31 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	# 2. 构建 100% 数学水密连续网格（外围高度场 + 原语 C 隆起巨构基座，合计 1 DrawCall）
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var use_smooth_hills := (act_id == 1)
+	var corner_heights: Dictionary = {}
+	if use_smooth_hills:
+		# 为第 1 幕自然林地预计算共享角点连续高度（消除逐格硬方块台阶，保持紧贴地板边界 100% 水密）
+		for c_var: Variant in heights.keys():
+			var c: Vector2i = c_var as Vector2i
+			for corner_off: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var vk := c + corner_off
+				if corner_heights.has(vk):
+					continue
+				var sum_h := 0.0
+				var cnt := 0
+				var has_creek := false
+				for q_off: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+					var nc := vk + q_off
+					if creek_cells.has(nc) and int(creek_cells[nc]) == 1:
+						has_creek = true
+					if heights.has(nc):
+						sum_h += float(heights[nc])
+						cnt += 1
+				if has_creek:
+					corner_heights[vk] = 0.08
+				elif cnt > 0:
+					corner_heights[vk] = sum_h / float(cnt)
+
 	for c_var: Variant in heights.keys():
 		var c: Vector2i = c_var as Vector2i
 		var h: float = float(heights[c])
@@ -121,10 +146,41 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		var z0 := float(c.y) - 0.5
 		var z1 := float(c.y) + 0.5
 
-		# 顶面
+		if use_smooth_hills and not creek_cells.has(c):
+			var h00: float = float(corner_heights.get(c, h))
+			var h10: float = float(corner_heights.get(c + Vector2i(1, 0), h))
+			var h11: float = float(corner_heights.get(c + Vector2i(1, 1), h))
+			var h01: float = float(corner_heights.get(c + Vector2i(0, 1), h))
+			var p00 := Vector3(x0, h00, z0)
+			var p10 := Vector3(x1, h10, z0)
+			var p11 := Vector3(x1, h11, z1)
+			var p01 := Vector3(x0, h01, z1)
+			var n_top := (p11 - p00).cross(p10 - p00).normalized()
+			if n_top.y < 0.0:
+				n_top = -n_top
+			_add_quad(st, p00, p10, p11, p01, n_top, top_col)
+
+			# 仅在紧邻棋盘地板/洞口或溪流水道处封闭合侧壁，确保 100% 数学水密
+			var board_sides := [
+				{"dir": Vector2i.UP,    "a": p10, "b": p00, "n": Vector3.FORWARD},
+				{"dir": Vector2i.DOWN,  "a": p01, "b": p11, "n": Vector3.BACK},
+				{"dir": Vector2i.LEFT,  "a": p00, "b": p01, "n": Vector3.LEFT},
+				{"dir": Vector2i.RIGHT, "a": p11, "b": p10, "n": Vector3.RIGHT},
+			]
+			for nb: Dictionary in board_sides:
+				var nc: Vector2i = c + (nb["dir"] as Vector2i)
+				if massing_cells.has(nc) or floor_set.has(nc) or hole_set.has(nc) or (creek_cells.has(nc) and int(creek_cells[nc]) == 1):
+					var nh: float = float(massing_cells[nc]) if massing_cells.has(nc) else (0.0 if floor_set.has(nc) else (0.08 if creek_cells.has(nc) else -Board3DAssembler.RECESSED_HOLE_DEPTH))
+					var a: Vector3 = nb["a"]
+					var b: Vector3 = nb["b"]
+					if maxf(a.y, b.y) > nh + 0.008:
+						var col := wall_col if floor_set.has(nc) else top_col.darkened(0.14)
+						_add_quad(st, a, b, Vector3(b.x, nh, b.z), Vector3(a.x, nh, a.z), nb["n"], col)
+			continue
+
+		# 非第 1 幕（建筑基坑）与清溪格保留 crisp 平面与垂直闭合立面
 		_add_quad(st, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1), Vector3.UP, top_col)
 
-		# 四方向闭合立面（仅当本格严格高于邻格时绘制，确保零重面、零穿透、100% 水密）
 		var neighbors := [
 			{"dir": Vector2i.UP,    "a": Vector3(x1, h, z0), "b": Vector3(x0, h, z0), "n": Vector3.FORWARD},
 			{"dir": Vector2i.DOWN,  "a": Vector3(x0, h, z1), "b": Vector3(x1, h, z1), "n": Vector3.BACK},
@@ -362,6 +418,10 @@ func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) 
 		_terrain_mat.set_shader_parameter("use_vertex_color", true)
 		_terrain_mat.set_shader_parameter("grid_line_strength", 0.0)
 		_terrain_mat.set_shader_parameter("use_surface_sdf", false)
+	# 第 1 幕自然林地关闭逐格黑线描边（保留棋盘自身炭墨边界），其余建筑幕保留轻描边
+	if act_id == 1:
+		_terrain_mat.next_pass = null
+	elif _terrain_mat.next_pass == null:
 		_terrain_mat.next_pass = Stage3DMToon.make_outline_pass({
 			"outline_width": Stage3DMToon.OUTLINE_TERRAIN * 0.42,
 			"use_uv2_normal": true,
@@ -549,27 +609,33 @@ static func _append_massing_pedestals(st: SurfaceTool, massing_cells: Dictionary
 		return
 	var top_base: Color = theme.get("massing_color", Color("#4A5D44"))
 	var wall_base: Color = theme.get("massing_wall_color", top_base.darkened(0.22))
+	const BEVEL := 0.14
 	for c_var: Variant in massing_cells.keys():
 		var c: Vector2i = c_var as Vector2i
 		var h: float = float(massing_cells[c])
 		var n := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x4A55)
 		var top_col := Color(top_base.r * (0.94 + n * 0.12), top_base.g * (0.94 + n * 0.12), top_base.b * (0.94 + n * 0.12), 1.0)
-		var x0 := float(c.x) - 0.5; var x1 := float(c.x) + 0.5
-		var z0 := float(c.y) - 0.5; var z1 := float(c.y) + 0.5
-		_add_quad(st, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1), Vector3.UP, top_col)
-		var sides := [
-			{"dir": Vector2i.UP,    "a": Vector3(x1, h, z0), "b": Vector3(x0, h, z0), "n": Vector3.FORWARD},
-			{"dir": Vector2i.DOWN,  "a": Vector3(x0, h, z1), "b": Vector3(x1, h, z1), "n": Vector3.BACK},
-			{"dir": Vector2i.LEFT,  "a": Vector3(x0, h, z0), "b": Vector3(x0, h, z1), "n": Vector3.LEFT},
-			{"dir": Vector2i.RIGHT, "a": Vector3(x1, h, z1), "b": Vector3(x1, h, z0), "n": Vector3.RIGHT},
-		]
-		for nb: Dictionary in sides:
-			var nc: Vector2i = c + (nb["dir"] as Vector2i)
-			var nh: float = float(massing_cells.get(nc, 0.0))
-			if h > nh + 0.008:
-				var a: Vector3 = nb["a"]
-				var b: Vector3 = nb["b"]
-				_add_quad(st, a, b, Vector3(b.x, nh, b.z), Vector3(a.x, nh, a.z), nb["n"], wall_base)
+		var bx0 := float(c.x) - 0.5; var bx1 := float(c.x) + 0.5
+		var bz0 := float(c.y) - 0.5; var bz1 := float(c.y) + 0.5
+		# 相邻格同为隆起台地时边缘平齐无缝衔接，否则向内收窄形成柔和斜坡土丘（绝不形成硬直方块高崖）
+		var has_w := massing_cells.has(c + Vector2i.LEFT)
+		var has_e := massing_cells.has(c + Vector2i.RIGHT)
+		var has_n := massing_cells.has(c + Vector2i.UP)
+		var has_s := massing_cells.has(c + Vector2i.DOWN)
+		var tx0 := bx0 if has_w else (bx0 + BEVEL)
+		var tx1 := bx1 if has_e else (bx1 - BEVEL)
+		var tz0 := bz0 if has_n else (bz0 + BEVEL)
+		var tz1 := bz1 if has_s else (bz1 - BEVEL)
+
+		_add_quad(st, Vector3(tx0, h, tz0), Vector3(tx1, h, tz0), Vector3(tx1, h, tz1), Vector3(tx0, h, tz1), Vector3.UP, top_col)
+		if not has_n:
+			_add_quad(st, Vector3(tx1, h, tz0), Vector3(tx0, h, tz0), Vector3(bx0, 0.0, bz0), Vector3(bx1, 0.0, bz0), Vector3(0.0, 0.5, -1.0), wall_base)
+		if not has_s:
+			_add_quad(st, Vector3(tx0, h, tz1), Vector3(tx1, h, tz1), Vector3(bx1, 0.0, bz1), Vector3(bx0, 0.0, bz1), Vector3(0.0, 0.5, 1.0), wall_base)
+		if not has_w:
+			_add_quad(st, Vector3(tx0, h, tz0), Vector3(tx0, h, tz1), Vector3(bx0, 0.0, bz1), Vector3(bx0, 0.0, bz0), Vector3(-1.0, 0.5, 0.0), wall_base)
+		if not has_e:
+			_add_quad(st, Vector3(tx1, h, tz1), Vector3(tx1, h, tz0), Vector3(bx1, 0.0, bz0), Vector3(bx1, 0.0, bz1), Vector3(1.0, 0.5, 0.0), wall_base)
 
 
 ## 4B 核心圣殿专属地下溶洞星尘水渊背景（Layer 2，2 DrawCalls）。

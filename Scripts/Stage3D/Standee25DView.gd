@@ -270,11 +270,11 @@ func update_idle(delta: float) -> void:
 		var node := _petal_nodes[c] as Node3D
 		if node != null and is_instance_valid(node):
 			var phase := float(c.x) * 1.1 + float(c.y) * 1.7
-			node.position.y = 0.045 + 0.018 * sin(_idle_time * 2.2 + phase)
-			node.rotation_degrees.y = 3.0 * sin(_idle_time * 1.3 + phase)
+			node.position.y = 0.24 + 0.032 * sin(_idle_time * 2.2 + phase)
+			node.rotation_degrees.y = 4.0 * sin(_idle_time * 1.3 + phase)
 
 
-## 让全部直立 2.5D 纸艺立牌（阿吉/查理/终点蓝花）水平朝向始终正对当前激活相机（透视下消左右边缘斜切，安全倾角绝不穿北墙）。
+## 让全部直立 2.5D 纸艺立牌（阿吉/查理/终点蓝花）水平朝向始终平行于相机平面（正交与透视统一对齐，消除边缘径向偏转与歪斜）。
 func update_camera_facing(cam: Camera3D = null) -> void:
 	if _root == null or not _root.is_inside_tree():
 		return
@@ -284,15 +284,14 @@ func update_camera_facing(cam: Camera3D = null) -> void:
 		active_cam = vp.get_camera_3d() if vp != null else null
 	if active_cam == null or not active_cam.is_inside_tree():
 		return
-	var is_ortho := (active_cam.projection == Camera3D.PROJECTION_ORTHOGONAL)
-	var cam_pos := active_cam.global_position
-	var cam_z := active_cam.global_transform.basis.z
+	var dir := active_cam.global_transform.basis.z
+	if dir.x * dir.x + dir.z * dir.z <= 0.0001:
+		return
+	var yaw := atan2(dir.x, dir.z)
 	for face: Node3D in [_algee_face, _charlie_face, _goal_face]:
 		if face == null or not is_instance_valid(face) or not face.is_inside_tree():
 			continue
-		var dir := cam_z if is_ortho else (cam_pos - face.global_position)
-		if dir.x * dir.x + dir.z * dir.z > 0.0001:
-			face.rotation.y = atan2(dir.x, dir.z)
+		face.rotation.y = yaw
 
 
 func set_quality_preset(preset: int) -> void:
@@ -312,7 +311,7 @@ func set_reduced_motion(enabled: bool) -> void:
 		for key: Variant in _petal_nodes.keys():
 			var node := _petal_nodes[key] as Node3D
 			if node != null and is_instance_valid(node):
-				node.position.y = 0.04
+				node.position.y = 0.24
 				node.rotation_degrees.y = 0.0
 
 
@@ -421,11 +420,11 @@ func _ensure_materials() -> void:
 		_petal_mat.shader = STANDEE_SHADER
 		_petal_mat.set_shader_parameter("albedo_tex", PETAL_TEX)
 		_petal_mat.set_shader_parameter("shape_mode", 3)
-		_petal_mat.set_shader_parameter("emission_strength", 0.25)
+		_petal_mat.set_shader_parameter("emission_strength", 0.42)
 		_petal_mat.set_shader_parameter("boil_amp", 0.0015)
 		_petal_mat.set_shader_parameter("uv_pad", 0.05)
-		_petal_mat.set_shader_parameter("paper_border_width", 0.024)
-		_petal_mat.set_shader_parameter("paper_rim_width", 0.006)
+		_petal_mat.set_shader_parameter("paper_border_width", 0.034)
+		_petal_mat.set_shader_parameter("paper_rim_width", 0.007)
 		_petal_mat.set_shader_parameter("border_aspect", 1.0)
 	_petal_mat.set_shader_parameter("shadow_tint", _shadow_tint)
 
@@ -512,17 +511,33 @@ func _build_goal() -> void:
 func _create_petal_node(cell: Vector2i) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.name = "Petal_%d_%d" % [cell.x, cell.y]
-	pivot.position = Board3DAssembler.cell_to_world(cell, 0.04)
+	pivot.position = Board3DAssembler.cell_to_world(cell, 0.24)
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.76, 0.76)
+	quad.size = Vector2(0.78, 0.78)
 	var mi := MeshInstance3D.new()
 	mi.mesh = quad
 	mi.material_override = _petal_mat
-	mi.rotation_degrees.x = -90.0
+	mi.rotation_degrees.x = -56.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(mi)
-	var blob := _make_contact_blob(0.24)
-	blob.position.y = -0.026
+	# 地面柔和青光投影环（定位花瓣所属棋格）
+	var halo_cyl := CylinderMesh.new()
+	halo_cyl.top_radius = 0.26
+	halo_cyl.bottom_radius = 0.26
+	halo_cyl.height = 0.008
+	halo_cyl.radial_segments = 16
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.albedo_color = Color(0.271, 0.847, 0.910, 0.26)
+	var halo := MeshInstance3D.new()
+	halo.mesh = halo_cyl
+	halo.position = Vector3(0.0, 0.018 - 0.24, 0.0)
+	halo.material_override = halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(halo)
+	var blob := _make_contact_blob(0.22)
+	blob.position.y = 0.014 - 0.24
 	blob.visible = not _use_shadow_proxies
 	pivot.add_child(blob)
 	_petal_blobs.append(blob)
