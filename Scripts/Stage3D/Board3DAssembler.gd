@@ -250,7 +250,7 @@ static func build_floor_mesh(rects: Array[Rect2i]) -> ArrayMesh:
 
 
 ## 根据暴露边界生成 3D 立面壳体 ArrayMesh（支持 classify_exposed_edges 与旧 collect_exposed_edges）。
-static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> ArrayMesh:
+static func build_shell_mesh(edges: Dictionary, perspective_mode: String, massing_cells: Dictionary = {}) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var outer: Dictionary = edges["outer"] if edges.has("outer") else edges
@@ -258,6 +258,10 @@ static func build_shell_mesh(edges: Dictionary, perspective_mode: String) -> Arr
 
 	if perspective_mode == "elevated":
 		_build_elevated_shell(st, outer, holes)
+		for c_v: Variant in massing_cells.keys():
+			var c: Vector2i = c_v as Vector2i
+			var mh: float = float(massing_cells[c])
+			_add_box(st, Vector3(float(c.x), mh * 0.5, float(c.y)), Vector3(0.98, mh, 0.98))
 	else:
 		_build_recessed_shell(st, outer, holes)
 
@@ -409,6 +413,9 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	var board_size: Vector2i = config.get("board_size", Vector2i(8, 8))
 	var perspective: String = str(config.get("perspective", "recessed"))
 	var act_id: int = clampi(int(config.get("act_id", 2 if perspective == "elevated" else 1)), 1, 4)
+	var theme: Dictionary = config.get("theme", {})
+	var theme_id: String = str(theme.get("id", SceneTheme3D.default_theme_for_act(act_id)))
+	var massing_cells: Dictionary = config.get("massing_cells", {})
 	var seed_salt: int = int(config.get("seed_salt", 1))
 	var shadow_tint: Color = config.get("shadow_tint", Color("#2A3328"))
 	var floor_color: Color = config.get("floor_color", Color(0.68, 0.72, 0.62) if perspective == "recessed" else Color(0.70, 0.72, 0.73))
@@ -424,11 +431,16 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	_floor_mat.set_shader_parameter("surface_sdf_tex", surf_sdf["tex"])
 	_floor_mat.set_shader_parameter("sdf_origin_world", surf_sdf["origin"])
 	_floor_mat.set_shader_parameter("sdf_size_world", surf_sdf["size"])
+	var ext_albedo := Stage3DTextures.load_optional_texture(str(theme.get("albedo_tex_path", "")))
+	_floor_mat.set_shader_parameter("use_albedo_tex", ext_albedo != null)
+	if ext_albedo != null:
+		_floor_mat.set_shader_parameter("albedo_tex", ext_albedo)
+		_floor_mat.set_shader_parameter("uv_scale", 0.25)
 
 	var rects := greedy_merge_rects(floor_cells)
 	var edges := classify_exposed_edges(floor_cells)
 	var floor_mesh := build_floor_mesh(rects)
-	var shell_mesh := build_shell_mesh(edges, perspective)
+	var shell_mesh := build_shell_mesh(edges, perspective, massing_cells)
 
 	var floor_node := MeshInstance3D.new()
 	floor_node.name = "FloorMesh"
@@ -483,19 +495,21 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 
 	var center := board_center_world(origin, board_size)
 	if perspective == "elevated":
-		_outer_terrain.build_elevated_abyss(root, origin, board_size, seed_salt)
+		_outer_terrain.build_elevated_abyss(root, origin, board_size, seed_salt, theme_id)
 	else:
 		_outer_terrain.build_recessed_basin(root, {
 			"act_id": act_id,
+			"theme": theme,
+			"massing_cells": massing_cells,
 			"floor_cells": floor_cells,
 			"board_origin": origin,
 			"board_size": board_size,
 			"shadow_tint": shadow_tint,
 			"seed_salt": seed_salt,
 		})
-		if act_id == 3:
+		if theme_id == SceneTheme3D.THEME_SUNKEN_METRO:
 			_build_metro_platform_strip(root, edges)
-		elif act_id == 4:
+		elif theme_id == SceneTheme3D.THEME_ARCHIVE_HALL:
 			_build_archive_accent_trim(root, edges)
 
 	if mist_enabled:

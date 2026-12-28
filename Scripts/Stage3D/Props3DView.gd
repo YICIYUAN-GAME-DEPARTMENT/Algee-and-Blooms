@@ -68,14 +68,19 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 		return {"prop_count": 0, "draw_batches": 0, "tall_count": 0}
 
 	var act_id: int = clampi(int(config.get("act_id", 2)), 1, 4)
+	var theme: Dictionary = config.get("theme", {})
+	var theme_id: String = str(theme.get("id", SceneTheme3D.default_theme_for_act(act_id)))
 	var surface_zones: Dictionary = config.get("surface_zones", {})
 	var mech_center_set: Dictionary = config.get("mech_center_set", {})
+	var facing_yaws: Dictionary = config.get("facing_yaws", {})
+	var massing_cells: Dictionary = config.get("massing_cells", {})
 	var seed_salt: int = int(config.get("seed_salt", 1))
 	var shadow_tint: Color = config.get("shadow_tint", Color("#1F2D3A"))
 	var low_props_only: bool = bool(config.get("low_props_only", false))
 
-	_ensure_materials(shadow_tint)
-	var slots := _match_slots(act_id, obstacle_cells, surface_zones, mech_center_set, seed_salt, low_props_only)
+	_ensure_materials(shadow_tint, theme)
+	var slots := _match_slots(act_id, theme_id, obstacle_cells, surface_zones, mech_center_set,
+			facing_yaws, massing_cells, seed_salt, low_props_only)
 
 	_container = Node3D.new()
 	_container.name = "Props3DContainer"
@@ -189,7 +194,7 @@ func dispose(root: Node3D = null) -> void:
 			old.queue_free()
 
 
-func _ensure_materials(shadow_tint: Color) -> void:
+func _ensure_materials(shadow_tint: Color, theme: Dictionary = {}) -> void:
 	if _prop_mat == null:
 		_prop_mat = Stage3DMToon.make_material({
 			"shadow_tint": shadow_tint,
@@ -205,13 +210,20 @@ func _ensure_materials(shadow_tint: Color) -> void:
 		})
 	else:
 		Stage3DMToon.set_shade_tint(_prop_mat, shadow_tint)
+	var brush_tex := Stage3DTextures.load_optional_texture(str(theme.get("prop_brush_tex_path", "")))
+	var matcap_tex := Stage3DTextures.load_optional_texture(str(theme.get("matcap_tex_path", "")))
+	var matcap_col: Color = theme.get("matcap_color", Color(0.0, 0.0, 0.0, 1.0))
+	Stage3DMToon.set_surface_textures(_prop_mat, brush_tex, brush_tex, matcap_tex, matcap_col)
 
 
 func _match_slots(
 	act_id: int,
+	theme_id: String,
 	obstacle_cells: Array[Vector2i],
 	surface_zones: Dictionary,
 	mech_center_set: Dictionary,
+	facing_yaws: Dictionary,
+	massing_cells: Dictionary,
 	seed_salt: int,
 	low_props_only: bool
 ) -> Array[Dictionary]:
@@ -238,15 +250,17 @@ func _match_slots(
 	var t4_tokens := 1.2
 	var t3_tokens := 1.4
 
-	# Pass 1: 2x2 大型地标障碍（T4 稀有度令牌 + 4.2 格空间排斥）
+	# Pass 1: 2x2 大型地标障碍（T4 稀有度令牌 + 4.2 格空间排斥 + 同高程防悬空）
 	for c: Vector2i in shuffled_2x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
-		if not _can_use(fp, obs_set, occupied, mech_center_set):
+		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
 			continue
 		var zone := _zone_of(fp, surface_zones)
 		if act_id == 2 and zone == "asphalt":
 			continue
-		var glb := _pick_2x2(act_id)
+		var glb := _pick_2x2(act_id, theme_id)
+		if glb.is_empty():
+			continue
 		if t4_tokens < 1.0 or not _far_enough(c, placed_by_glb.get(glb, []), 4.2):
 			t4_tokens = minf(t4_tokens + 0.35, 2.0)
 			continue
@@ -254,17 +268,19 @@ func _match_slots(
 		_record_placement(placed_by_glb, glb, c)
 		tall_placed.append(c)
 		t4_tokens = maxf(0.0, t4_tokens - 1.0)
-		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, 0.0, float(c.y) + 0.5),
-				_pick_cardinal_yaw(c, seed_salt), Vector3.ONE, fp, true, c, seed_salt))
+		var base_y: float = float(massing_cells.get(c, 0.0))
+		var yaw: float = float(facing_yaws.get(c, _pick_cardinal_yaw(c, seed_salt)))
+		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, base_y, float(c.y) + 0.5),
+				yaw, Vector3.ONE, fp, true, c, seed_salt))
 
-	# Pass 2: 2x1 横向障碍（T2/T3 同品排斥防连排重复）
+	# Pass 2: 2x1 横向障碍（T2/T3 同品排斥 + 语义朝向）
 	for c: Vector2i in shuffled_2x1:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0)]
-		if not _can_use(fp, obs_set, occupied, mech_center_set):
+		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
 			continue
 		var zone := _zone_of(fp, surface_zones)
 		var allow_tall_2x1 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
-		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2010, low_props_only, allow_tall_2x1, placed_by_glb)
+		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2010, low_props_only, allow_tall_2x1, placed_by_glb)
 		var glb := str(pick["glb"])
 		_mark(fp, occupied)
 		_record_placement(placed_by_glb, glb, c)
@@ -273,18 +289,19 @@ func _match_slots(
 			t3_tokens = maxf(0.0, t3_tokens - 0.8)
 		else:
 			t3_tokens = minf(t3_tokens + 0.45, 2.2)
-		var yaw := 0.0 if DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x2015) > 0.5 else PI
-		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, 0.0, float(c.y)),
+		var base_y: float = float(massing_cells.get(c, 0.0))
+		var yaw := _resolve_strip_yaw(c, true, facing_yaws, seed_salt ^ 0x2015)
+		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, base_y, float(c.y)),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
-	# Pass 3: 1x2 纵向障碍（旋转 90° 复用 2x1 资产）
+	# Pass 3: 1x2 纵向障碍（旋转 90° 复用 2x1 资产 + 语义朝向）
 	for c: Vector2i in shuffled_1x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(0, 1)]
-		if not _can_use(fp, obs_set, occupied, mech_center_set):
+		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
 			continue
 		var zone := _zone_of(fp, surface_zones)
 		var allow_tall_1x2 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
-		var pick := _pick_2x1(act_id, zone, c, seed_salt ^ 0x2120, low_props_only, allow_tall_1x2, placed_by_glb)
+		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2120, low_props_only, allow_tall_1x2, placed_by_glb)
 		var glb := str(pick["glb"])
 		_mark(fp, occupied)
 		_record_placement(placed_by_glb, glb, c)
@@ -293,11 +310,12 @@ func _match_slots(
 			t3_tokens = maxf(0.0, t3_tokens - 0.8)
 		else:
 			t3_tokens = minf(t3_tokens + 0.45, 2.2)
-		var yaw := PI * 0.5 if DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x2125) > 0.5 else -PI * 0.5
-		slots.append(_make_slot(glb, Vector3(float(c.x), 0.0, float(c.y) + 0.5),
+		var base_y: float = float(massing_cells.get(c, 0.0))
+		var yaw := _resolve_strip_yaw(c, false, facing_yaws, seed_salt ^ 0x2125)
+		slots.append(_make_slot(glb, Vector3(float(c.x), base_y, float(c.y) + 0.5),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
-	# Pass 4: 1x1 单格障碍（令牌桶驱动高障碍 + 同类防邻接，兜底 100% 覆盖）
+	# Pass 4: 1x1 单格障碍（令牌桶驱动高障碍 + 语义朝向 + 100% 覆盖）
 	for c: Vector2i in shuffled_1x1:
 		if occupied.has(c):
 			continue
@@ -305,7 +323,7 @@ func _match_slots(
 		_mark(fp, occupied)
 		var zone := str(surface_zones.get(c, "sidewalk"))
 		var allow_tall := (not low_props_only) and (not mech_center_set.has(c)) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.2)
-		var pick := _pick_1x1(act_id, zone, c, seed_salt ^ 0x2111, allow_tall, placed_by_glb)
+		var pick := _pick_1x1(act_id, theme_id, zone, c, seed_salt ^ 0x2111, allow_tall, placed_by_glb)
 		var glb := str(pick["glb"])
 		_record_placement(placed_by_glb, glb, c)
 		if bool(pick["tall"]):
@@ -313,8 +331,9 @@ func _match_slots(
 			t3_tokens = maxf(0.0, t3_tokens - 1.0)
 		else:
 			t3_tokens = minf(t3_tokens + 0.48, 2.4)
-		var yaw := _pick_cardinal_yaw(c, seed_salt ^ 0x3333)
-		slots.append(_make_slot(glb, Vector3(float(c.x), 0.0, float(c.y)),
+		var base_y: float = float(massing_cells.get(c, 0.0))
+		var yaw: float = float(facing_yaws.get(c, _pick_cardinal_yaw(c, seed_salt ^ 0x3333)))
+		slots.append(_make_slot(glb, Vector3(float(c.x), base_y, float(c.y)),
 				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
 
 	return slots
@@ -351,7 +370,16 @@ static func _record_placement(bucket: Dictionary, glb: String, c: Vector2i) -> v
 		(bucket[glb] as Array[Vector2i]).append(c)
 
 
-static func _pick_2x2(act_id: int) -> String:
+static func _pick_2x2(act_id: int, theme_id: String = "") -> String:
+	match theme_id:
+		SceneTheme3D.THEME_SUNKEN_METRO:
+			return ""
+		SceneTheme3D.THEME_GLASS_CONSERVATORY:
+			return GLB_ACT3_GREENHOUSE_2X2
+		SceneTheme3D.THEME_OVERPASS_DECK:
+			return GLB_RUIN_2X2
+		SceneTheme3D.THEME_CITY_STREET:
+			return GLB_RUIN_2X2
 	match act_id:
 		1:
 			return GLB_ACT1_MEGAROCKS_2X2
@@ -365,6 +393,7 @@ static func _pick_2x2(act_id: int) -> String:
 
 static func _pick_2x1(
 	act_id: int,
+	theme_id: String,
 	zone: String,
 	c: Vector2i,
 	salt: int,
@@ -379,6 +408,8 @@ static func _pick_2x1(
 				return {"glb": GLB_ACT1_STUMP_2X1, "tall": true}
 			return {"glb": GLB_ACT1_LOG_2X1, "tall": false}
 		3:
+			if theme_id == SceneTheme3D.THEME_GLASS_CONSERVATORY:
+				return {"glb": GLB_ACT3_BENCH_2X1, "tall": false}
 			var prefer_ts := r < 0.52
 			if prefer_ts and not _far_enough(c, placed_by_glb.get(GLB_ACT3_TURNSTILE_2X1, []), 2.2):
 				prefer_ts = false
@@ -389,8 +420,8 @@ static func _pick_2x1(
 				prefer_cab = false
 			return {"glb": GLB_ACT4_CABINET_2X1 if prefer_cab else GLB_ACT4_INCUBATOR_2X1, "tall": false}
 		_:
-			if zone == "asphalt":
-				var prefer_gr := r < 0.50
+			if theme_id == SceneTheme3D.THEME_OVERPASS_DECK or zone == "asphalt":
+				var prefer_gr := r < 0.52
 				if prefer_gr and not _far_enough(c, placed_by_glb.get(GLB_GUARDRAIL_2X1, []), 2.2):
 					prefer_gr = false
 				return {"glb": GLB_GUARDRAIL_2X1 if prefer_gr else GLB_BARRIER_2X1, "tall": false}
@@ -401,6 +432,7 @@ static func _pick_2x1(
 
 static func _pick_1x1(
 	act_id: int,
+	theme_id: String,
 	zone: String,
 	c: Vector2i,
 	salt: int,
@@ -412,12 +444,14 @@ static func _pick_1x1(
 		1:
 			if allow_tall and r < 0.34:
 				return {"glb": GLB_ACT1_TREE_1X1, "tall": true}
-			if r >= 0.80 and _far_enough(c, placed_by_glb.get(GLB_ACT1_SIGN_1X1, []), 4.0):
+			if theme_id == SceneTheme3D.THEME_FOREST_GLADE and r >= 0.84 and _far_enough(c, placed_by_glb.get(GLB_ACT1_SIGN_1X1, []), 4.0):
 				return {"glb": GLB_ACT1_SIGN_1X1, "tall": false}
 			if r < 0.52 and _far_enough(c, placed_by_glb.get(GLB_ACT1_STUMP_1X1, []), 1.6):
 				return {"glb": GLB_ACT1_STUMP_1X1, "tall": false}
 			return {"glb": GLB_ACT1_BOULDER_1X1, "tall": false}
 		3:
+			if theme_id == SceneTheme3D.THEME_GLASS_CONSERVATORY:
+				return {"glb": GLB_ACT3_PILLAR_1X1 if r < 0.62 else GLB_ACT3_GRATE_1X1, "tall": false}
 			if allow_tall and r < 0.30:
 				return {"glb": GLB_ACT3_STEEL_1X1, "tall": true}
 			if r < 0.58 and _far_enough(c, placed_by_glb.get(GLB_ACT3_PILLAR_1X1, []), 1.6):
@@ -463,11 +497,31 @@ static func _make_slot(
 	}
 
 
-static func _can_use(fp: Array[Vector2i], obs_set: Dictionary, occupied: Dictionary, mech_center_set: Dictionary) -> bool:
+static func _can_use(
+	fp: Array[Vector2i],
+	obs_set: Dictionary,
+	occupied: Dictionary,
+	mech_center_set: Dictionary,
+	massing_cells: Dictionary = {}
+) -> bool:
+	var ref_h: float = float(massing_cells.get(fp[0], 0.0))
 	for c: Vector2i in fp:
 		if not obs_set.has(c) or occupied.has(c) or mech_center_set.has(c):
 			return false
+		if absf(float(massing_cells.get(c, 0.0)) - ref_h) > 0.01:
+			return false
 	return true
+
+
+static func _resolve_strip_yaw(c: Vector2i, is_horizontal: bool, facing_yaws: Dictionary, salt: int) -> float:
+	if facing_yaws.has(c):
+		var fy := float(facing_yaws[c])
+		if is_horizontal:
+			return PI if absf(fy - PI) < 0.5 else 0.0
+		return -PI * 0.5 if fy < 0.0 else PI * 0.5
+	if is_horizontal:
+		return 0.0 if DecorPreset.hash_01(c.x, c.y, salt) > 0.5 else PI
+	return PI * 0.5 if DecorPreset.hash_01(c.x, c.y, salt) > 0.5 else -PI * 0.5
 
 
 static func _mark(fp: Array[Vector2i], occupied: Dictionary) -> void:

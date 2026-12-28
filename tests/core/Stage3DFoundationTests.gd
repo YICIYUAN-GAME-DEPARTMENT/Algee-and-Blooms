@@ -26,6 +26,9 @@ func _ready() -> void:
 	_test_mech_a1_and_c_views()
 	_test_ribbon_geometry()
 	_test_quality_scaling()
+	_test_phase4_scene_themes_and_semantics()
+	_test_phase4_texture_and_matcap_slots()
+	await _test_phase4_all_8_subscenes_setup()
 	await _test_rebuild_leak_safety()
 	await _test_16_random_topologies_stress()
 	await _test_all_4_acts_levels_end_to_end()
@@ -673,3 +676,95 @@ static func _make_topology_cluster_pillar() -> Dictionary:
 		"goal": Vector2i(13, 6),
 		"foods": [Vector2i(5, 4), Vector2i(8, 10)],
 	}
+
+
+func _test_phase4_scene_themes_and_semantics() -> void:
+	_check(SceneTheme3D.ALL_THEME_IDS.size() == 8, "SceneTheme3D defines all 8 sub-scenes")
+	for tid: String in SceneTheme3D.ALL_THEME_IDS:
+		var th := SceneTheme3D.get_theme(tid)
+		_check(str(th.get("id", "")) == tid, "Theme dict matches id: %s" % tid)
+		_check(str(th.get("base_type", "")) in ["carved_basin", "elevated_span"], "Theme valid base_type: %s" % tid)
+	_check(SceneTheme3D.resolve_theme_id(2, "", "ring_island", 101, "normal", true) == SceneTheme3D.THEME_OVERPASS_DECK,
+			"Act 2 RingIsland matches overpass_deck")
+	_check(SceneTheme3D.resolve_theme_id(2, "", "cluster_pillar", 101, "normal", true) == SceneTheme3D.THEME_CITY_STREET,
+			"Act 2 ClusterPillar matches city_street")
+	_check(SceneTheme3D.resolve_theme_id(4, "", "ring_island", 101, "normal", true) == SceneTheme3D.THEME_CORE_SANCTUARY,
+			"Act 4 RingIsland matches core_sanctuary")
+	_check(SceneTheme3D.resolve_theme_id(4, "", "cluster_pillar", 101, "expert", true) == SceneTheme3D.THEME_CORE_SANCTUARY,
+			"Act 4 Expert matches core_sanctuary")
+	_check(SceneTheme3D.resolve_theme_id(1, "forest_creek", "", 1, "", false) == SceneTheme3D.THEME_FOREST_CREEK,
+			"Explicit scene_theme overrides default")
+
+	# 构造带贴边连片障碍 + 居中 2x2 障碍 + 保护机关格的测试盘面
+	var floor_cells: Array[Vector2i] = []
+	for y in range(10):
+		for x in range(10):
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(1, 0), # 贴外缘连片 -> 原语 A 吃边
+		Vector2i(4, 4), Vector2i(5, 4), Vector2i(4, 5), Vector2i(5, 5), # 居中 2x2 -> 原语 B 或 C
+		Vector2i(7, 7), Vector2i(8, 7), # 含受保护花核格
+	]
+	var cfg := {
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"spawn_cell": Vector2i(0, 5),
+		"goal_cell": Vector2i(9, 5),
+		"mech_centers": [Vector2i(7, 7)],
+		"wilting_cells": [Vector2i(8, 7)],
+		"seed_salt": 2026,
+	}
+	var res_street := BoardSemanticAnalyzer3D.analyze(cfg, SceneTheme3D.get_theme(SceneTheme3D.THEME_CITY_STREET))
+	_check((res_street["edge_eroded_cells"] as Array).size() == 2, "Primitive A erodes 2 outer-edge obstacle cells")
+	_check((res_street["massing_cells"] as Dictionary).size() == 4, "CityStreet classifies interior 2x2 as Primitive C massing")
+	_check((res_street["void_carved_cells"] as Array).is_empty(), "CityStreet avoids carving interior 2x2 into void")
+	var excl_street: Dictionary = res_street["excluded_flora_set"]
+	_check(not excl_street.has(Vector2i(7, 7)) and not excl_street.has(Vector2i(8, 7)),
+			"Protected mech/wilting obstacle cells are never degraded")
+	_check(not (res_street["facing_yaws"] as Dictionary).is_empty(), "Semantic analyzer computes obstacle facing_yaws")
+	_check(not (res_street["edge_portals"] as Array).is_empty(), "Semantic analyzer detects EdgePortals")
+
+	var res_overpass := BoardSemanticAnalyzer3D.analyze(cfg, SceneTheme3D.get_theme(SceneTheme3D.THEME_OVERPASS_DECK))
+	_check((res_overpass["void_carved_cells"] as Array).size() == 4, "OverpassDeck carves interior 2x2 into Primitive B void")
+	_check((res_overpass["render_floor_cells"] as Array).size() == 94, "OverpassDeck removes 2 edge + 4 void cells from render floor")
+
+
+func _test_phase4_texture_and_matcap_slots() -> void:
+	var missing := Stage3DTextures.load_optional_texture("res://Art3D/Textures/DOES_NOT_EXIST.png")
+	_check(missing == null, "Stage3DTextures.load_optional_texture safely returns null when absent")
+	var noise := Stage3DTextures.get_seamless_noise_texture()
+	var mat := Stage3DMToon.make_material({"outline_width": Stage3DMToon.OUTLINE_PROP})
+	Stage3DMToon.set_surface_textures(mat, noise, noise, noise, Color(0.2, 0.3, 0.35, 1.0))
+	_check(mat.get_shader_parameter("_MainTex") == noise, "Stage3DMToon binds _MainTex slot")
+	_check(mat.get_shader_parameter("_SphereAdd") == noise, "Stage3DMToon binds _SphereAdd MatCap slot")
+	Stage3DMToon.set_surface_textures(mat, null)
+	_check(mat.get_shader_parameter("_MainTex") == null, "Stage3DMToon clears _MainTex slot cleanly")
+
+
+func _test_phase4_all_8_subscenes_setup() -> void:
+	var topo := _make_topology_cluster_pillar()
+	var stage := LevelStage3D.new()
+	add_child(stage)
+	for tid: String in SceneTheme3D.ALL_THEME_IDS:
+		var th := SceneTheme3D.get_theme(tid)
+		var stats := stage.setup_stage({
+			"act_id": int(th["act_id"]),
+			"scene_theme": tid,
+			"floor_cells": topo["floor_cells"],
+			"obstacle_cells": topo["obstacle_cells"],
+			"board_origin": Vector2i.ZERO,
+			"board_size": topo["size"],
+			"spawn_cell": topo["spawn"],
+			"goal_cell": topo["goal"],
+			"food_cells": topo["foods"],
+			"mech_centers": [Vector2i(5, 11)],
+			"seed_salt": 800 + int(th["act_id"]) * 17,
+			"reduced_motion": true,
+		})
+		_check(str(stats.get("scene_theme", "")) == tid, "LevelStage3D resolved sub-scene: %s" % tid)
+		_check(int((stats["board"] as Dictionary).get("floor_tri_count", 0)) > 0, "Sub-scene %s built valid floor" % tid)
+		stage.sync_flora([Vector2i(1, 1), Vector2i(4, 4)], [Vector2i(4, 4)], [Vector2i(5, 11)], false, true)
+	stage.dispose_stage()
+	remove_child(stage)
+	stage.free()
+	await get_tree().process_frame

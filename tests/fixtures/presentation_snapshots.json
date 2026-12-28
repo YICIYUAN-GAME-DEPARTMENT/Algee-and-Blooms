@@ -770,7 +770,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 32,
-					"MultiMeshInstance3D": 18,
+					"MultiMeshInstance3D": 15,
 					"Node2D": 16,
 					"Node3D": 30,
 					"OptionButton": 5,
@@ -783,7 +783,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 311,
+				"node_count": 308,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -943,9 +943,9 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 43,
-					"MultiMeshInstance3D": 17,
+					"MultiMeshInstance3D": 11,
 					"Node2D": 17,
-					"Node3D": 31,
+					"Node3D": 30,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
@@ -956,7 +956,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 323,
+				"node_count": 316,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1116,7 +1116,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 41,
-					"MultiMeshInstance3D": 18,
+					"MultiMeshInstance3D": 15,
 					"Node2D": 15,
 					"Node3D": 29,
 					"OptionButton": 5,
@@ -1129,7 +1129,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 306,
+				"node_count": 303,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1611,7 +1611,7 @@
 					"Label": 41,
 					"LineEdit": 3,
 					"MeshInstance3D": 32,
-					"MultiMeshInstance3D": 16,
+					"MultiMeshInstance3D": 14,
 					"Node2D": 16,
 					"Node3D": 30,
 					"OptionButton": 5,
@@ -1624,7 +1624,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 309,
+				"node_count": 307,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [
@@ -1783,8 +1783,8 @@
 					"HSlider": 2,
 					"Label": 41,
 					"LineEdit": 3,
-					"MeshInstance3D": 41,
-					"MultiMeshInstance3D": 17,
+					"MeshInstance3D": 43,
+					"MultiMeshInstance3D": 12,
 					"Node2D": 15,
 					"Node3D": 29,
 					"OptionButton": 5,
@@ -1797,7 +1797,7 @@
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 305,
+				"node_count": 302,
 				"tail": {
 					"flip_h": false,
 					"frame_coords": [

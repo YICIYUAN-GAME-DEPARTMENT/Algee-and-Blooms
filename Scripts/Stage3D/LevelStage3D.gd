@@ -40,6 +40,8 @@ var _standees := Standee25DView.new()
 var _hint := Hint3DView.new()
 
 var _act_id := 1
+var _scene_theme := SceneTheme3D.THEME_FOREST_GLADE
+var _semantic: Dictionary = {}
 var _board_origin := Vector2i.ZERO
 var _board_size := Vector2i(8, 8)
 var _spawn_cell := Vector2i.ZERO
@@ -112,43 +114,15 @@ static func find_triggered_pair_index(pairs: Array, event_cell: Vector2i, head: 
 
 
 static func act_visual_preset(act_id: int) -> Dictionary:
-	match clampi(act_id, 1, 4):
-		2:
-			return {
-				"perspective": "elevated",
-				"shadow_tint": Color("#1F2D3A"),
-				"floor_color": Color(0.71, 0.72, 0.73),
-				"wall_color": Color(0.47, 0.50, 0.53),
-				"bg_color": Color(0.11, 0.145, 0.175),
-				"sun_color": Color(1.0, 0.95, 0.84),
-			}
-		3:
-			return {
-				"perspective": "recessed",
-				"shadow_tint": Color("#1B2D36"),
-				"floor_color": Color(0.63, 0.69, 0.71),
-				"wall_color": Color(0.39, 0.46, 0.50),
-				"bg_color": Color(0.085, 0.125, 0.155),
-				"sun_color": Color(0.92, 0.97, 1.0),
-			}
-		4:
-			return {
-				"perspective": "recessed",
-				"shadow_tint": Color("#242E38"),
-				"floor_color": Color(0.76, 0.79, 0.78),
-				"wall_color": Color(0.55, 0.60, 0.62),
-				"bg_color": Color(0.125, 0.155, 0.175),
-				"sun_color": Color(0.98, 0.99, 1.0),
-			}
-		_:
-			return {
-				"perspective": "recessed",
-				"shadow_tint": Color("#2A3328"),
-				"floor_color": Color(0.68, 0.73, 0.62),
-				"wall_color": Color(0.45, 0.49, 0.39),
-				"bg_color": Color(0.10, 0.14, 0.115),
-				"sun_color": Color(1.0, 0.96, 0.87),
-			}
+	return SceneTheme3D.get_theme(SceneTheme3D.default_theme_for_act(act_id), act_id)
+
+
+func get_scene_theme() -> String:
+	return _scene_theme
+
+
+func get_semantic_report() -> Dictionary:
+	return _semantic
 
 
 func setup_stage(config: Dictionary) -> Dictionary:
@@ -172,25 +146,39 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	var seed_salt: int = int(config.get("seed_salt", 1))
 	var special_rules: Dictionary = config.get("special_rules", {})
 	var reduced_motion: bool = bool(config.get("reduced_motion", SettingsManager.reduced_motion))
+	var explicit_theme: String = str(config.get("scene_theme", ""))
+	var topology_kind: String = str(config.get("topology_kind", ""))
+	var tier: String = str(config.get("tier", ""))
+	var is_generated: bool = bool(config.get("is_generated", false))
 
-	var preset := act_visual_preset(_act_id)
-	var perspective: String = str(preset["perspective"])
-	var shadow_tint: Color = preset["shadow_tint"]
-	_dual_cam.set_backdrop_color(preset["bg_color"])
-	_sun.light_color = preset["sun_color"]
+	_scene_theme = SceneTheme3D.resolve_theme_id(_act_id, explicit_theme, topology_kind, seed_salt, tier, is_generated)
+	var theme := SceneTheme3D.get_theme(_scene_theme, _act_id)
+	_semantic = BoardSemanticAnalyzer3D.analyze(config, theme)
+	var render_floor_cells: Array[Vector2i] = _semantic["render_floor_cells"]
+	var active_obstacles: Array[Vector2i] = _semantic["active_prop_obstacles"]
+	var massing_cells: Dictionary = _semantic["massing_cells"]
+	var excluded_flora: Dictionary = _semantic["excluded_flora_set"]
+	var facing_yaws: Dictionary = _semantic["facing_yaws"]
+
+	var perspective: String = str(theme["perspective"])
+	var shadow_tint: Color = theme["shadow_tint"]
+	_dual_cam.set_backdrop_color(theme["bg_color"])
+	_sun.light_color = theme["sun_color"]
 
 	var q_cfg := Stage3DQuality.get_preset_config(SettingsManager.quality_preset)
 	var board_stats := _assembler.assemble(_board_root, {
 		"act_id": _act_id,
+		"theme": theme,
+		"massing_cells": massing_cells,
 		"seed_salt": seed_salt,
-		"floor_cells": floor_cells,
-		"obstacle_cells": obstacle_cells,
+		"floor_cells": render_floor_cells,
+		"obstacle_cells": active_obstacles,
 		"board_origin": _board_origin,
 		"board_size": _board_size,
 		"perspective": perspective,
 		"shadow_tint": shadow_tint,
-		"floor_color": preset["floor_color"],
-		"wall_color": preset["wall_color"],
+		"floor_color": theme["floor_color"],
+		"wall_color": theme["wall_color"],
 		"reduced_motion": reduced_motion,
 		"enable_mist": bool(q_cfg["enable_mist_scroll"]),
 		"skip_default_obstacles": true,
@@ -198,9 +186,10 @@ func setup_stage(config: Dictionary) -> Dictionary:
 
 	var surface_zones: Dictionary = {}
 	var road_stats: Dictionary = {}
-	if _act_id == 2:
+	if bool(theme.get("has_road", false)):
 		road_stats = _road.build(_road_root, {
-			"floor_cells": floor_cells,
+			"theme": theme,
+			"floor_cells": render_floor_cells,
 			"board_origin": _board_origin,
 			"board_size": _board_size,
 			"seed_salt": seed_salt,
@@ -212,10 +201,11 @@ func setup_stage(config: Dictionary) -> Dictionary:
 		_road.dispose(_road_root)
 
 	var water_stats: Dictionary = {}
-	if _act_id == 3:
+	if bool(theme.get("has_water", false)):
 		water_stats = _water.build(_board_root, {
-			"floor_cells": floor_cells,
-			"obstacle_cells": obstacle_cells,
+			"theme": theme,
+			"floor_cells": render_floor_cells,
+			"obstacle_cells": active_obstacles,
 			"board_origin": _board_origin,
 			"board_size": _board_size,
 			"spawn_cell": _spawn_cell,
@@ -228,15 +218,16 @@ func setup_stage(config: Dictionary) -> Dictionary:
 
 	var fracture_stats := _fracture.build(_board_root, {
 		"act_id": _act_id,
+		"theme": theme,
 		"perspective": perspective,
-		"floor_cells": floor_cells,
+		"floor_cells": render_floor_cells,
 		"shadow_tint": shadow_tint,
 		"seed_salt": seed_salt,
 	})
 	_decals.build(_board_root, {
 		"act_id": _act_id,
-		"floor_cells": floor_cells,
-		"obstacle_cells": obstacle_cells,
+		"floor_cells": render_floor_cells,
+		"obstacle_cells": active_obstacles,
 		"spawn_cell": _spawn_cell,
 		"goal_cell": _goal_cell,
 		"seed_salt": seed_salt,
@@ -244,6 +235,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	})
 	_atmosphere.build(self, _board_root, {
 		"act_id": _act_id,
+		"theme": theme,
 		"board_origin": _board_origin,
 		"board_size": _board_size,
 		"seed_salt": seed_salt,
@@ -257,15 +249,19 @@ func setup_stage(config: Dictionary) -> Dictionary:
 
 	var prop_stats := _props.build(_props_root, {
 		"act_id": _act_id,
-		"obstacle_cells": obstacle_cells,
+		"theme": theme,
+		"obstacle_cells": active_obstacles,
 		"surface_zones": surface_zones,
 		"mech_center_set": mech_center_set,
+		"facing_yaws": facing_yaws,
+		"massing_cells": massing_cells,
 		"seed_salt": seed_salt,
 		"shadow_tint": shadow_tint,
 		"low_props_only": bool(special_rules.get("low_props_only", false)),
 	})
 
 	_flora.attach(self, _flora_root, shadow_tint)
+	_flora.set_excluded_cells(excluded_flora)
 	_mech_a1.attach(self, _flora_root, shadow_tint)
 	_mech_a1.setup_pairs(config.get("triggered_blooms", []), config.get("triggered_previews", []))
 
@@ -299,6 +295,11 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	_setup_done = true
 	_last_stats = {
 		"act_id": _act_id,
+		"scene_theme": _scene_theme,
+		"edge_eroded": (_semantic.get("edge_eroded_cells", []) as Array).size(),
+		"void_carved": (_semantic.get("void_carved_cells", []) as Array).size(),
+		"massing_cells": (_semantic.get("massing_cells", {}) as Dictionary).size(),
+		"edge_portals": (_semantic.get("edge_portals", []) as Array).size(),
 		"board": board_stats,
 		"road": road_stats,
 		"water": water_stats,

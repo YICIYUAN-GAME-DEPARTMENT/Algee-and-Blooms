@@ -39,10 +39,13 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	var origin: Vector2i = config.get("board_origin", Vector2i.ZERO)
 	var board_size: Vector2i = config.get("board_size", Vector2i(8, 8))
 	var act_id: int = clampi(int(config.get("act_id", 1)), 1, 4)
+	var theme: Dictionary = config.get("theme", {})
+	var theme_id: String = str(theme.get("id", SceneTheme3D.default_theme_for_act(act_id)))
+	var massing_cells: Dictionary = config.get("massing_cells", {})
 	var shadow_tint: Color = config.get("shadow_tint", Color("#2A3328"))
 	var seed_salt: int = int(config.get("seed_salt", 1))
 
-	_ensure_materials(act_id, shadow_tint)
+	_ensure_materials(act_id, shadow_tint, theme)
 	_container = Node3D.new()
 	_container.name = "OuterTerrainContainer"
 	root.add_child(_container)
@@ -80,22 +83,22 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 
 			var d_board := _chebyshev_dist_to_set(c, floor_set, 5)
 			dist_map[c] = d_board
-			var h := _compute_outer_height(c, act_id, d_board, fg_dist, seed_salt)
+			var h := _compute_outer_height(c, act_id, theme_id, d_board, fg_dist, seed_salt)
 			heights[c] = h
 			if fg_dist > 0:
 				south_fg[c] = true
 
 	_outer_cell_count = heights.size()
 
-	# 2. 构建 100% 数学水密连续网格（每格顶面 + 与更低邻格间的闭合立面）
+	# 2. 构建 100% 数学水密连续网格（外围高度场 + 原语 C 隆起巨构基座，合计 1 DrawCall）
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for c_var: Variant in heights.keys():
 		var c: Vector2i = c_var as Vector2i
 		var h: float = float(heights[c])
 		var d_board: int = int(dist_map[c])
-		var top_col := _top_color_for_cell(c, act_id, d_board, south_fg.has(c), seed_salt)
-		var wall_col := _wall_color_for_act(act_id, d_board)
+		var top_col := _top_color_for_cell(c, act_id, theme_id, theme, d_board, south_fg.has(c), seed_salt)
+		var wall_col := _wall_color_for_theme(act_id, theme)
 		var x0 := float(c.x) - 0.5
 		var x1 := float(c.x) + 0.5
 		var z0 := float(c.y) - 0.5
@@ -114,7 +117,9 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		for nb: Dictionary in neighbors:
 			var nc: Vector2i = c + (nb["dir"] as Vector2i)
 			var nh: float
-			if floor_set.has(nc):
+			if massing_cells.has(nc):
+				nh = float(massing_cells[nc])
+			elif floor_set.has(nc):
 				nh = 0.0
 			elif hole_set.has(nc):
 				nh = -Board3DAssembler.RECESSED_HOLE_DEPTH
@@ -130,6 +135,9 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 				var col := wall_col if floor_set.has(nc) else top_col.darkened(0.14)
 				_add_quad(st, a, b, c_lo, d_lo, nb["n"], col)
 
+	# 2b. 原语 C（正空间隆起巨构基座）：与外围地形合批，0 额外 DrawCall、100% 水密接地
+	_append_massing_pedestals(st, massing_cells, theme, seed_salt)
+
 	var raw_mesh := st.commit()
 	if raw_mesh != null and raw_mesh.get_surface_count() > 0:
 		var smooth_mesh := Board3DAssembler._bake_mesh_uv2_smooth_normals(raw_mesh, false)
@@ -140,8 +148,8 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		terrain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_container.add_child(terrain_node)
 
-	# 3. 外围接地 3D 环景（Act 1 真低模密林树群 / Act 3 地铁钢柱 / Act 4 档案罐剪影）
-	var scenery_count := _build_outer_scenery(act_id, heights, dist_map, south_fg, seed_salt)
+	# 3. 外围接地 3D 环景（按 8 子场景分流）
+	var scenery_count := _build_outer_scenery(act_id, theme_id, heights, dist_map, south_fg, seed_salt)
 
 	# 4. 背景透视层远景底面（Layer 2：确保双相机模式在超宽屏下也拥有无缝远景承托）
 	var center := Board3DAssembler.board_center_world(origin, board_size)
@@ -169,10 +177,19 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	}
 
 
-## 为高架悬空幕构建 38° 透视深渊废城街网、远景下层高架桥与三层立体破败楼群（Layer 2，2 DrawCalls）。
-func build_elevated_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, seed_salt: int) -> void:
+## 为高架悬空幕构建 38° 透视深渊背景（2A 废城街网楼群 / 4B 地下溶洞星尘水渊）。
+func build_elevated_abyss(
+	root: Node3D,
+	origin: Vector2i,
+	board_size: Vector2i,
+	seed_salt: int,
+	theme_id: String = SceneTheme3D.THEME_OVERPASS_DECK
+) -> void:
 	dispose(root)
 	if root == null:
+		return
+	if theme_id == SceneTheme3D.THEME_CORE_SANCTUARY:
+		_build_sanctuary_cavern_abyss(root, origin, board_size, seed_salt)
 		return
 	_container = Node3D.new()
 	_container.name = "OuterTerrainContainer"
@@ -315,7 +332,7 @@ func dispose(root: Node3D = null) -> void:
 			old.queue_free()
 
 
-func _ensure_materials(act_id: int, shadow_tint: Color) -> void:
+func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) -> void:
 	var noise_tex := Stage3DTextures.get_seamless_noise_texture()
 	if _terrain_mat == null:
 		_terrain_mat = ShaderMaterial.new()
@@ -333,6 +350,11 @@ func _ensure_materials(act_id: int, shadow_tint: Color) -> void:
 		})
 	_terrain_mat.set_shader_parameter("act_style", act_id)
 	_terrain_mat.set_shader_parameter("shadow_tint", shadow_tint)
+	var ext_tex := Stage3DTextures.load_optional_texture(str(theme.get("albedo_tex_path", "")))
+	_terrain_mat.set_shader_parameter("use_albedo_tex", ext_tex != null)
+	if ext_tex != null:
+		_terrain_mat.set_shader_parameter("albedo_tex", ext_tex)
+		_terrain_mat.set_shader_parameter("uv_scale", 0.25)
 
 	if _scenery_mat == null:
 		_scenery_mat = Stage3DMToon.make_material({
@@ -350,6 +372,7 @@ func _ensure_materials(act_id: int, shadow_tint: Color) -> void:
 
 func _build_outer_scenery(
 	act_id: int,
+	theme_id: String,
 	heights: Dictionary,
 	dist_map: Dictionary,
 	south_fg: Dictionary,
@@ -358,21 +381,31 @@ func _build_outer_scenery(
 	var glb_path := ""
 	var density := 0.34
 	var min_d := 2
-	match act_id:
-		1:
-			glb_path = Props3DView.GLB_ACT1_TREE_1X1
-			density = 0.42
+	match theme_id:
+		SceneTheme3D.THEME_CITY_STREET:
+			glb_path = Props3DView.GLB_RUINWALL_2X1
+			density = 0.16
 			min_d = 2
-		3:
-			glb_path = Props3DView.GLB_ACT3_STEEL_1X1
-			density = 0.14
-			min_d = 2
-		4:
-			glb_path = Props3DView.GLB_ACT4_SERVER_1X1
-			density = 0.15
+		SceneTheme3D.THEME_GLASS_CONSERVATORY:
+			glb_path = Props3DView.GLB_ACT3_PILLAR_1X1
+			density = 0.16
 			min_d = 2
 		_:
-			return 0
+			match act_id:
+				1:
+					glb_path = Props3DView.GLB_ACT1_TREE_1X1
+					density = 0.42
+					min_d = 2
+				3:
+					glb_path = Props3DView.GLB_ACT3_STEEL_1X1
+					density = 0.14
+					min_d = 2
+				4:
+					glb_path = Props3DView.GLB_ACT4_SERVER_1X1
+					density = 0.15
+					min_d = 2
+				_:
+					return 0
 
 	var placements: Array[Dictionary] = []
 	for c_var: Variant in heights.keys():
@@ -437,7 +470,12 @@ static func _chebyshev_dist_to_set(c: Vector2i, cell_set: Dictionary, max_r: int
 	return max_r + 1
 
 
-static func _compute_outer_height(c: Vector2i, act_id: int, d_board: int, fg_dist: int, seed_salt: int) -> float:
+static func _compute_outer_height(c: Vector2i, act_id: int, theme_id: String, d_board: int, fg_dist: int, seed_salt: int) -> float:
+	if theme_id == SceneTheme3D.THEME_CITY_STREET:
+		# 2B 废弃都市街区：同高度无缝延展的方砖人行道（d<=2），外圈起低矮沿街商铺建筑退线，绝不悬空
+		if fg_dist > 0:
+			return 0.06
+		return 0.08 if d_board <= 2 else (0.96 if d_board == 3 else 1.42)
 	if fg_dist == 1:
 		return 0.14
 	if fg_dist == 2:
@@ -447,38 +485,106 @@ static func _compute_outer_height(c: Vector2i, act_id: int, d_board: int, fg_dis
 	var n := DecorPreset.fbm_value_2d(float(c.x) * 0.22, float(c.y) * 0.22, seed_salt ^ 0x7E12)
 	match act_id:
 		1:
-			# 密林自然起伏林地土坡（远端缓升，边缘略收敛）
 			var hill := (n - 0.35) * 0.65 * float(mini(d_board, 3)) * 0.45
 			return clampf(BASIN_BASE_HEIGHT + hill, 0.92, 1.65)
 		3:
-			# 沉没地铁站厅阶梯高台
 			return BASIN_BASE_HEIGHT if d_board <= 2 else 1.38
 		_:
-			# 第 4 幕地下档案库建筑岩层剖面（1 格白混凝土厚墙 + 外围深岩层顶面）
 			return BASIN_BASE_HEIGHT if d_board <= 1 else 1.26
 
 
-static func _top_color_for_cell(c: Vector2i, act_id: int, d_board: int, is_fg: bool, seed_salt: int) -> Color:
+static func _top_color_for_cell(c: Vector2i, act_id: int, theme_id: String, theme: Dictionary, d_board: int, is_fg: bool, seed_salt: int) -> Color:
 	var n := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xC010)
 	var fade := clampf(1.0 - float(maxi(d_board - 2, 0)) * 0.11, 0.56, 1.0)
+	if theme_id == SceneTheme3D.THEME_CITY_STREET:
+		var base := Color("#6E6B64") if d_board <= 2 else Color("#5E4842")
+		return Color(base.r * fade * (0.95 + n * 0.10), base.g * fade * (0.95 + n * 0.10), base.b * fade * (0.95 + n * 0.10), 1.0)
+	if theme_id == SceneTheme3D.THEME_GLASS_CONSERVATORY:
+		var base := Color("#2E4B40") if d_board <= 2 else Color("#223831")
+		return Color(base.r * fade, base.g * fade, base.b * fade, 1.0)
 	match act_id:
 		1:
-			var base := Color("#3D5236") if not is_fg else Color("#4C5F42")
+			var base: Color = theme.get("outer_fg_color", Color("#4C5F42")) if is_fg else theme.get("outer_top_color", Color("#3D5236"))
 			return Color(base.r * fade * (0.94 + n * 0.12), base.g * fade * (0.94 + n * 0.12), base.b * fade * (0.94 + n * 0.12), 1.0)
 		3:
 			var base := Color("#3E4B52") if d_board <= 2 else Color("#2C3840")
 			return Color(base.r * fade, base.g * fade, base.b * fade, 1.0)
 		_:
-			# 第 4 幕：贴着棋盘的 1 格为洁净白灰混凝土厚墙顶面，外侧自然衔接深暖褐地下岩层剖面（对齐 MAP_Act4！）
 			var base := Color("#6D777A") if d_board <= 1 else Color("#433F3A")
 			return Color(base.r * fade, base.g * fade, base.b * fade, 1.0)
 
 
-static func _wall_color_for_act(act_id: int, _d_board: int) -> Color:
+static func _wall_color_for_theme(act_id: int, theme: Dictionary) -> Color:
+	if theme.has("outer_wall_color"):
+		return theme["outer_wall_color"] as Color
 	match act_id:
 		1: return Color("#4A523F")
 		3: return Color("#3F4E54")
 		_: return Color("#5D666A")
+
+
+static func _append_massing_pedestals(st: SurfaceTool, massing_cells: Dictionary, theme: Dictionary, seed_salt: int) -> void:
+	if massing_cells.is_empty():
+		return
+	var top_base: Color = theme.get("massing_color", Color("#4A5D44"))
+	var wall_base: Color = theme.get("massing_wall_color", top_base.darkened(0.22))
+	for c_var: Variant in massing_cells.keys():
+		var c: Vector2i = c_var as Vector2i
+		var h: float = float(massing_cells[c])
+		var n := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0x4A55)
+		var top_col := Color(top_base.r * (0.94 + n * 0.12), top_base.g * (0.94 + n * 0.12), top_base.b * (0.94 + n * 0.12), 1.0)
+		var x0 := float(c.x) - 0.5; var x1 := float(c.x) + 0.5
+		var z0 := float(c.y) - 0.5; var z1 := float(c.y) + 0.5
+		_add_quad(st, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1), Vector3.UP, top_col)
+		var sides := [
+			{"dir": Vector2i.UP,    "a": Vector3(x1, h, z0), "b": Vector3(x0, h, z0), "n": Vector3.FORWARD},
+			{"dir": Vector2i.DOWN,  "a": Vector3(x0, h, z1), "b": Vector3(x1, h, z1), "n": Vector3.BACK},
+			{"dir": Vector2i.LEFT,  "a": Vector3(x0, h, z0), "b": Vector3(x0, h, z1), "n": Vector3.LEFT},
+			{"dir": Vector2i.RIGHT, "a": Vector3(x1, h, z1), "b": Vector3(x1, h, z0), "n": Vector3.RIGHT},
+		]
+		for nb: Dictionary in sides:
+			var nc: Vector2i = c + (nb["dir"] as Vector2i)
+			var nh: float = float(massing_cells.get(nc, 0.0))
+			if h > nh + 0.008:
+				var a: Vector3 = nb["a"]
+				var b: Vector3 = nb["b"]
+				_add_quad(st, a, b, Vector3(b.x, nh, b.z), Vector3(a.x, nh, a.z), nb["n"], wall_base)
+
+
+## 4B 核心圣殿专属地下溶洞星尘水渊背景（Layer 2，2 DrawCalls）。
+func _build_sanctuary_cavern_abyss(root: Node3D, origin: Vector2i, board_size: Vector2i, seed_salt: int) -> void:
+	_container = Node3D.new()
+	_container.name = "OuterTerrainContainer"
+	root.add_child(_container)
+
+	var center := Board3DAssembler.board_center_world(origin, board_size)
+	var span := maxf(float(maxi(board_size.x, board_size.y)) * 6.0, 92.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x0 := center.x - span * 0.5; var x1 := center.x + span * 0.5
+	var z0 := center.z - span * 0.5; var z1 := center.z + span * 0.5
+	var water_y := -10.5
+	_add_quad(st, Vector3(x0, water_y, z0), Vector3(x1, water_y, z0), Vector3(x1, water_y, z1), Vector3(x0, water_y, z1), Vector3.UP, Color("#0E1C28"))
+	# 幽蓝星尘水光斑点
+	for i in range(42):
+		var hx := DecorPreset.hash_01(i * 13, 7, seed_salt ^ 0x57A8)
+		var hz := DecorPreset.hash_01(i * 23, 11, seed_salt ^ 0x57B9)
+		var px := center.x + (hx - 0.5) * span * 0.55
+		var pz := center.z + (hz - 0.5) * span * 0.55
+		var r := 0.22 + DecorPreset.hash_01(i, 3, seed_salt) * 0.38
+		_add_quad(st, Vector3(px - r, water_y + 0.04, pz - r), Vector3(px + r, water_y + 0.04, pz - r),
+				Vector3(px + r, water_y + 0.04, pz + r), Vector3(px - r, water_y + 0.04, pz + r),
+				Vector3.UP, Color("#2C5E74"))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	var bg_node := MeshInstance3D.new()
+	bg_node.name = "AbyssBackdrop"
+	bg_node.mesh = st.commit()
+	bg_node.material_override = mat
+	bg_node.layers = DualCameraBackdrop3D.LAYER_BACKGROUND
+	bg_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_container.add_child(bg_node)
 
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out_n: Vector3, col: Color) -> void:

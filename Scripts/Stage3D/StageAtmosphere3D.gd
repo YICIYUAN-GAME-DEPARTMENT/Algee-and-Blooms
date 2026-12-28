@@ -36,6 +36,8 @@ func build(host_stage: Node3D, board_root: Node3D, config: Dictionary) -> void:
 		return
 
 	var act_id: int = clampi(int(config.get("act_id", 1)), 1, 4)
+	var theme: Dictionary = config.get("theme", {})
+	var has_shafts: bool = bool(theme.get("has_shafts", act_id == 1 or act_id == 3))
 	var origin: Vector2i = config.get("board_origin", Vector2i.ZERO)
 	var board_size: Vector2i = config.get("board_size", Vector2i(8, 8))
 	var seed_salt: int = int(config.get("seed_salt", 1))
@@ -47,7 +49,7 @@ func build(host_stage: Node3D, board_root: Node3D, config: Dictionary) -> void:
 	board_root.add_child(_container)
 
 	var center := Board3DAssembler.board_center_world(origin, board_size)
-	_build_light_shafts(act_id, center, board_size, seed_salt)
+	_build_light_shafts(act_id, has_shafts, center, board_size, seed_salt)
 	_build_floating_motes(act_id, center, board_size, seed_salt)
 	_build_color_grade_layer(host_stage, act_id)
 
@@ -116,10 +118,10 @@ func dispose(host_stage: Node3D = null, board_root: Node3D = null) -> void:
 			old_g.free()
 
 
-func _build_light_shafts(act_id: int, center: Vector3, board_size: Vector2i, seed_salt: int) -> void:
-	if act_id != 1 and act_id != 3:
+func _build_light_shafts(act_id: int, has_shafts: bool, center: Vector3, board_size: Vector2i, seed_salt: int) -> void:
+	if not has_shafts:
 		return
-	var col := Color(1.0, 0.94, 0.72, 0.085) if act_id == 1 else Color(0.70, 0.92, 0.98, 0.075)
+	var col := Color(1.0, 0.94, 0.72, 0.085) if act_id == 1 else (Color(0.70, 0.92, 0.98, 0.075) if act_id == 3 else Color(0.76, 0.94, 1.0, 0.082))
 	var col_top := Color(col.r, col.g, col.b, col.a * 1.15)
 	var col_bot := Color(col.r, col.g, col.b, 0.0)
 

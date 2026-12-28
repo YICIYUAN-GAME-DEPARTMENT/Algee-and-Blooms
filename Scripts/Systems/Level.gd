@@ -31,6 +31,8 @@ extends Node2D
 @export var level_name: String = "关卡"
 @export var map_size: Vector2i = Vector2i(32, 32)
 @export_range(1, 4) var act_id: int = 1
+## V3 Phase 4 子场景主题（auto = 手工关走 act_id 默认子场景；随机关按拓扑与种子智能匹配）
+@export_enum("auto", "forest_glade", "forest_creek", "overpass_deck", "city_street", "sunken_metro", "glass_conservatory", "archive_hall", "core_sanctuary") var scene_theme: String = "auto"
 ## 花枝树状选关节点角色：main_tutorial（线性主干）/ branch（自由支线）/ finale（章末收束）
 @export_enum("main_tutorial", "branch", "finale") var node_role: String = "branch"
 ## 同章前置关卡 level_id 列表（留空 = 本章开放即玩）
@@ -954,8 +956,13 @@ func _init_v3_stage() -> void:
 		move_child(_stage3d, 0)
 	var stage_cfg := {
 		"act_id": act_id,
+		"scene_theme": "" if generated_active else scene_theme,
+		"is_generated": generated_active,
+		"topology_kind": SceneTheme3D.extract_topology_kind(GameManager.generated_template_id, GameManager.generated_tags) if generated_active else "",
+		"tier": GameManager.generated_tier if generated_active else "",
 		"floor_cells": floor_cells,
 		"obstacle_cells": obstacle_cells,
+		"wilting_cells": _initial_wilting_cells,
 		"board_origin": _board_origin,
 		"board_size": _board_size,
 		"spawn_cell": _spawn.cell if _spawn != null else Vector2i.ZERO,

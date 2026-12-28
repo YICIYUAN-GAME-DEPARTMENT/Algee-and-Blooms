@@ -6,6 +6,9 @@ render_mode cull_back, diffuse_toon, specular_disabled, ambient_light_disabled;
 
 uniform sampler2D road_sdf_tex : filter_linear;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
+uniform bool use_albedo_tex = false;
+uniform float uv_scale = 0.5;
 uniform vec2 sdf_origin_world = vec2(-1.5, -1.5);
 uniform vec2 sdf_size_world = vec2(12.0, 12.0);
 uniform float road_max_dist = 4.0;
@@ -45,6 +48,9 @@ void fragment() {
 	}
 
 	vec3 col = asphalt_color.rgb * (0.94 + (n_fine.b - 0.5) * 0.12);
+	if (use_albedo_tex) {
+		col *= texture(albedo_tex, v_world_pos.xz * uv_scale).rgb;
+	}
 	// 细微车辙暗带
 	float track = exp(-pow((d - road_half_width * 0.48) * 3.8, 2.0));
 	col *= (1.0 - track * 0.09);

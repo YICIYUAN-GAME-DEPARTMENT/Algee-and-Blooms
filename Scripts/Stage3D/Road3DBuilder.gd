@@ -98,12 +98,13 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	var seed_salt: int = int(config.get("seed_salt", 1))
 	var special_rules: Dictionary = config.get("special_rules", {})
 	var shadow_tint: Color = config.get("shadow_tint", Color("#1F2D3A"))
+	var theme: Dictionary = config.get("theme", {})
 
 	var layout := compute_road_layout(floor_cells, origin, board_size, seed_salt, special_rules)
 	if not bool(layout.get("enabled", false)):
 		return layout
 
-	_ensure_materials(shadow_tint)
+	_ensure_materials(shadow_tint, theme)
 	var pts: PackedVector2Array = layout["points"]
 	var arc_s: PackedFloat32Array = layout["arc_lengths"]
 	var half_w: float = float(layout["half_width"])
@@ -164,13 +165,18 @@ func dispose(root: Node3D) -> void:
 			ch.queue_free()
 
 
-func _ensure_materials(shadow_tint: Color) -> void:
+func _ensure_materials(shadow_tint: Color, theme: Dictionary = {}) -> void:
 	var noise_tex := Stage3DTextures.get_seamless_noise_texture()
 	if _asphalt_mat == null:
 		_asphalt_mat = ShaderMaterial.new()
 		_asphalt_mat.shader = ROAD_SDF_SHADER
 		_asphalt_mat.set_shader_parameter("noise_tex", noise_tex)
 	_asphalt_mat.set_shader_parameter("shadow_tint", shadow_tint)
+	var ext_road := Stage3DTextures.load_optional_texture(str(theme.get("road_albedo_tex_path", "")))
+	_asphalt_mat.set_shader_parameter("use_albedo_tex", ext_road != null)
+	if ext_road != null:
+		_asphalt_mat.set_shader_parameter("albedo_tex", ext_road)
+		_asphalt_mat.set_shader_parameter("uv_scale", 0.35)
 
 	if _curb_mat == null:
 		_curb_mat = Stage3DMToon.make_material({

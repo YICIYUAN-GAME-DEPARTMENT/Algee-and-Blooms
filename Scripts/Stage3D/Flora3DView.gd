@@ -44,6 +44,11 @@ var _core_entries: Array[Dictionary] = []
 var _last_intact_count := 0
 var _last_wilted_count := 0
 var _idle_time := 0.0
+var _excluded_cells: Dictionary = {}
+
+
+func set_excluded_cells(excluded: Dictionary) -> void:
+	_excluded_cells = excluded.duplicate()
 
 
 func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
@@ -88,12 +93,24 @@ func sync_mechanisms(
 	reduced_motion: bool
 ) -> void:
 	_reduced_motion = reduced_motion
-	_fill_mmi(_range_mmi, future_cells, 0.005, 1.0, false)
-	_fill_mmi(_next_mmi, next_cells, 0.0, 1.08 if is_urgent else 1.0, true)
+	var filtered_future := _filter_excluded(future_cells)
+	var filtered_next := _filter_excluded(next_cells)
+	_fill_mmi(_range_mmi, filtered_future, 0.005, 1.0, false)
+	_fill_mmi(_next_mmi, filtered_next, 0.0, 1.08 if is_urgent else 1.0, true)
 	var empty_u: Array[Vector2i] = []
-	_fill_mmi(_urgent_halo_mmi, next_cells if is_urgent else empty_u, 0.015, 0.96, false)
+	_fill_mmi(_urgent_halo_mmi, filtered_next if is_urgent else empty_u, 0.015, 0.96, false)
 	_fill_mmi(_claimed_mmi, claimed_cells, 0.0, 1.0, true)
 	sync_urgency(is_urgent, reduced_motion)
+
+
+func _filter_excluded(cells: Array[Vector2i]) -> Array[Vector2i]:
+	if _excluded_cells.is_empty():
+		return cells
+	var out: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not _excluded_cells.has(c):
+			out.append(c)
+	return out
 
 
 ## 休眠花核露珠轻柔公转（减少动效时完全静止）。
@@ -306,6 +323,10 @@ func _ensure_materials() -> void:
 		})
 	else:
 		Stage3DMToon.set_shade_tint(_bud_mat, _shadow_tint)
+
+	var petal_tex := Stage3DTextures.load_optional_texture(SceneTheme3D.TEX_BRUSH_PETAL)
+	Stage3DMToon.set_surface_textures(_flora_mat, petal_tex, petal_tex)
+	Stage3DMToon.set_surface_textures(_bud_mat, petal_tex, petal_tex)
 
 	if _range_mat == null:
 		_range_mat = Stage3DMToon.make_material({

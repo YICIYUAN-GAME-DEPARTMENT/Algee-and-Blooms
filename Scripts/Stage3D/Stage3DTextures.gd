@@ -10,7 +10,7 @@ extends RefCounted
 ##     3. 128×128 灰模三通道结构占位图（R=AO / G=棱边曲率磨白 / B=顶底接地渐变）。
 ## 不负责：
 ##   · 外部贴图导入或玩法数据。
-## 对外入口：get_seamless_noise_texture / get_charlie_box_normal_texture / get_default_prop_struct_texture / clear_cache
+## 对外入口：get_seamless_noise_texture / get_charlie_box_normal_texture / get_default_prop_struct_texture / load_optional_texture / clear_cache
 ## ============================================================================
 
 static var _cache: Dictionary = {}
@@ -81,6 +81,21 @@ static func get_default_prop_struct_texture() -> ImageTexture:
 	var tex := ImageTexture.create_from_image(img)
 	_cache["prop_struct"] = tex
 	return tex
+
+
+## 安全按需加载外部水彩贴图 / MatCap（不存在时缓存缺失态并返回 null，由着色器自动回退程序化底纹）。
+static func load_optional_texture(res_path: String) -> Texture2D:
+	if res_path.is_empty():
+		return null
+	var cache_key := "ext:" + res_path
+	if _cache.has(cache_key):
+		return _cache[cache_key] as Texture2D
+	if not ResourceLoader.exists(res_path):
+		_cache[cache_key] = null
+		return null
+	var loaded := load(res_path) as Texture2D
+	_cache[cache_key] = loaded
+	return loaded
 
 
 static func clear_cache() -> void:

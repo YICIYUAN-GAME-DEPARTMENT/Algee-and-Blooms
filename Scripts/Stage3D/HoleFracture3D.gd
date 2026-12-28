@@ -144,6 +144,8 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 		return {"fracture_edges": 0, "pit_cells": 0}
 
 	var act_id: int = clampi(int(config.get("act_id", 2)), 1, 4)
+	var theme: Dictionary = config.get("theme", {})
+	var pit_style: String = str(theme.get("pit_style", ""))
 	var perspective: String = str(config.get("perspective", "elevated" if act_id == 2 else "recessed"))
 	var shadow_tint: Color = config.get("shadow_tint", Color("#1F2D3A"))
 	var seed_salt: int = int(config.get("seed_salt", 1))
@@ -172,11 +174,11 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 		rim_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_container.add_child(rim_node)
 
-	# 2. 内部坑洞立体洞底深景（合批 1 DrawCall，48° 俯视清晰可见下水道/铁轨/树根/机房）
+	# 2. 内部坑洞立体洞底深景（合批 1 DrawCall，支持 8 子场景专属洞底语义）
 	if not hole_cells.is_empty():
 		var st_pit := SurfaceTool.new()
 		st_pit.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_append_pit_interiors(st_pit, hole_cells, act_id, seed_salt)
+		_append_pit_interiors(st_pit, hole_cells, act_id, seed_salt, pit_style)
 		var pit_mesh := st_pit.commit()
 		if pit_mesh != null and pit_mesh.get_surface_count() > 0:
 			var pit_node := MeshInstance3D.new()
@@ -342,19 +344,27 @@ func _append_wall_sculpt_reliefs(
 			p += step
 
 
-## 4 幕内部坑洞立体洞底深景：48° 俯视清晰呈现地下下水道/铁轨/古树根穴/地下电缆桥架。
+## 4 幕 / 8 子场景内部坑洞立体洞底深景。
 func _append_pit_interiors(
 	st: SurfaceTool,
 	hole_cells: Array[Vector2i],
 	act_id: int,
-	seed_salt: int
+	seed_salt: int,
+	pit_style: String = ""
 ) -> void:
-	var pit_y := -0.78 if act_id == 2 else -0.96
+	var resolved_style := pit_style
+	if resolved_style.is_empty():
+		match act_id:
+			1: resolved_style = "root_hollow"
+			2: resolved_style = "abyss_fracture"
+			3: resolved_style = "metro_rails"
+			_: resolved_style = "cable_trench"
+	var pit_y := -0.52 if resolved_style in ["root_hollow", "creek_basin", "irrigation_basin", "utility_pit"] else (-0.78 if resolved_style == "abyss_fracture" else -0.96)
 	var hole_set: Dictionary = {}
 	for hc: Vector2i in hole_cells:
 		hole_set[hc] = true
 
-	var floor_col := _pit_floor_color(act_id)
+	var floor_col := _pit_floor_color(act_id, resolved_style)
 	# 1. 洞底承托深色底面
 	for c: Vector2i in hole_cells:
 		var x0 := float(c.x) - 0.52
@@ -365,41 +375,47 @@ func _append_pit_interiors(
 		_add_quad_colored(st, Vector3(x0, pit_y, z0), Vector3(x1, pit_y, z0), Vector3(x1, pit_y, z1), Vector3(x0, pit_y, z1),
 				Vector3.UP, Color(floor_col.r * shade, floor_col.g * shade, floor_col.b * shade, 1.0))
 
-	# 2. 分幕核心洞底立体结构物
+	# 2. 子场景核心洞底立体结构物
 	for i in range(hole_cells.size()):
 		var c := hole_cells[i]
 		var wx := float(c.x)
 		var wz := float(c.y)
 		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xD244)
-		match act_id:
-			2:
-				# 第 2 幕高架洞底：巨型水平混凝土下水道管 + 碎落混凝土板 + 暗水沟槽
+		match resolved_style:
+			"creek_basin", "irrigation_basin":
+				# 1B 浅溪潭 / 3B 浅灌溉水池：青蓝浅水面 + 鹅卵石 / 碎瓷片
+				var water_c := Color("#3E7B82") if resolved_style == "creek_basin" else Color("#366C70")
+				_add_quad_colored(st, Vector3(wx - 0.48, pit_y + 0.12, wz - 0.48), Vector3(wx + 0.48, pit_y + 0.12, wz - 0.48),
+						Vector3(wx + 0.48, pit_y + 0.12, wz + 0.48), Vector3(wx - 0.48, pit_y + 0.12, wz + 0.48), Vector3.UP, water_c)
+				if h < 0.65:
+					_add_colored_box(st, Vector3(wx + (h - 0.3) * 0.35, pit_y + 0.11, wz), Vector3(0.24, 0.12, 0.22), Color("#6D7469"))
+			"cavern_stardust":
+				# 4B 圣殿星尘水渊天井：幽蓝深水 + 淡青星尘微光点
+				if h < 0.55:
+					_add_quad_colored(st, Vector3(wx - 0.14, pit_y + 0.04, wz - 0.14), Vector3(wx + 0.14, pit_y + 0.04, wz - 0.14),
+							Vector3(wx + 0.14, pit_y + 0.04, wz + 0.14), Vector3(wx - 0.14, pit_y + 0.04, wz + 0.14), Vector3.UP, Color("#49A8BE"))
+			"abyss_fracture", "utility_pit":
 				if (c.y % 2 == 0) or not hole_set.has(c + Vector2i.UP):
 					_add_cylinder_x(st, Vector3(wx, pit_y + 0.24, wz), 0.24, 1.02, Color("#4D5659"))
-					# 管道箍环
 					_add_cylinder_x(st, Vector3(wx - 0.36, pit_y + 0.24, wz), 0.27, 0.10, Color("#3B4346"))
 				else:
-					# 洞底碎桥板与暗水积液反光条
 					_add_colored_box(st, Vector3(wx - 0.12, pit_y + 0.10, wz + 0.08), Vector3(0.54, 0.14, 0.42), Color("#585E60"))
 					_add_colored_box(st, Vector3(wx + 0.18, pit_y + 0.05, wz - 0.18), Vector3(0.32, 0.08, 0.28), Color("#636869"))
 					_add_quad_colored(st, Vector3(wx - 0.42, pit_y + 0.015, wz - 0.42), Vector3(wx + 0.42, pit_y + 0.015, wz - 0.42),
 							Vector3(wx + 0.42, pit_y + 0.015, wz + 0.42), Vector3(wx - 0.42, pit_y + 0.015, wz + 0.42),
 							Vector3.UP, Color("#243A44"))
-			3:
-				# 第 3 幕地铁洞底：下层铁轨双钢轨 + 暗褐枕木 + 湿润暗槽
+			"metro_rails":
 				for rail_z: float in [-0.26, 0.26]:
 					_add_colored_box(st, Vector3(wx, pit_y + 0.09, wz + rail_z), Vector3(1.02, 0.06, 0.06), Color("#6B7275"))
 				for sl_x: float in [-0.30, 0.05, 0.38]:
 					_add_colored_box(st, Vector3(wx + sl_x, pit_y + 0.03, wz), Vector3(0.12, 0.05, 0.78), Color("#463930"))
-			4:
-				# 第 4 幕档案库洞底：暗色金属电缆桥架 + 淡青待机导管条
+			"cable_trench":
 				_add_colored_box(st, Vector3(wx, pit_y + 0.08, wz - 0.22), Vector3(1.02, 0.08, 0.20), Color("#3B464D"))
 				_add_colored_box(st, Vector3(wx, pit_y + 0.08, wz + 0.22), Vector3(1.02, 0.08, 0.20), Color("#3B464D"))
 				_add_colored_box(st, Vector3(wx, pit_y + 0.125, wz - 0.22), Vector3(1.02, 0.02, 0.045), Color("#4698A8"))
 				if h < 0.6:
 					_add_colored_box(st, Vector3(wx, pit_y + 0.04, wz), Vector3(0.24, 0.05, 0.88), Color("#49555C"))
 			_:
-				# 第 1 幕密林洞底：盘结古树粗根 + 苔石
 				_add_rod(st, Vector3(wx - 0.46, pit_y + 0.14, wz - 0.28), Vector3(wx + 0.46, pit_y + 0.10, wz + 0.26), 0.075, Color("#4D3E31"))
 				if h < 0.65:
 					_add_colored_box(st, Vector3(wx + 0.12, pit_y + 0.14, wz - 0.10), Vector3(0.38, 0.24, 0.34), Color("#455442"))
@@ -413,7 +429,12 @@ static func _lip_color_for_act(act_id: int) -> Color:
 		_: return Color("#636768")
 
 
-static func _pit_floor_color(act_id: int) -> Color:
+static func _pit_floor_color(act_id: int, pit_style: String = "") -> Color:
+	match pit_style:
+		"creek_basin": return Color("#2A4B4F")
+		"irrigation_basin": return Color("#264446")
+		"cavern_stardust": return Color("#0D1C28")
+		"utility_pit": return Color("#2D3338")
 	match act_id:
 		1: return Color("#1E2820")
 		3: return Color("#1A262E")

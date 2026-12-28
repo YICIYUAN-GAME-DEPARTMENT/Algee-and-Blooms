@@ -9,7 +9,7 @@ extends RefCounted
 ##   · 集中管理 4 幕冷暖阴影色板（_ShadeColor）与描边线宽阶梯（希望管道 > 障碍/花 > 嫩芽）。
 ## 不负责：
 ##   · 网格生成或玩法逻辑。
-## 对外入口：make_material / set_sway / set_base_color / set_shade_tint / shade_color_from_tint
+## 对外入口：make_material / set_sway / set_base_color / set_shade_tint / set_surface_textures / shade_color_from_tint / make_outline_pass
 ## ============================================================================
 
 const MTOON_SURFACE_SHADER := preload("res://Resources/Shaders/V3/mtoon_v3.gdshader")
@@ -68,6 +68,17 @@ static func make_material(cfg: Dictionary = {}) -> ShaderMaterial:
 	mat.set_shader_parameter("_ShadingGradeRate", shading_grade_rate)
 	if cfg.has("shading_grade_tex") and cfg["shading_grade_tex"] != null:
 		mat.set_shader_parameter("_ShadingGradeTexture", cfg["shading_grade_tex"])
+	if cfg.has("main_tex") and cfg["main_tex"] != null:
+		mat.set_shader_parameter("_MainTex", cfg["main_tex"])
+	if cfg.has("main_tex_st"):
+		mat.set_shader_parameter("_MainTex_ST", cfg["main_tex_st"])
+	if cfg.has("shade_tex") and cfg["shade_tex"] != null:
+		mat.set_shader_parameter("_ShadeTexture", cfg["shade_tex"])
+	if cfg.has("matcap_tex") and cfg["matcap_tex"] != null:
+		mat.set_shader_parameter("_SphereAdd", cfg["matcap_tex"])
+		mat.set_shader_parameter("_MatcapColor", cfg.get("matcap_color", Color(0.22, 0.32, 0.35, 1.0)))
+	elif cfg.has("matcap_color"):
+		mat.set_shader_parameter("_MatcapColor", cfg["matcap_color"])
 	mat.set_shader_parameter("_RimColor", rim_col)
 	mat.set_shader_parameter("_RimFresnelPower", rim_power)
 	mat.set_shader_parameter("_RimLightingMix", rim_mix)
@@ -134,6 +145,25 @@ static func set_shade_tint(mat: ShaderMaterial, shadow_tint: Color) -> void:
 	var np := mat.next_pass as ShaderMaterial
 	if np != null:
 		np.set_shader_parameter("_ShadeColor", sc)
+
+
+## 热切换 MToon 主纹理 / 阴影纹理 / 水彩玻璃 MatCap 槽位（传 null 则自动清空回退纯色）。
+static func set_surface_textures(
+	mat: ShaderMaterial,
+	main_tex: Texture2D,
+	shade_tex: Texture2D = null,
+	matcap_tex: Texture2D = null,
+	matcap_color: Color = Color(0.0, 0.0, 0.0, 1.0)
+) -> void:
+	if mat == null:
+		return
+	mat.set_shader_parameter("_MainTex", main_tex)
+	mat.set_shader_parameter("_ShadeTexture", shade_tex if shade_tex != null else main_tex)
+	mat.set_shader_parameter("_SphereAdd", matcap_tex)
+	mat.set_shader_parameter("_MatcapColor", matcap_color if matcap_tex != null else Color(0.0, 0.0, 0.0, 1.0))
+	var np := mat.next_pass as ShaderMaterial
+	if np != null:
+		np.set_shader_parameter("_MainTex", main_tex)
 
 
 ## 构造独立的真 MToon Screen-Space 描边 pass（供地形壳体 / 3D 管道挂作 next_pass）。
