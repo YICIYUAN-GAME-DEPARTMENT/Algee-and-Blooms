@@ -228,11 +228,15 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 
 	# 2b. 原语 C（正空间隆起巨构基座）：与外围地形合批，0 额外 DrawCall、100% 水密接地
 	_append_massing_pedestals(st, massing_cells, theme, seed_salt)
-	# 2c. 1B 溪谷远景 / 2B 街区沿街商铺 + 远景玻璃温室穹顶（0 额外 DrawCall）
+	# 2c. 1B 溪谷 / 2B 街区 / 3A 地铁隧道口 / 3B 玻璃温室穹顶与档案库入口（0 额外 DrawCall）
 	if is_creek:
 		_append_creek_foreshadow_overpass(st, origin, board_size, heights, creek_cells, seed_salt)
 	elif is_street:
 		_append_city_street_context(st, origin, board_size, street_road_cells, south_fg, dist_map, seed_salt)
+	elif theme_id == SceneTheme3D.THEME_SUNKEN_METRO:
+		_append_sunken_metro_context(st, origin, board_size)
+	elif theme_id == SceneTheme3D.THEME_GLASS_CONSERVATORY:
+		_append_glass_conservatory_context(st, origin, board_size)
 
 	var raw_mesh := st.commit()
 	if raw_mesh != null and raw_mesh.get_surface_count() > 0:
@@ -463,7 +467,8 @@ func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) 
 	_terrain_mat.set_shader_parameter("use_albedo_tex", ext_tex != null)
 	if ext_tex != null:
 		_terrain_mat.set_shader_parameter("albedo_tex", ext_tex)
-		_terrain_mat.set_shader_parameter("uv_scale", 0.20)
+		_terrain_mat.set_shader_parameter("uv_scale", 0.14 if act_id >= 3 else 0.20)
+		_terrain_mat.set_shader_parameter("albedo_tex_strength", 0.45 if act_id >= 3 else 0.85)
 
 	if _scenery_mat == null:
 		_scenery_mat = Stage3DMToon.make_material({
@@ -497,8 +502,8 @@ func _build_outer_scenery(
 			density = 0.22
 			min_d = 1
 		SceneTheme3D.THEME_GLASS_CONSERVATORY:
-			glb_path = Props3DView.GLB_ACT3_PILLAR_1X1
-			density = 0.16
+			glb_path = Props3DView.GLB_ACT1_TREE_1X1
+			density = 0.28
 			min_d = 2
 		_:
 			match act_id:
@@ -836,6 +841,71 @@ static func _append_city_street_context(
 	_add_box_colored(st, Vector3(board_cx, 2.15, dome_z), Vector3(1.5, 0.38, 1.2), glass_col.lightened(0.14))
 	for rx: float in [-1.6, -0.8, 0.0, 0.8, 1.6]:
 		_add_box_colored(st, Vector3(board_cx + rx, 0.62, dome_z + 1.12), Vector3(0.10, 1.24, 0.08), iron_col)
+
+
+## 3A 沉没地铁站北壁：漆黑拱形隧道洞口 + 混凝土拱圈包边 + 站台工字钢立柱与锈蚀横梁（呼应 ARTBOOK_3A）。
+static func _append_sunken_metro_context(st: SurfaceTool, origin: Vector2i, board_size: Vector2i) -> void:
+	var board_cx := float(origin.x) + float(maxi(board_size.x, 1)) * 0.5 - 0.5
+	var wall_z := float(origin.y) - 1.35
+	var arch_concrete := Color("#546268")
+	var rust_steel := Color("#5D4E46")
+	var void_col := Color("#0B1115")
+
+	# 右偏拱形地铁隧道入口（避开顶栏标题视觉中心）
+	var tx := board_cx + float(board_size.x) * 0.18
+	_add_box_colored(st, Vector3(tx, 1.35, wall_z - 0.35), Vector3(2.8, 1.85, 0.65), arch_concrete)
+	_add_box_colored(st, Vector3(tx, 1.28, wall_z + 0.01), Vector3(2.1, 1.50, 0.08), void_col)
+	_add_box_colored(st, Vector3(tx, 2.12, wall_z + 0.04), Vector3(2.6, 0.24, 0.18), arch_concrete.lightened(0.08))
+	_add_box_colored(st, Vector3(tx, 2.34, wall_z - 0.18), Vector3(3.1, 0.22, 0.90), arch_concrete)
+
+	# 沿北壁等距排列的生锈工字钢站厅立柱与顶梁
+	var span_w := maxi(board_size.x, 6)
+	var step := 3
+	var x := origin.x + 1
+	while x < origin.x + span_w - 1:
+		if absf(float(x) - tx) > 1.8:
+			_add_box_colored(st, Vector3(float(x), 1.55, wall_z + 0.18), Vector3(0.24, 1.75, 0.22), rust_steel)
+			_add_box_colored(st, Vector3(float(x), 2.38, wall_z + 0.02), Vector3(0.28, 0.18, 0.72), rust_steel.lightened(0.08))
+		x += step
+	# 顶部锈蚀钢桁横梁（抬至隧道拱顶之上，绝不横切遮挡洞口）
+	_add_box_colored(st, Vector3(board_cx, 2.58, wall_z + 0.12), Vector3(float(span_w) + 1.0, 0.14, 0.18), rust_steel)
+
+
+## 3B 坍塌玻璃温室北/侧高台：墨绿铁艺弧形玻璃墙骨 + 相邻穹顶剪影 + 第 4 幕洁白地下档案库入口预告（呼应 ARTBOOK_3B）。
+static func _append_glass_conservatory_context(st: SurfaceTool, origin: Vector2i, board_size: Vector2i) -> void:
+	var board_cx := float(origin.x) + float(maxi(board_size.x, 1)) * 0.5 - 0.5
+	var wall_z := float(origin.y) - 2.1
+	var iron_col := Color("#2B483E")
+	var glass_col := Color("#74A29F")
+	var vine_col := Color("#3E623D")
+	var archive_white := Color("#C9D3D4")
+	var archive_door := Color("#233238")
+	var span_w := float(maxi(board_size.x, 6))
+
+	# 1. 北壁两侧墨绿铁艺玻璃温室墙框架
+	for side: float in [-1.0, 1.0]:
+		var sx := board_cx + side * (span_w * 0.34)
+		_add_box_colored(st, Vector3(sx, 1.32, wall_z), Vector3(span_w * 0.36, 1.28, 0.18), glass_col)
+		_add_box_colored(st, Vector3(sx, 1.98, wall_z), Vector3(span_w * 0.38, 0.12, 0.24), iron_col)
+		_add_box_colored(st, Vector3(sx, 0.72, wall_z), Vector3(span_w * 0.38, 0.16, 0.26), iron_col)
+		for k in range(-1, 2):
+			_add_box_colored(st, Vector3(sx + float(k) * (span_w * 0.11), 1.34, wall_z + 0.08), Vector3(0.09, 1.32, 0.10), iron_col)
+		# 攀附绿藤
+		_add_box_colored(st, Vector3(sx + side * 0.45, 1.56, wall_z + 0.14), Vector3(0.42, 0.34, 0.08), vine_col)
+
+	# 2. 北壁中央泥土断面中的第 4 幕洁白地下档案库入口门框（预告第 4 幕！）
+	var ex := board_cx
+	_add_box_colored(st, Vector3(ex, 1.30, wall_z - 0.10), Vector3(2.2, 1.28, 0.65), archive_white)
+	_add_box_colored(st, Vector3(ex, 1.98, wall_z + 0.05), Vector3(2.4, 0.18, 0.85), archive_white.darkened(0.08))
+	_add_box_colored(st, Vector3(ex, 1.18, wall_z + 0.24), Vector3(1.22, 0.98, 0.06), archive_door)
+	_add_box_colored(st, Vector3(ex - 0.76, 1.20, wall_z + 0.25), Vector3(0.08, 0.24, 0.04), Color("#45D8E8"))
+	_add_box_colored(st, Vector3(ex + 0.76, 1.20, wall_z + 0.25), Vector3(0.08, 0.24, 0.04), Color("#45D8E8"))
+
+	# 3. 东北侧外围相邻玻璃穹顶剪影
+	var dx := board_cx + span_w * 0.46
+	var dz := wall_z - 1.5
+	_add_box_colored(st, Vector3(dx, 1.95, dz), Vector3(2.6, 0.95, 1.6), glass_col.darkened(0.08))
+	_add_box_colored(st, Vector3(dx, 2.48, dz), Vector3(1.6, 0.42, 1.1), glass_col)
 
 
 static func _add_box_colored(st: SurfaceTool, center: Vector3, size: Vector3, col: Color) -> void:

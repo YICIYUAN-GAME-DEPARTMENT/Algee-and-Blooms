@@ -386,16 +386,23 @@ func _append_pit_interiors(
 		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xD244)
 		match resolved_style:
 			"creek_basin", "irrigation_basin":
-				# 1B 浅溪潭 / 3B 浅灌溉水池：青蓝浅水面 + 白沫浪纹 + 鹅卵石 + 跨潭枯木
-				var water_c := Color("#4CA4A8") if resolved_style == "creek_basin" else Color("#366C70")
+				# 1B 浅溪潭 / 3B 浅灌溉水池：青蓝浅水面 + 白沫/碎玻璃反光片 + 鹅卵石 + 跨潭枯木
+				var water_c := Color("#4CA4A8") if resolved_style == "creek_basin" else Color("#3E7B7F")
 				_add_quad_colored(st, Vector3(wx - 0.48, pit_y + 0.12, wz - 0.48), Vector3(wx + 0.48, pit_y + 0.12, wz - 0.48),
 						Vector3(wx + 0.48, pit_y + 0.12, wz + 0.48), Vector3(wx - 0.48, pit_y + 0.12, wz + 0.48), Vector3.UP, water_c)
 				if resolved_style == "creek_basin":
-					# 溪水泡沫条与圆润河卵石
 					_add_quad_colored(st, Vector3(wx - 0.34, pit_y + 0.135, wz - 0.08), Vector3(wx + 0.34, pit_y + 0.135, wz - 0.08),
 							Vector3(wx + 0.30, pit_y + 0.135, wz + 0.04), Vector3(wx - 0.30, pit_y + 0.135, wz + 0.04), Vector3.UP, Color("#D6F0EE"))
 					if hole_set.has(c + Vector2i(1, 0)) and h < 0.45:
 						_add_rod(st, Vector3(wx - 0.44, pit_y + 0.26, wz - 0.16), Vector3(wx + 0.56, pit_y + 0.24, wz + 0.18), 0.085, Color("#5A4633"))
+				else:
+					# 3B 温室浅灌溉池：碎玻璃青白反光片与苔砖边
+					if h < 0.65:
+						_add_quad_colored(st, Vector3(wx - 0.22 + h * 0.2, pit_y + 0.135, wz - 0.16),
+								Vector3(wx + 0.06 + h * 0.2, pit_y + 0.135, wz - 0.10),
+								Vector3(wx + 0.02 + h * 0.2, pit_y + 0.135, wz + 0.12),
+								Vector3(wx - 0.26 + h * 0.2, pit_y + 0.135, wz + 0.04), Vector3.UP, Color("#BCE3E5"))
+					_add_colored_box(st, Vector3(wx, pit_y + 0.14, wz - 0.42), Vector3(0.92, 0.10, 0.12), Color("#6E4E44"))
 				if h < 0.65:
 					_add_colored_box(st, Vector3(wx + (h - 0.3) * 0.35, pit_y + 0.11, wz + 0.18), Vector3(0.24, 0.12, 0.22), Color("#747D72"))
 			"cavern_stardust":
@@ -418,6 +425,11 @@ func _append_pit_interiors(
 					_add_colored_box(st, Vector3(wx, pit_y + 0.09, wz + rail_z), Vector3(1.02, 0.06, 0.06), Color("#6B7275"))
 				for sl_x: float in [-0.30, 0.05, 0.38]:
 					_add_colored_box(st, Vector3(wx + sl_x, pit_y + 0.03, wz), Vector3(0.12, 0.05, 0.78), Color("#463930"))
+				# 长条铁轨井中段跨挂锈蚀钢制换乘天桥横梁（呼应 ARTBOOK_3A）
+				if hole_set.has(c + Vector2i(0, -1)) and hole_set.has(c + Vector2i(0, 1)) and absi(c.x) % 3 == 0:
+					_add_colored_box(st, Vector3(wx, pit_y + 0.52, wz), Vector3(0.68, 0.10, 1.04), Color("#4E5A60"))
+					_add_colored_box(st, Vector3(wx - 0.32, pit_y + 0.68, wz), Vector3(0.06, 0.24, 1.04), Color("#6B5243"))
+					_add_colored_box(st, Vector3(wx + 0.32, pit_y + 0.68, wz), Vector3(0.06, 0.24, 1.04), Color("#6B5243"))
 			"cable_trench":
 				_add_colored_box(st, Vector3(wx, pit_y + 0.08, wz - 0.22), Vector3(1.02, 0.08, 0.20), Color("#3B464D"))
 				_add_colored_box(st, Vector3(wx, pit_y + 0.08, wz + 0.22), Vector3(1.02, 0.08, 0.20), Color("#3B464D"))

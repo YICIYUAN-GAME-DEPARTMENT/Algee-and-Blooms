@@ -224,10 +224,10 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"base_type": "carved_basin",
 				"perspective": "recessed",
 				"shadow_tint": Color("#1B2D36"),
-				"floor_color": Color(0.63, 0.69, 0.71),
-				"wall_color": Color(0.39, 0.46, 0.50),
+				"floor_color": Color(0.68, 0.74, 0.76),
+				"wall_color": Color(0.41, 0.48, 0.52),
 				"bg_color": Color(0.085, 0.125, 0.155),
-				"sun_color": Color(0.92, 0.97, 1.0),
+				"sun_color": Color(0.93, 0.98, 1.0),
 				"has_road": false,
 				"road_style": "",
 				"has_water": true,
@@ -246,7 +246,7 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"road_albedo_tex_path": "",
 				"prop_brush_tex_path": TEX_BRUSH_METAL,
 				"matcap_tex_path": TEX_MATCAP_GLASS,
-				"matcap_color": Color(0.14, 0.22, 0.25, 1.0),
+				"matcap_color": Color(0.24, 0.34, 0.38, 1.0),
 			}
 		THEME_GLASS_CONSERVATORY:
 			return {
@@ -255,7 +255,7 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"base_type": "carved_basin",
 				"perspective": "recessed",
 				"shadow_tint": Color("#1E3331"),
-				"floor_color": Color(0.67, 0.70, 0.66),
+				"floor_color": Color(0.71, 0.74, 0.69),
 				"wall_color": Color(0.36, 0.48, 0.44),
 				"bg_color": Color(0.095, 0.145, 0.14),
 				"sun_color": Color(0.96, 0.99, 0.95),
@@ -268,8 +268,8 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"center_primitive": "massing",
 				"allow_secondary_primitive": true,
 				"massing_height": 0.24,
-				"massing_color": Color("#435E45"),
-				"massing_wall_color": Color("#755046"),
+				"massing_color": Color("#3F6143"),
+				"massing_wall_color": Color("#8A5448"),
 				"outer_top_color": Color("#2E483E"),
 				"outer_fg_color": Color("#445D4E"),
 				"outer_wall_color": Color("#324A42"),
@@ -277,7 +277,7 @@ static func get_theme(theme_id: String, fallback_act_id: int = 1) -> Dictionary:
 				"road_albedo_tex_path": "",
 				"prop_brush_tex_path": TEX_BRUSH_METAL,
 				"matcap_tex_path": TEX_MATCAP_GLASS,
-				"matcap_color": Color(0.22, 0.34, 0.32, 1.0),
+				"matcap_color": Color(0.32, 0.46, 0.44, 1.0),
 			}
 		THEME_ARCHIVE_HALL:
 			return {
