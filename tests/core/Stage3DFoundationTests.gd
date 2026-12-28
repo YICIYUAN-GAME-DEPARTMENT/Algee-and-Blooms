@@ -772,6 +772,22 @@ func _test_phase4_texture_and_matcap_slots() -> void:
 	_check(mat.get_shader_parameter("_SphereAdd") == noise, "Stage3DMToon binds _SphereAdd MatCap slot")
 	Stage3DMToon.set_surface_textures(mat, null)
 	_check(mat.get_shader_parameter("_MainTex") == null, "Stage3DMToon clears _MainTex slot cleanly")
+	var phase4_tex_paths := [
+		"res://Art3D/Textures/TEX_Terrain_Act1_Forest.png",
+		"res://Art3D/Textures/TEX_Brush_MossRock.png",
+		"res://Art3D/Textures/TEX_Brush_Petal.png",
+		"res://Art3D/Textures/TEX_Terrain_Act2_Urban.png",
+		"res://Art3D/Textures/TEX_Road_Asphalt.png",
+		"res://Art3D/Textures/TEX_Brush_Concrete.png",
+		"res://Art3D/Textures/TEX_Terrain_Act3_Metro.png",
+		"res://Art3D/Textures/TEX_Brush_RustMetal.png",
+		"res://Art3D/Textures/TEX_MatCap_WatercolorGlass.png",
+		"res://Art3D/Textures/TEX_Terrain_Act4_Archive.png",
+		"res://Art3D/Textures/TEX_Brush_CleanPanel.png",
+	]
+	for tp: String in phase4_tex_paths:
+		var tex := Stage3DTextures.load_optional_texture(tp)
+		_check(tex != null and tex.get_width() > 0, "Phase 4 texture loads cleanly: %s" % tp.get_file())
 
 
 func _test_phase4_all_8_subscenes_setup() -> void:
@@ -798,6 +814,31 @@ func _test_phase4_all_8_subscenes_setup() -> void:
 		_check(int((stats["board"] as Dictionary).get("floor_tri_count", 0)) > 0, "Sub-scene %s built valid floor" % tid)
 		stage.sync_flora([Vector2i(1, 1), Vector2i(4, 4)], [Vector2i(4, 4)], [Vector2i(5, 11)], false, true)
 	stage.dispose_stage()
+	# 50 次跨全 8 子场景快速切换泄漏守门
+	for i in range(50):
+		var tid: String = SceneTheme3D.ALL_THEME_IDS[i % SceneTheme3D.ALL_THEME_IDS.size()]
+		var th := SceneTheme3D.get_theme(tid)
+		stage.setup_stage({
+			"act_id": int(th["act_id"]),
+			"scene_theme": tid,
+			"floor_cells": topo["floor_cells"],
+			"obstacle_cells": topo["obstacle_cells"],
+			"board_origin": Vector2i.ZERO,
+			"board_size": topo["size"],
+			"spawn_cell": topo["spawn"],
+			"goal_cell": topo["goal"],
+			"food_cells": topo["foods"],
+			"mech_centers": [Vector2i(5, 11)],
+			"seed_salt": 9000 + i,
+			"reduced_motion": true,
+		})
+		stage.sync_flora([Vector2i(1, 1), Vector2i(4, 4)], [Vector2i(4, 4)], [Vector2i(5, 11)], false, true)
+		stage.sync_player([topo["spawn"], topo["spawn"] + Vector2i.RIGHT], false, 0.2, true)
+		stage.dispose_stage()
+	var br := stage.get_node_or_null("BoardRoot")
+	var ar := stage.get_node_or_null("ActorRoot")
+	_check(br != null and br.get_child_count() == 0, "BoardRoot has 0 residual children after 50 sub-scene switches")
+	_check(ar != null and ar.get_child_count() == 0, "ActorRoot has 0 residual children after 50 sub-scene switches")
 	remove_child(stage)
 	stage.free()
 	await get_tree().process_frame
