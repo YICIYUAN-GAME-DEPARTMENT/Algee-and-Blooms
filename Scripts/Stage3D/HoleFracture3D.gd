@@ -383,12 +383,18 @@ func _append_pit_interiors(
 		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xD244)
 		match resolved_style:
 			"creek_basin", "irrigation_basin":
-				# 1B 浅溪潭 / 3B 浅灌溉水池：青蓝浅水面 + 鹅卵石 / 碎瓷片
-				var water_c := Color("#3E7B82") if resolved_style == "creek_basin" else Color("#366C70")
+				# 1B 浅溪潭 / 3B 浅灌溉水池：青蓝浅水面 + 白沫浪纹 + 鹅卵石 + 跨潭枯木
+				var water_c := Color("#4CA4A8") if resolved_style == "creek_basin" else Color("#366C70")
 				_add_quad_colored(st, Vector3(wx - 0.48, pit_y + 0.12, wz - 0.48), Vector3(wx + 0.48, pit_y + 0.12, wz - 0.48),
 						Vector3(wx + 0.48, pit_y + 0.12, wz + 0.48), Vector3(wx - 0.48, pit_y + 0.12, wz + 0.48), Vector3.UP, water_c)
+				if resolved_style == "creek_basin":
+					# 溪水泡沫条与圆润河卵石
+					_add_quad_colored(st, Vector3(wx - 0.34, pit_y + 0.135, wz - 0.08), Vector3(wx + 0.34, pit_y + 0.135, wz - 0.08),
+							Vector3(wx + 0.30, pit_y + 0.135, wz + 0.04), Vector3(wx - 0.30, pit_y + 0.135, wz + 0.04), Vector3.UP, Color("#D6F0EE"))
+					if hole_set.has(c + Vector2i(1, 0)) and h < 0.45:
+						_add_rod(st, Vector3(wx - 0.44, pit_y + 0.26, wz - 0.16), Vector3(wx + 0.56, pit_y + 0.24, wz + 0.18), 0.085, Color("#5A4633"))
 				if h < 0.65:
-					_add_colored_box(st, Vector3(wx + (h - 0.3) * 0.35, pit_y + 0.11, wz), Vector3(0.24, 0.12, 0.22), Color("#6D7469"))
+					_add_colored_box(st, Vector3(wx + (h - 0.3) * 0.35, pit_y + 0.11, wz + 0.18), Vector3(0.24, 0.12, 0.22), Color("#747D72"))
 			"cavern_stardust":
 				# 4B 圣殿星尘水渊天井：幽蓝深水 + 淡青星尘微光点
 				if h < 0.55:

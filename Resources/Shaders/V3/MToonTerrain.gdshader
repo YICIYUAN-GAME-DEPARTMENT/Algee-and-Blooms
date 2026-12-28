@@ -21,6 +21,7 @@ uniform vec4 grid_line_color : source_color = vec4(0.24, 0.27, 0.23, 1.0);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool use_albedo_tex = false;
+uniform float albedo_tex_strength : hint_range(0.0, 1.0) = 0.85;
 uniform bool use_vertex_color = false;
 uniform float uv_scale = 0.5;
 uniform sampler2D surface_sdf_tex : filter_linear;
@@ -46,7 +47,17 @@ void fragment() {
 		if (abs(v_world_normal.y) < 0.5) {
 			tex_uv = vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y) * uv_scale;
 		}
-		col *= texture(albedo_tex, tex_uv).rgb;
+		vec3 tex_col = texture(albedo_tex, tex_uv).rgb;
+		if (use_vertex_color) {
+			// 外围地形与巨构保留顶点色分区，叠入亮度归一化的水彩笔触肌理，绝不压暗溪水与远景
+			float luma = max(dot(tex_col, vec3(0.299, 0.587, 0.114)), 0.18);
+			vec3 detail = clamp(tex_col / luma, vec3(0.76), vec3(1.24));
+			col *= mix(vec3(1.0), detail, albedo_tex_strength * 0.72);
+		} else {
+			// 棋盘可走地板直接呈现平光水彩底图，并轻微承接子场景主色温，避免二次相乘变暗
+			vec3 balanced = tex_col * mix(vec3(1.0), base_color.rgb * 1.32, 0.28);
+			col = mix(col, balanced, albedo_tex_strength);
+		}
 	}
 
 	vec3 n = texture(noise_tex, v_world_pos.xz * wash_scale).rgb;

@@ -48,6 +48,8 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	var goal_cell: Vector2i = config.get("goal_cell", Vector2i(-9999, -9999))
 	var seed_salt: int = int(config.get("seed_salt", 1))
 	var reduced_motion: bool = bool(config.get("reduced_motion", false))
+	var theme: Dictionary = config.get("theme", {})
+	var water_style: String = str(theme.get("water_style", "metro"))
 
 	var floor_set: Dictionary = {}
 	for c: Vector2i in floor_cells:
@@ -62,7 +64,7 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	_cluster_count = _count_clusters(_puddle_cells)
 
 	var sdf_info := _bake_sdf_texture(origin, board_size, floor_set, obs_set, _puddle_cells)
-	_ensure_material(reduced_motion)
+	_ensure_material(reduced_motion, water_style)
 	_mat.set_shader_parameter("sdf_tex", sdf_info["tex"])
 	_mat.set_shader_parameter("sdf_origin_world", sdf_info["origin"])
 	_mat.set_shader_parameter("sdf_size_world", sdf_info["size"])
@@ -156,12 +158,34 @@ func dispose(root: Node3D = null) -> void:
 			old.queue_free()
 
 
-func _ensure_material(reduced_motion: bool) -> void:
+func _ensure_material(reduced_motion: bool, water_style: String = "metro") -> void:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = PUDDLE_SHADER
 		_mat.set_shader_parameter("noise_tex", Stage3DTextures.get_seamless_noise_texture())
 	_mat.set_shader_parameter("reduced_motion", 1.0 if reduced_motion else 0.0)
+	match water_style:
+		"creek":
+			# 1B 倒木溪谷：清澈浅青绿山溪水泊 + 暖湿泥岸 + 亮白手绘水沫
+			_mat.set_shader_parameter("wet_rim_color", Color(0.18, 0.22, 0.16, 0.42))
+			_mat.set_shader_parameter("water_shallow", Color(0.34, 0.67, 0.69, 0.64))
+			_mat.set_shader_parameter("water_deep", Color(0.19, 0.48, 0.54, 0.80))
+			_mat.set_shader_parameter("sky_sheen", Color(0.84, 0.96, 0.96, 0.95))
+			_mat.set_shader_parameter("foam_color", Color(0.92, 0.97, 0.96, 0.92))
+		"irrigation":
+			# 3B 玻璃温室：温润浅灌溉水洼 + 苔青反光
+			_mat.set_shader_parameter("wet_rim_color", Color(0.15, 0.22, 0.19, 0.40))
+			_mat.set_shader_parameter("water_shallow", Color(0.28, 0.53, 0.51, 0.56))
+			_mat.set_shader_parameter("water_deep", Color(0.16, 0.35, 0.37, 0.74))
+			_mat.set_shader_parameter("sky_sheen", Color(0.76, 0.91, 0.88, 0.90))
+			_mat.set_shader_parameter("foam_color", Color(0.82, 0.93, 0.90, 0.86))
+		_:
+			# 3A 沉没地铁：复古蓝灰地下积水
+			_mat.set_shader_parameter("wet_rim_color", Color(0.14, 0.21, 0.25, 0.44))
+			_mat.set_shader_parameter("water_shallow", Color(0.28, 0.45, 0.52, 0.62))
+			_mat.set_shader_parameter("water_deep", Color(0.16, 0.30, 0.38, 0.80))
+			_mat.set_shader_parameter("sky_sheen", Color(0.72, 0.88, 0.94, 0.94))
+			_mat.set_shader_parameter("foam_color", Color(0.78, 0.91, 0.95, 0.88))
 
 
 ## 低频噪声 + 细胞自动机平滑聚团，保证水泊呈有机连片池塘而非散落孤立圆点。

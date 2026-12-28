@@ -435,7 +435,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 	_floor_mat.set_shader_parameter("use_albedo_tex", ext_albedo != null)
 	if ext_albedo != null:
 		_floor_mat.set_shader_parameter("albedo_tex", ext_albedo)
-		_floor_mat.set_shader_parameter("uv_scale", 0.25)
+		_floor_mat.set_shader_parameter("uv_scale", 0.20)
 
 	var rects := greedy_merge_rects(floor_cells)
 	var edges := classify_exposed_edges(floor_cells)

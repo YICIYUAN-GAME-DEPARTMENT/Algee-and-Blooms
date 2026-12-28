@@ -67,6 +67,8 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 	var heights: Dictionary = {} # Vector2i -> float
 	var dist_map: Dictionary = {} # Vector2i -> int
 	var south_fg: Dictionary = {} # Vector2i -> true
+	var creek_cells: Dictionary = {} # Vector2i -> int (1=channel, 2=pebble_bank)
+	var is_creek := (theme_id == SceneTheme3D.THEME_FOREST_CREEK)
 	for y in range(min_y, max_y + 1):
 		for x in range(min_x, max_x + 1):
 			var c := Vector2i(x, y)
@@ -84,6 +86,14 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 			var d_board := _chebyshev_dist_to_set(c, floor_set, 5)
 			dist_map[c] = d_board
 			var h := _compute_outer_height(c, act_id, theme_id, d_board, fg_dist, seed_salt)
+			if is_creek and fg_dist == 0 and d_board >= 1 and d_board <= 6:
+				var c_band := _classify_outer_creek_cell(c, origin, board_size, seed_salt)
+				if c_band == 1:
+					creek_cells[c] = 1
+					h = 0.08
+				elif c_band == 2:
+					creek_cells[c] = 2
+					h = minf(h, 0.28)
 			heights[c] = h
 			if fg_dist > 0:
 				south_fg[c] = true
@@ -98,6 +108,13 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		var h: float = float(heights[c])
 		var d_board: int = int(dist_map[c])
 		var top_col := _top_color_for_cell(c, act_id, theme_id, theme, d_board, south_fg.has(c), seed_salt)
+		if creek_cells.has(c):
+			var c_kind: int = int(creek_cells[c])
+			var cn := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xC8EE)
+			if c_kind == 1:
+				top_col = Color("#46A7AD").lerp(Color("#76CFD2"), cn * 0.45)
+			else:
+				top_col = Color("#7E8778").lerp(Color("#5E7559"), cn * 0.45)
 		var wall_col := _wall_color_for_theme(act_id, theme)
 		var x0 := float(c.x) - 0.5
 		var x1 := float(c.x) + 0.5
@@ -137,6 +154,9 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 
 	# 2b. 原语 C（正空间隆起巨构基座）：与外围地形合批，0 额外 DrawCall、100% 水密接地
 	_append_massing_pedestals(st, massing_cells, theme, seed_salt)
+	# 2c. 1B 溪谷远景：外围清溪浪沫与北侧高坡探出的攀藤废弃高架桥墩剪影（预告第 2 幕，0 额外 DrawCall）
+	if is_creek:
+		_append_creek_foreshadow_overpass(st, origin, board_size, heights, creek_cells, seed_salt)
 
 	var raw_mesh := st.commit()
 	if raw_mesh != null and raw_mesh.get_surface_count() > 0:
@@ -148,8 +168,8 @@ func build_recessed_basin(root: Node3D, config: Dictionary) -> Dictionary:
 		terrain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_container.add_child(terrain_node)
 
-	# 3. 外围接地 3D 环景（按 8 子场景分流）
-	var scenery_count := _build_outer_scenery(act_id, theme_id, heights, dist_map, south_fg, seed_salt)
+	# 3. 外围接地 3D 环景（按 8 子场景分流，避开 1B 清溪河道）
+	var scenery_count := _build_outer_scenery(act_id, theme_id, heights, dist_map, south_fg, creek_cells, seed_salt)
 
 	# 4. 背景透视层远景底面（Layer 2：确保双相机模式在超宽屏下也拥有无缝远景承托）
 	var center := Board3DAssembler.board_center_world(origin, board_size)
@@ -343,10 +363,10 @@ func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) 
 		_terrain_mat.set_shader_parameter("grid_line_strength", 0.0)
 		_terrain_mat.set_shader_parameter("use_surface_sdf", false)
 		_terrain_mat.next_pass = Stage3DMToon.make_outline_pass({
-			"outline_width": Stage3DMToon.OUTLINE_TERRAIN * 0.78,
+			"outline_width": Stage3DMToon.OUTLINE_TERRAIN * 0.42,
 			"use_uv2_normal": true,
 			"outline_color_mode": 0.0,
-			"outline_color": Color("#1A2220"),
+			"outline_color": Color("#212E22"),
 		})
 	_terrain_mat.set_shader_parameter("act_style", act_id)
 	_terrain_mat.set_shader_parameter("shadow_tint", shadow_tint)
@@ -354,7 +374,7 @@ func _ensure_materials(act_id: int, shadow_tint: Color, theme: Dictionary = {}) 
 	_terrain_mat.set_shader_parameter("use_albedo_tex", ext_tex != null)
 	if ext_tex != null:
 		_terrain_mat.set_shader_parameter("albedo_tex", ext_tex)
-		_terrain_mat.set_shader_parameter("uv_scale", 0.25)
+		_terrain_mat.set_shader_parameter("uv_scale", 0.20)
 
 	if _scenery_mat == null:
 		_scenery_mat = Stage3DMToon.make_material({
@@ -376,6 +396,7 @@ func _build_outer_scenery(
 	heights: Dictionary,
 	dist_map: Dictionary,
 	south_fg: Dictionary,
+	creek_cells: Dictionary,
 	seed_salt: int
 ) -> int:
 	var glb_path := ""
@@ -410,7 +431,7 @@ func _build_outer_scenery(
 	var placements: Array[Dictionary] = []
 	for c_var: Variant in heights.keys():
 		var c: Vector2i = c_var as Vector2i
-		if south_fg.has(c):
+		if south_fg.has(c) or creek_cells.has(c):
 			continue
 		var d_board: int = int(dist_map[c])
 		if d_board < min_d or d_board > 5:
@@ -585,6 +606,80 @@ func _build_sanctuary_cavern_abyss(root: Node3D, origin: Vector2i, board_size: V
 	bg_node.layers = DualCameraBackdrop3D.LAYER_BACKGROUND
 	bg_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_container.add_child(bg_node)
+
+
+static func _classify_outer_creek_cell(c: Vector2i, origin: Vector2i, board_size: Vector2i, seed_salt: int) -> int:
+	# 一条斜穿外围北侧山谷的清晰蜿蜒山溪（避开棋盘可走区，南岸低缓不遮挡水面）
+	var cx := float(origin.x) + float(board_size.x) * 0.5
+	var cz := float(origin.y) - 1.9
+	var phase := DecorPreset.hash_01(origin.x, origin.y, seed_salt ^ 0x1B01) * TAU
+	var wave_z := cz + sin(float(c.x - cx) * 0.34 + phase) * 0.95
+	var dist := absf(float(c.y) - wave_z)
+	if dist <= 0.92:
+		return 1 # 主河道清溪
+	if dist <= 1.85:
+		return 2 # 鹅卵石浅滩
+	return 0
+
+
+static func _append_creek_foreshadow_overpass(
+	st: SurfaceTool,
+	origin: Vector2i,
+	board_size: Vector2i,
+	heights: Dictionary,
+	creek_cells: Dictionary,
+	seed_salt: int
+) -> void:
+	# 1. 清溪河道白色手绘水沫流纹（极薄贴水面）
+	for c_v: Variant in creek_cells.keys():
+		if int(creek_cells[c_v]) != 1:
+			continue
+		var c: Vector2i = c_v as Vector2i
+		var h := DecorPreset.hash_01(c.x, c.y, seed_salt ^ 0xF0A1)
+		if h < 0.72:
+			var wx := float(c.x) + (h - 0.35) * 0.42
+			var wz := float(c.y) + (DecorPreset.hash_01(c.x + 5, c.y, seed_salt ^ 0xF0A2) - 0.5) * 0.32
+			_add_quad(st, Vector3(wx - 0.30, 0.105, wz - 0.065), Vector3(wx + 0.30, 0.105, wz - 0.065),
+					Vector3(wx + 0.25, 0.105, wz + 0.065), Vector3(wx - 0.25, 0.105, wz + 0.065),
+					Vector3.UP, Color("#D8F3F1"))
+
+	# 2. 东北侧远坡探出的 3 座爬藤废弃高架桥墩 + 断裂箱梁（避开顶栏中央标题，直接呼应 ARTBOOK_1B 预告第 2 幕）
+	var ridge_z := float(origin.y) - 3.3
+	var span_w := maxf(float(board_size.x), 7.0)
+	var start_x := float(origin.x) + span_w * 0.54
+	var pier_count := 3
+	var pier_step := maxf(span_w * 0.22, 2.15)
+	var concrete_col := Color("#838B88")
+	var deck_col := Color("#919892")
+	var vine_col := Color("#3E6337")
+	var deck_y := 1.92
+	for i in range(pier_count):
+		var px := start_x + float(i) * pier_step
+		var pz := ridge_z - float(i) * 0.28
+		var base_cell := Vector2i(int(round(px)), int(round(pz)))
+		var base_y: float = float(heights.get(base_cell, 0.45))
+		var h := maxf(deck_y - base_y, 1.0)
+		_add_box_colored(st, Vector3(px, base_y + h * 0.5, pz), Vector3(0.52, h, 0.48), concrete_col)
+		_add_box_colored(st, Vector3(px, deck_y - 0.14, pz), Vector3(0.84, 0.22, 0.68), concrete_col.lightened(0.06))
+		_add_box_colored(st, Vector3(px + 0.14, base_y + h * 0.58, pz + 0.26), Vector3(0.20, h * 0.55, 0.08), vine_col)
+	# 连接前两座桥墩的断裂高架桥面板（第三座处自然折断留缺口）
+	var seg_mid_x := start_x + pier_step * 0.65
+	var seg_mid_z := ridge_z - 0.18
+	_add_box_colored(st, Vector3(seg_mid_x, deck_y + 0.14, seg_mid_z), Vector3(pier_step * 1.44, 0.30, 0.88), deck_col)
+	_add_box_colored(st, Vector3(seg_mid_x - 0.25, deck_y + 0.32, seg_mid_z + 0.10), Vector3(pier_step * 0.84, 0.10, 0.72), vine_col)
+
+
+static func _add_box_colored(st: SurfaceTool, center: Vector3, size: Vector3, col: Color) -> void:
+	var h := size * 0.5
+	var x0 := center.x - h.x; var x1 := center.x + h.x
+	var y0 := center.y - h.y; var y1 := center.y + h.y
+	var z0 := center.z - h.z; var z1 := center.z + h.z
+	_add_quad(st, Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x0, y1, z1), Vector3.UP, col)
+	var side := col.darkened(0.14)
+	_add_quad(st, Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.BACK, side)
+	_add_quad(st, Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3.FORWARD, side)
+	_add_quad(st, Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x0, y0, z1), Vector3(x0, y0, z0), Vector3.LEFT, side)
+	_add_quad(st, Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3.RIGHT, side)
 
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out_n: Vector3, col: Color) -> void:
