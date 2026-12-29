@@ -24,6 +24,7 @@ const PETAL_TEX := preload("res://Art/Sprites/pental.png")
 const ALGEE_TILT_DEG := -20.0
 const GOAL_TILT_DEG := -24.0
 const CHARLIE_TILT_DEG := -28.0
+const TACTICAL_STANDEE_TILT_DEG := -72.0
 const ALGEE_HEIGHT_COMP := 1.15
 const GOAL_HEIGHT_COMP := 1.09
 const ALGEE_Z_FRONT_OF_PIPE := 0.28
@@ -71,6 +72,7 @@ var _petal_blobs: Array[MeshInstance3D] = []
 var _blob_mat: StandardMaterial3D = null
 var _ribbon := UmbilicalRibbon3D.new()
 var _idle_time := 0.0
+var _tactical_blend := 0.0
 
 
 func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
@@ -347,7 +349,19 @@ func get_shared_materials() -> Array[Material]:
 	return out
 
 
+## 80° 垂直战术俯视混合权重（0 = 默认绘本角，1 = 近垂直仰躺正对镜头，防纸片变细线）。
+func set_tactical_blend(t: float) -> void:
+	_tactical_blend = clampf(t, 0.0, 1.0)
+	if _algee_mesh != null:
+		_algee_mesh.rotation_degrees.x = lerpf(ALGEE_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
+	if _charlie_mesh != null:
+		_charlie_mesh.rotation_degrees.x = lerpf(CHARLIE_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
+	if _goal_mesh != null:
+		_goal_mesh.rotation_degrees.x = lerpf(GOAL_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
+
+
 func dispose() -> void:
+	_tactical_blend = 0.0
 	_clear_petals()
 	_ribbon.dispose()
 	for node: Node in [_algee_pivot, _charlie_pivot, _goal_pivot]:
@@ -444,7 +458,7 @@ func _build_algee() -> void:
 	_algee_face.name = "BillboardYaw"
 	_algee_pivot.add_child(_algee_face)
 	_algee_mesh = _make_bottom_pivot_quad(w, h, _algee_mat)
-	_algee_mesh.rotation_degrees.x = ALGEE_TILT_DEG
+	_algee_mesh.rotation_degrees.x = lerpf(ALGEE_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
 	_algee_face.add_child(_algee_mesh)
 
 	var cap := CapsuleMesh.new()
@@ -469,7 +483,7 @@ func _build_charlie() -> void:
 	_charlie_face.position = Vector3(0.0, 0.02, 0.20)
 	_charlie_pivot.add_child(_charlie_face)
 	_charlie_mesh = _make_bottom_pivot_quad(size, size, _charlie_mat)
-	_charlie_mesh.rotation_degrees.x = CHARLIE_TILT_DEG
+	_charlie_mesh.rotation_degrees.x = lerpf(CHARLIE_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
 	_charlie_face.add_child(_charlie_mesh)
 
 	var box := BoxMesh.new()
@@ -492,7 +506,7 @@ func _build_goal() -> void:
 	_goal_face.position = Vector3(0.0, 0.02, 0.14)
 	_goal_pivot.add_child(_goal_face)
 	_goal_mesh = _make_bottom_pivot_quad(w, h, _goal_mat)
-	_goal_mesh.rotation_degrees.x = GOAL_TILT_DEG
+	_goal_mesh.rotation_degrees.x = lerpf(GOAL_TILT_DEG, TACTICAL_STANDEE_TILT_DEG, _tactical_blend)
 	_goal_face.add_child(_goal_mesh)
 
 	var cyl := CylinderMesh.new()

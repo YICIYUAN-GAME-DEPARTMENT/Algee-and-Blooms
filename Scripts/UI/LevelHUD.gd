@@ -5,15 +5,13 @@ extends CanvasLayer
 ## ============================================================================
 
 signal hint_toggled
+signal top_view_toggled
+signal minimap_toggled
 signal rating_submitted(score: int, confidence: String, notes: String)
 signal playtest_restart_requested
 signal playtest_exit_requested
 
 var playtest_mode := false
-
-const BUD_EMPTY: Texture2D = preload("res://Art/UI/Icons/ICON_BudEmpty.svg")
-const BUD_LIT: Texture2D = preload("res://Art/UI/Icons/ICON_BudLit.svg")
-const BUD_URGENT: Texture2D = preload("res://Art/UI/Icons/ICON_BudUrgent.svg")
 
 const COLOR_NORMAL := Color(0.14, 0.33, 0.22, 1.0)
 const COLOR_URGENT := Color(0.84, 0.27, 0.22, 1.0)
@@ -40,8 +38,12 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 @onready var _level_title: Label = $Root/TopArea/TitlePill/LevelTitle
 @onready var _restart: Button = $Root/TopArea/ActionsPanel/Actions/RestartBtn
 @onready var _back: Button = $Root/TopArea/ActionsPanel/Actions/BackBtn
+@onready var _top_view_btn: Button = $Root/TopArea/ActionsPanel/Actions/TopViewBtn
+@onready var _minimap_btn: Button = $Root/TopArea/ActionsPanel/Actions/MinimapBtn
 @onready var _hint_btn: Button = $Root/TopArea/ActionsPanel/Actions/HintBtn
 @onready var _pause_btn: Button = $Root/TopArea/ActionsPanel/Actions/PauseBtn
+@onready var _minimap_panel: PanelContainer = $Root/MinimapPanel
+@onready var _minimap_canvas: TacticalMinimapView = $Root/MinimapPanel/VBox/MinimapCanvas
 
 @onready var _seed_btn: Button = $Root/RandomMetaRow/SeedBtn
 @onready var _difficulty_label: Label = $Root/RandomMetaRow/DifficultyLabel
@@ -49,6 +51,10 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 @onready var _qa_watermark: Label = $Root/QAWatermark
 @onready var _fail_banner: PanelContainer = $Root/FailBanner
 @onready var _fail_banner_label: Label = $Root/FailBanner/BannerRow/BannerText
+@onready var _hint_notice_panel: PanelContainer = $Root/HintNoticePanel
+@onready var _hint_notice_text: Label = $Root/HintNoticePanel/NoticeRow/NoticeText
+@onready var _hint_notice_restart: Button = $Root/HintNoticePanel/NoticeRow/NoticeRestartBtn
+@onready var _hint_notice_close: Button = $Root/HintNoticePanel/NoticeRow/NoticeCloseBtn
 
 @onready var _overlay: Control = $Root/Overlay
 @onready var _overlay_dim: ColorRect = $Root/Overlay/Dim
@@ -110,6 +116,17 @@ const TAG_LABELS := {
 	"body_key": "身长钥匙",
 	"last_gasp": "最后一刻",
 	"tight_budget": "长度紧张",
+	"wilting_bloom": "凋谢花丛",
+	"wilting_required": "必用凋谢花",
+	"wilting_preserve": "保留B挡花",
+	"triggered_bloom": "踩踏绽放",
+	"triggered_required": "必用绽放",
+	"a1_body_hole": "身体留洞",
+	"a1_precollect": "先取资源",
+	"key_door": "钥匙与门",
+	"door_required": "必开锁门",
+	"door_block_proven": "门锁必绕",
+	"delayed_unlock": "延后解锁",
 	"no_mechanism": "无机关",
 	"dense_maze": "密集迷宫",
 }
@@ -133,6 +150,7 @@ var _grow_burst_tween: Tween = null
 var _last_grow_elapsed := -1
 var _modal_tween: Tween = null
 var _fail_tween: Tween = null
+var _hint_notice_tween: Tween = null
 var _length_fx_tween: Tween = null
 var _petal_done_tween: Tween = null
 var _petal_cleared := false
@@ -161,6 +179,18 @@ func _ready() -> void:
 	_pause_btn.pressed.connect(_open_pause_menu)
 	_settings.connect("closed", _on_settings_closed)
 	_hint_btn.pressed.connect(_on_hint_pressed)
+	_top_view_btn.pressed.connect(func() -> void: top_view_toggled.emit())
+	_minimap_btn.pressed.connect(func() -> void: minimap_toggled.emit())
+	_minimap_canvas.bind_panel_controls({
+		"panel": _minimap_panel,
+		"zoom_slider": _minimap_panel.get_node("VBox/ZoomRow/ZoomSlider"),
+		"resize_grip": _minimap_panel.get_node("VBox/ZoomRow/ResizeGrip"),
+		"debug_bar": _minimap_panel.get_node("VBox/StepDebugBar"),
+		"step_slider": _minimap_panel.get_node("VBox/StepDebugBar/StepSlider"),
+		"step_label": _minimap_panel.get_node("VBox/StepDebugBar/StepLabel"),
+	}, BuildInfo.is_dev() or BuildInfo.is_qa())
+	_hint_notice_restart.pressed.connect(_restart_level)
+	_hint_notice_close.pressed.connect(hide_hint_notice)
 	_rating_option.item_selected.connect(_on_rating_selected)
 	_rating_confirm.pressed.connect(_on_rating_confirm)
 	_rating_skip.pressed.connect(_on_rating_skip)
@@ -282,29 +312,29 @@ func set_length(current: int, maximum: int) -> void:
 	_length_value.add_theme_color_override("font_color", COLOR_BAR_TEXT_URGENT if near_cap else COLOR_BAR_TEXT_NORMAL)
 
 
-## 花丛（机关）距下次生长的剩余有效步数（纯花苞图元表达，含步进微弹与预警呼吸）
+## 花丛（机关）距下次生长的剩余有效步数（1–24 步压缩花苞图元表达，含步进微弹与预警呼吸）
 func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 	if interval > 0:
 		_growth_interval = interval
 	elif steps_left > _growth_interval:
 		_growth_interval = steps_left
-	var total := clampi(_growth_interval, 1, _grow_dots.size())
-	var elapsed := clampi(_growth_interval - steps_left, 0, total)
-	var urgent := steps_left <= 1 and _growth_interval > 1
+	var st := GrowDotsHelper.compute_slot_states(steps_left, _growth_interval)
+	var caps: Array = st["capacities"]
+	var filled: Array = st["filled"]
+	var raw_elapsed: int = int(st["raw_elapsed"])
+	var active_slot: int = int(st["active_slot"])
+	var lit_slots: Array = st["lit_slots"]
+	var urgent: bool = bool(st["urgent"])
 	for i in _grow_dots.size():
 		var dot := _grow_dots[i]
-		dot.visible = i < total
+		dot.visible = i < caps.size()
 		if not dot.visible:
 			continue
-		if urgent and i < elapsed:
-			dot.texture = BUD_URGENT
-		elif i < elapsed:
-			dot.texture = BUD_LIT
-		else:
-			dot.texture = BUD_EMPTY
-	# Stage 1: 每走 1 步刚点亮的那颗花苞做一次微弹 + 暖粉闪光
-	if _last_grow_elapsed >= 0 and elapsed > _last_grow_elapsed and elapsed <= _grow_dots.size():
-		var new_dot := _grow_dots[elapsed - 1]
+		dot.texture = GrowDotsHelper.texture_for(int(caps[i]), int(filled[i]), urgent)
+	_grow_block.tooltip_text = "花丛生长：还剩 %d / %d 步" % [maxi(steps_left, 0), _growth_interval]
+	# Stage 1: 每走 1 步刚递增的那颗槽位做一次微弹 + 暖粉闪光（支持半填/三分之一填）
+	if _last_grow_elapsed >= 0 and raw_elapsed > _last_grow_elapsed and active_slot >= 0 and active_slot < _grow_dots.size():
+		var new_dot := _grow_dots[active_slot]
 		new_dot.pivot_offset = new_dot.size * 0.5
 		if not _is_reduced_motion():
 			var dtw := create_tween().set_parallel(true)
@@ -316,12 +346,12 @@ func set_growth_countdown(steps_left: int, interval: int = 0) -> void:
 		else:
 			new_dot.modulate = Color(1.35, 1.05, 1.20, 1.0)
 			create_tween().tween_property(new_dot, "modulate", Color.WHITE, 0.18)
-	_last_grow_elapsed = elapsed
-	_set_growth_urgent_pulse(urgent, elapsed)
+	_last_grow_elapsed = raw_elapsed
+	_set_growth_urgent_pulse(urgent, lit_slots)
 
 
-## Stage 2: 剩 1 步生长预警 —— 强化花核呼吸 + 已亮红苞同步脉冲
-func _set_growth_urgent_pulse(active: bool, elapsed_count: int = 0) -> void:
+## Stage 2: 剩 1 步生长预警 —— 强化花核呼吸 + 已部分/完全点亮槽位同步脉冲
+func _set_growth_urgent_pulse(active: bool, lit_slots: Array = []) -> void:
 	if is_instance_valid(_urgent_tween):
 		_urgent_tween.kill()
 		_urgent_tween = null
@@ -349,20 +379,20 @@ func _set_growth_urgent_pulse(active: bool, elapsed_count: int = 0) -> void:
 	_urgent_tween.tween_property(_grow_icon, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_SINE)
 	_urgent_tween.tween_property(_grow_icon, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_SINE)
 
-	var lit_count := mini(elapsed_count, _grow_dots.size())
-	if lit_count > 0:
+	if not lit_slots.is_empty():
 		_urgent_dots_tween = create_tween().set_loops()
 		var up_tw := _urgent_dots_tween.parallel()
-		for i in lit_count:
-			var d := _grow_dots[i]
-			if d.visible:
+		for raw_idx in lit_slots:
+			var idx := int(raw_idx)
+			if idx >= 0 and idx < _grow_dots.size() and _grow_dots[idx].visible:
+				var d := _grow_dots[idx]
 				d.pivot_offset = d.size * 0.5
 				up_tw.tween_property(d, "scale", Vector2(1.16, 1.16), 0.28).set_trans(Tween.TRANS_SINE)
 		var dn_tw := _urgent_dots_tween.chain().parallel()
-		for i in lit_count:
-			var d := _grow_dots[i]
-			if d.visible:
-				dn_tw.tween_property(d, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_SINE)
+		for raw_idx in lit_slots:
+			var idx := int(raw_idx)
+			if idx >= 0 and idx < _grow_dots.size() and _grow_dots[idx].visible:
+				dn_tw.tween_property(_grow_dots[idx], "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_SINE)
 
 
 ## Stage 3: 花丛正式生长瞬间 —— 花核强弹旋闪 + 整排花苞波浪盛放扫过
@@ -491,6 +521,7 @@ func _copy_generated_seed() -> void:
 func show_result(text: String, victory := false, steps: int = -1, best_steps: int = -1) -> void:
 	_close_pause_menu()
 	hide_fail_banner()
+	hide_hint_notice()
 	_victory_badge.visible = victory
 	if victory and steps >= 0:
 		_overlay_text.text = "胜利！"
@@ -512,12 +543,7 @@ func show_result(text: String, victory := false, steps: int = -1, best_steps: in
 	_overlay.visible = true
 	_animate_modal(_overlay_dim, _overlay_panel)
 	if victory:
-		var sm := get_node_or_null("/root/SettingsManager")
-		var rm := false
-		if sm != null:
-			var v: Variant = sm.get("reduced_motion")
-			rm = v != null and bool(v)
-		if not rm:
+		if not _is_reduced_motion():
 			_victory_badge.scale = Vector2(1.45, 1.45)
 			_victory_badge.rotation = -0.14
 			var btw := create_tween().set_parallel(true)
@@ -532,6 +558,39 @@ func hide_result() -> void:
 	_overlay.visible = false
 	_rating_card.visible = false
 	hide_fail_banner()
+	hide_hint_notice()
+
+
+## 非模态提示状态通知（例如偏离解法后进入不可解态）；duration_sec > 0 自动消失。
+func show_hint_notice(text: String, show_restart: bool = true, duration_sec: float = 6.0) -> void:
+	if not is_instance_valid(_hint_notice_panel):
+		return
+	if is_instance_valid(_hint_notice_tween):
+		_hint_notice_tween.kill()
+		_hint_notice_tween = null
+	_hint_notice_text.text = text
+	_hint_notice_restart.visible = show_restart
+	_hint_notice_panel.visible = true
+	_hint_notice_panel.reset_size()
+	_hint_notice_panel.modulate.a = 1.0 if _is_reduced_motion() else 0.0
+	_hint_notice_tween = create_tween()
+	if not _is_reduced_motion():
+		_hint_notice_tween.tween_property(_hint_notice_panel, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if duration_sec > 0.0:
+		_hint_notice_tween.tween_interval(duration_sec)
+		_hint_notice_tween.tween_property(_hint_notice_panel, "modulate:a", 0.0, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_hint_notice_tween.tween_callback(func() -> void:
+			if is_instance_valid(_hint_notice_panel):
+				_hint_notice_panel.visible = false
+		)
+
+
+func hide_hint_notice() -> void:
+	if is_instance_valid(_hint_notice_tween):
+		_hint_notice_tween.kill()
+		_hint_notice_tween = null
+	if is_instance_valid(_hint_notice_panel):
+		_hint_notice_panel.visible = false
 
 
 ## 失败横幅：屏幕下部提示按 R 重试；失败不是模态，玩家仍可按 R。
@@ -557,8 +616,26 @@ func set_hint_available(value: bool) -> void:
 
 
 func set_hint_active(value: bool) -> void:
-	_hint_btn.tooltip_text = "隐藏提示" if value else "提示"
+	_hint_btn.tooltip_text = "重播提示" if value else "提示"
 	_hint_btn.theme_type_variation = &"IconButtonActive" if value else &"IconButton"
+
+func set_top_view_available(value: bool) -> void:
+	_top_view_btn.visible = value
+
+func set_top_view_active(active: bool) -> void:
+	_top_view_btn.tooltip_text = "恢复斜视角 (V)" if active else "俯视角 (V)"
+	_top_view_btn.theme_type_variation = &"IconButtonActive" if active else &"IconButton"
+
+func set_minimap_visible(open: bool) -> void:
+	_minimap_panel.visible = open and not dialogue_active
+	_minimap_btn.theme_type_variation = &"IconButtonActive" if open else &"IconButton"
+
+func is_minimap_visible() -> bool:
+	return _minimap_panel.visible
+
+func update_minimap(snapshot: Dictionary, reset_history: bool = false) -> void:
+	if _minimap_canvas != null:
+		_minimap_canvas.push_live_snapshot(snapshot, reset_history)
 
 
 func set_rating_recorded(score: int) -> void:
@@ -631,6 +708,8 @@ func _disable_rating_controls() -> void:
 func set_dialogue_active(value: bool) -> void:
 	dialogue_active = value
 	_top_area.visible = not value
+	if value:
+		_minimap_panel.visible = false
 
 
 func _open_pause_menu() -> void:
@@ -672,37 +751,28 @@ func _close_pause_menu() -> void:
 
 
 func _restart_level() -> void:
-	_close_pause_menu()
+	hide_hint_notice(); _close_pause_menu()
 	if playtest_mode:
-		playtest_restart_requested.emit()
-		return
+		playtest_restart_requested.emit(); return
 	GameManager.restart_level()
-
 
 func _exit_level() -> void:
 	_close_pause_menu()
 	if playtest_mode:
-		playtest_exit_requested.emit()
-		return
+		playtest_exit_requested.emit(); return
 	GameManager.back_to_level_select()
-
 
 func _next_level_from_result() -> void:
 	_start_next_code(_selected_tier(_next_tier_option), _next_seed_input.text.strip_edges())
 
-
 func _next_level_from_pause() -> void:
 	_start_next_code(_selected_tier(_pause_tier_option), _pause_seed_input.text.strip_edges())
 
-
 func _start_next_code(tier: String, seed_code: String) -> void:
-	_close_pause_menu()
-	GameManager.start_next_level_with_code(tier, seed_code)
-
+	_close_pause_menu(); GameManager.start_next_level_with_code(tier, seed_code)
 
 func _start_next(tier: String, seed_value: int) -> void:
-	_close_pause_menu()
-	GameManager.start_next_level_with(tier, seed_value)
+	_close_pause_menu(); GameManager.start_next_level_with(tier, seed_value)
 
 
 func _refresh_next_config() -> void:

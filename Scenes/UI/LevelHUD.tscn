@@ -19,6 +19,9 @@
 [ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="18_cartoon"]
 [ext_resource type="FontVariation" path="res://UI/Fonts/NotoSansSC-Bold.tres" id="19_noto_bold"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Check.svg" id="20_ico_check"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_TopView.svg" id="21_ico_topview"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Minimap.svg" id="22_ico_minimap"]
+[ext_resource type="Script" path="res://Scripts/UI/TacticalMinimapView.gd" id="23_minimap"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
 
@@ -56,6 +59,22 @@ corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleHintNoticeBg"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.24, 0.11, 0.09, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.56, 0.40, 0.85)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_len_crt"]
 shader = ExtResource("16_crt_sh")
@@ -327,7 +346,7 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -324.0
+offset_left = -476.0
 offset_top = 28.0
 offset_right = -32.0
 offset_bottom = 92.0
@@ -339,6 +358,78 @@ theme_override_styles/panel = SubResource("StyleEmptyActions")
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 2
+
+[node name="TopViewBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000301]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+tooltip_text = "俯视角 (V)"
+focus_mode = 0
+theme_type_variation = &"IconButton"
+icon = ExtResource("21_ico_topview")
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("4_button")
+
+[node name="KeyBadge" type="PanelContainer" parent="Root/TopArea/ActionsPanel/Actions/TopViewBtn" unique_id=300000302]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -22.0
+offset_top = -18.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"KeyHintBadge"
+
+[node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/TopViewBtn/KeyBadge" unique_id=300000303]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 12
+text = "V"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MinimapBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=300000304]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+tooltip_text = "小地图 (M)"
+focus_mode = 0
+theme_type_variation = &"IconButton"
+icon = ExtResource("22_ico_minimap")
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("4_button")
+
+[node name="KeyBadge" type="PanelContainer" parent="Root/TopArea/ActionsPanel/Actions/MinimapBtn" unique_id=300000305]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -22.0
+offset_top = -18.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"KeyHintBadge"
+
+[node name="KeyLabel" type="Label" parent="Root/TopArea/ActionsPanel/Actions/MinimapBtn/KeyBadge" unique_id=300000306]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.902, 0.816, 1)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 12
+text = "M"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="RestartBtn" type="Button" parent="Root/TopArea/ActionsPanel/Actions" unique_id=216658123]
 custom_minimum_size = Vector2(64, 64)
@@ -530,6 +621,144 @@ theme_override_colors/font_color = Color(1, 0.93, 0.91, 1)
 theme_override_font_sizes/font_size = 30
 text = "本关已失败，按 R 重试本关卡"
 horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HintNoticePanel" type="PanelContainer" parent="Root" unique_id=300000201]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -270.0
+offset_top = 104.0
+offset_right = 270.0
+offset_bottom = 160.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleHintNoticeBg")
+
+[node name="NoticeRow" type="HBoxContainer" parent="Root/HintNoticePanel" unique_id=300000202]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="NoticeText" type="Label" parent="Root/HintNoticePanel/NoticeRow" unique_id=300000203]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.89, 1)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 21
+text = "当前状态已无解，按 R 可重开本关"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NoticeRestartBtn" type="Button" parent="Root/HintNoticePanel/NoticeRow" unique_id=300000204]
+custom_minimum_size = Vector2(112, 38)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "重开 (R)"
+script = ExtResource("4_button")
+
+[node name="NoticeCloseBtn" type="Button" parent="Root/HintNoticePanel/NoticeRow" unique_id=300000205]
+custom_minimum_size = Vector2(36, 38)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_font_sizes/font_size = 18
+text = "×"
+
+[node name="MinimapPanel" type="PanelContainer" parent="Root" unique_id=300000310]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -304.0
+offset_top = 168.0
+offset_right = -32.0
+offset_bottom = 464.0
+grow_horizontal = 0
+mouse_filter = 0
+theme_type_variation = &"SoftPanel"
+
+[node name="VBox" type="VBoxContainer" parent="Root/MinimapPanel" unique_id=300000311]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MinimapCanvas" type="Control" parent="Root/MinimapPanel/VBox" unique_id=300000313]
+clip_contents = true
+custom_minimum_size = Vector2(180, 180)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+script = ExtResource("23_minimap")
+
+[node name="ZoomRow" type="HBoxContainer" parent="Root/MinimapPanel/VBox" unique_id=300000314]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ResizeGrip" type="Control" parent="Root/MinimapPanel/VBox/ZoomRow" unique_id=300000315]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 0
+
+[node name="ZoomMinus" type="Label" parent="Root/MinimapPanel/VBox/ZoomRow" unique_id=300000316]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.85)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 16
+text = "−"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ZoomSlider" type="HSlider" parent="Root/MinimapPanel/VBox/ZoomRow" unique_id=300000317]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+min_value = 0.65
+max_value = 3.2
+step = 0.05
+value = 1.0
+
+[node name="ZoomPlus" type="Label" parent="Root/MinimapPanel/VBox/ZoomRow" unique_id=300000318]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.85)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 16
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StepDebugBar" type="HBoxContainer" parent="Root/MinimapPanel/VBox" unique_id=300000320]
+visible = false
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="StepSlider" type="HSlider" parent="Root/MinimapPanel/VBox/StepDebugBar" unique_id=300000321]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 0.0
+
+[node name="StepLabel" type="Label" parent="Root/MinimapPanel/VBox/StepDebugBar" unique_id=300000323]
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 0.88)
+theme_override_fonts/font = ExtResource("19_noto_bold")
+theme_override_font_sizes/font_size = 13
+text = "0/0"
+horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="Overlay" type="Control" parent="Root" unique_id=1751804261]

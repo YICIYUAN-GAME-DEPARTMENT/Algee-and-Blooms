@@ -16,7 +16,8 @@ uniform vec4 wash_cool : source_color = vec4(0.92, 0.97, 1.02, 1.0);
 uniform float wash_strength : hint_range(0.0, 0.4) = 0.08;
 uniform float wash_scale = 0.12;
 uniform float paper_strength : hint_range(0.0, 0.2) = 0.045;
-uniform float grid_line_strength : hint_range(0.0, 0.4) = 0.08;
+uniform float grid_line_strength : hint_range(0.0, 0.4) = 0.0;
+uniform float checker_strength : hint_range(0.0, 0.12) = 0.0;
 uniform vec4 grid_line_color : source_color = vec4(0.24, 0.27, 0.23, 1.0);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap;
@@ -78,7 +79,11 @@ void fragment() {
 		// ── 分幕地板微肌理与坑洞退化 ──
 		vec2 cell_uv = abs(fract(v_world_pos.xz + 0.5) - 0.5);
 		float edge_d = max(cell_uv.x, cell_uv.y);
-		float line_mask = smoothstep(0.476, 0.495, edge_d);
+		float line_mask = smoothstep(0.468, 0.495, edge_d);
+		if (checker_strength > 0.001) {
+			float parity = mod(floor(v_world_pos.x + 0.5) + floor(v_world_pos.z + 0.5), 2.0);
+			col *= mix(1.0 - checker_strength, 1.0 + checker_strength * 0.55, parity);
+		}
 		if (grid_line_strength > 0.001) {
 			col = mix(col, grid_line_color.rgb, line_mask * grid_line_strength);
 		}

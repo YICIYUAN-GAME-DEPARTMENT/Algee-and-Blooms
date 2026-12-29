@@ -456,6 +456,7 @@ func assemble(root: Node3D, config: Dictionary) -> Dictionary:
 		var shell_mat := _floor_mat.duplicate() as ShaderMaterial
 		shell_mat.set_shader_parameter("base_color", wall_color)
 		shell_mat.set_shader_parameter("grid_line_strength", 0.0)
+		shell_mat.set_shader_parameter("checker_strength", 0.0)
 		shell_mat.next_pass = Stage3DMToon.make_outline_pass({
 			"outline_width": Stage3DMToon.OUTLINE_TERRAIN,
 			"use_uv2_normal": true,

@@ -48,7 +48,7 @@ const GLB_ACT4_SERVER_1X1 := "res://Art3D/Act4_Archive/PROP_Act4_Server_1x1.glb"
 const GLB_ACT4_TERMINAL_1X1 := "res://Art3D/Act4_Archive/PROP_Act4_Terminal_1x1.glb"
 const GLB_ACT4_CRATE_1X1 := "res://Art3D/Act4_Archive/PROP_Act4_Crate_1x1.glb"
 
-const OCCLUDED_ALPHA := 0.36
+const OCCLUDED_ALPHA := 0.18
 
 var _prop_mat: ShaderMaterial = null
 var _container: Node3D = null
@@ -67,6 +67,8 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	if obstacle_cells.is_empty():
 		return {"prop_count": 0, "draw_batches": 0, "tall_count": 0}
 
+	var floor_cells: Array[Vector2i] = []
+	floor_cells.assign(config.get("floor_cells", []))
 	var act_id: int = clampi(int(config.get("act_id", 2)), 1, 4)
 	var theme: Dictionary = config.get("theme", {})
 	var theme_id: String = str(theme.get("id", SceneTheme3D.default_theme_for_act(act_id)))
@@ -79,7 +81,7 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	var low_props_only: bool = bool(config.get("low_props_only", false))
 
 	_ensure_materials(shadow_tint, theme)
-	var slots := _match_slots(act_id, theme_id, obstacle_cells, surface_zones, mech_center_set,
+	var slots := _match_slots(act_id, theme_id, obstacle_cells, floor_cells, surface_zones, mech_center_set,
 			facing_yaws, massing_cells, seed_salt, low_props_only)
 
 	_container = Node3D.new()
@@ -122,12 +124,14 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 			mm.set_instance_transform(i, xf)
 			var base_col: Color = slot["color"]
 			mm.set_instance_color(i, base_col)
-			if bool(slot["tall"]):
+			var is_tall := bool(slot["tall"])
+			if is_tall or scale_v.y >= 0.45:
 				_tall_entries.append({
 					"mmi": mmi,
 					"index": i,
 					"footprint": slot["footprint"],
 					"base_color": base_col,
+					"tall": is_tall,
 					"faded": false,
 				})
 		batch_idx += 1
@@ -140,7 +144,8 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	}
 
 
-## 当活跃实体位于高障碍北侧 1-2 格时触发屏幕空间 Dither 淡出，返回当前虚化的障碍件数。
+## 当活跃实体位于障碍北侧时触发屏幕空间 Dither 淡出，返回当前虚化的障碍件数。
+## 高立面障碍检测北侧 1-2 格且左右 ±1 格；已压矮低件仅检测正北紧邻 1 格。
 func update_occlusion(active_cells: Array[Vector2i]) -> int:
 	var faded_count := 0
 	for entry: Dictionary in _tall_entries:
@@ -148,12 +153,14 @@ func update_occlusion(active_cells: Array[Vector2i]) -> int:
 		if mmi == null or not is_instance_valid(mmi) or mmi.multimesh == null:
 			continue
 		var fp: Array = entry["footprint"]
+		var is_tall := bool(entry.get("tall", true))
 		var should_fade := false
 		for ac: Vector2i in active_cells:
 			for oc_v: Variant in fp:
 				var oc: Vector2i = oc_v as Vector2i
 				var dy := oc.y - ac.y
-				if dy >= 1 and dy <= 2 and absi(oc.x - ac.x) <= 1:
+				var dx := absi(oc.x - ac.x)
+				if (is_tall and dy >= 1 and dy <= 2 and dx <= 1) or (not is_tall and dy == 1 and dx == 0):
 					should_fade = true
 					break
 			if should_fade:
@@ -220,6 +227,7 @@ func _match_slots(
 	act_id: int,
 	theme_id: String,
 	obstacle_cells: Array[Vector2i],
+	floor_cells: Array[Vector2i],
 	surface_zones: Dictionary,
 	mech_center_set: Dictionary,
 	facing_yaws: Dictionary,
@@ -236,6 +244,10 @@ func _match_slots(
 	sorted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.y < b.y if a.y != b.y else a.x < b.x
 	)
+	var walkable_set: Dictionary = {}
+	for fc: Vector2i in floor_cells:
+		if not obs_set.has(fc):
+			walkable_set[fc] = true
 
 	# 移植 V2 的确定性 Fisher-Yates 洗牌 + 4 档稀有度令牌桶 + 2D 空间排斥，消除左上角扎堆
 	var shuffled_2x2 := _deterministic_shuffle(sorted, seed_salt ^ 0x4F22)
@@ -250,10 +262,12 @@ func _match_slots(
 	var t4_tokens := 1.2
 	var t3_tokens := 1.4
 
-	# Pass 1: 2x2 大型地标障碍（T4 稀有度令牌 + 4.2 格空间排斥 + 同高程防悬空）
+	# Pass 1: 2x2 大型地标障碍（舞台阶梯原则：正北 1-2 格有可走地板时跳过，留给低矮件）
 	for c: Vector2i in shuffled_2x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0), c + Vector2i(0, 1), c + Vector2i(1, 1)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
+			continue
+		if _north_walkable_clearance(fp, walkable_set) > 0:
 			continue
 		var zone := _zone_of(fp, surface_zones)
 		if act_id == 2 and zone == "asphalt":
@@ -273,14 +287,15 @@ func _match_slots(
 		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, base_y, float(c.y) + 0.5),
 				yaw, Vector3.ONE, fp, true, c, seed_salt))
 
-	# Pass 2: 2x1 横向障碍（T2/T3 同品排斥 + 语义朝向）
+	# Pass 2: 2x1 横向障碍（北侧有可走格时强制低矮并压低高度）
 	for c: Vector2i in shuffled_2x1:
 		var fp: Array[Vector2i] = [c, c + Vector2i(1, 0)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
 			continue
+		var clearance := _north_walkable_clearance(fp, walkable_set)
 		var zone := _zone_of(fp, surface_zones)
-		var allow_tall_2x1 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
-		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2010, low_props_only, allow_tall_2x1, placed_by_glb)
+		var allow_tall_2x1 := (clearance == 0) and (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
+		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2010, low_props_only or clearance > 0, allow_tall_2x1, placed_by_glb)
 		var glb := str(pick["glb"])
 		_mark(fp, occupied)
 		_record_placement(placed_by_glb, glb, c)
@@ -292,16 +307,17 @@ func _match_slots(
 		var base_y: float = float(massing_cells.get(c, 0.0))
 		var yaw := _resolve_strip_yaw(c, true, facing_yaws, seed_salt ^ 0x2015)
 		slots.append(_make_slot(glb, Vector3(float(c.x) + 0.5, base_y, float(c.y)),
-				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
+				yaw, _clearance_scale(clearance), fp, bool(pick["tall"]), c, seed_salt))
 
-	# Pass 3: 1x2 纵向障碍（旋转 90° 复用 2x1 资产 + 语义朝向）
+	# Pass 3: 1x2 纵向障碍（旋转 90° 复用 2x1 资产 + 北侧净空压矮）
 	for c: Vector2i in shuffled_1x2:
 		var fp: Array[Vector2i] = [c, c + Vector2i(0, 1)]
 		if not _can_use(fp, obs_set, occupied, mech_center_set, massing_cells):
 			continue
+		var clearance := _north_walkable_clearance(fp, walkable_set)
 		var zone := _zone_of(fp, surface_zones)
-		var allow_tall_1x2 := (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
-		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2120, low_props_only, allow_tall_1x2, placed_by_glb)
+		var allow_tall_1x2 := (clearance == 0) and (not low_props_only) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.0)
+		var pick := _pick_2x1(act_id, theme_id, zone, c, seed_salt ^ 0x2120, low_props_only or clearance > 0, allow_tall_1x2, placed_by_glb)
 		var glb := str(pick["glb"])
 		_mark(fp, occupied)
 		_record_placement(placed_by_glb, glb, c)
@@ -313,16 +329,17 @@ func _match_slots(
 		var base_y: float = float(massing_cells.get(c, 0.0))
 		var yaw := _resolve_strip_yaw(c, false, facing_yaws, seed_salt ^ 0x2125)
 		slots.append(_make_slot(glb, Vector3(float(c.x), base_y, float(c.y) + 0.5),
-				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
+				yaw, _clearance_scale(clearance), fp, bool(pick["tall"]), c, seed_salt))
 
-	# Pass 4: 1x1 单格障碍（令牌桶驱动高障碍 + 语义朝向 + 100% 覆盖）
+	# Pass 4: 1x1 单格障碍（北侧净空压矮 + 100% 覆盖）
 	for c: Vector2i in shuffled_1x1:
 		if occupied.has(c):
 			continue
 		var fp: Array[Vector2i] = [c]
 		_mark(fp, occupied)
+		var clearance := _north_walkable_clearance(fp, walkable_set)
 		var zone := str(surface_zones.get(c, "sidewalk"))
-		var allow_tall := (not low_props_only) and (not mech_center_set.has(c)) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.2)
+		var allow_tall := (clearance == 0) and (not low_props_only) and (not mech_center_set.has(c)) and t3_tokens >= 1.0 and _far_enough(c, tall_placed, 3.2)
 		var pick := _pick_1x1(act_id, theme_id, zone, c, seed_salt ^ 0x2111, allow_tall, placed_by_glb)
 		var glb := str(pick["glb"])
 		_record_placement(placed_by_glb, glb, c)
@@ -334,9 +351,30 @@ func _match_slots(
 		var base_y: float = float(massing_cells.get(c, 0.0))
 		var yaw: float = float(facing_yaws.get(c, _pick_cardinal_yaw(c, seed_salt ^ 0x3333)))
 		slots.append(_make_slot(glb, Vector3(float(c.x), base_y, float(c.y)),
-				yaw, Vector3.ONE, fp, bool(pick["tall"]), c, seed_salt))
+				yaw, _clearance_scale(clearance), fp, bool(pick["tall"]), c, seed_salt))
 
 	return slots
+
+
+## 返回占格正北 1-2 格内最近可走地板的距离：1=紧邻正北可走，2=北 2 格可走，0=北侧安全无路。
+static func _north_walkable_clearance(fp: Array[Vector2i], walkable_set: Dictionary) -> int:
+	if walkable_set.is_empty():
+		return 0
+	var has_d2 := false
+	for oc: Vector2i in fp:
+		if walkable_set.has(oc + Vector2i(0, -1)):
+			return 1
+		if walkable_set.has(oc + Vector2i(0, -2)):
+			has_d2 = true
+	return 2 if has_d2 else 0
+
+
+static func _clearance_scale(clearance: int) -> Vector3:
+	if clearance == 1:
+		return Vector3(1.0, 0.50, 1.0)
+	if clearance == 2:
+		return Vector3(1.0, 0.68, 1.0)
+	return Vector3.ONE
 
 
 static func _deterministic_shuffle(src: Array[Vector2i], salt: int) -> Array[Vector2i]:

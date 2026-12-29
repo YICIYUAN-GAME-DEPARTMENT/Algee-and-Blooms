@@ -59,6 +59,13 @@ func build(root: Node3D, config: Dictionary) -> int:
 		_add_spawn_tracks(st_sem, Board3DAssembler.cell_to_world(spawn_cell, DECAL_Y), d2,
 				Color(shadow_tint.r * 0.7, shadow_tint.g * 0.7, shadow_tint.b * 0.7, 0.34))
 		has_sem = true
+	# 自然接触阴影：在每个障碍底座下合批柔和 AO 圆晕（0 额外 DrawCall，无生硬功能边框）
+	var obs_ao_in := Color(shadow_tint.r * 0.55, shadow_tint.g * 0.55, shadow_tint.b * 0.55, 0.34)
+	var obs_ao_out := Color(obs_ao_in.r, obs_ao_in.g, obs_ao_in.b, 0.0)
+	for oc: Vector2i in obstacle_cells:
+		if floor_set.has(oc):
+			_add_radial_disc(st_sem, Board3DAssembler.cell_to_world(oc, DECAL_Y - 0.002), 0.58, obs_ao_in, obs_ao_out)
+			has_sem = true
 
 	if has_sem:
 		var sem_mat := StandardMaterial3D.new()

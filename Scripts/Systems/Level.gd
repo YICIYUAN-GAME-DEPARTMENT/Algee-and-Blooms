@@ -56,6 +56,7 @@ var _mechanisms: Array = []
 var _triggered_bloom_pairs: Array = []
 var _keys: Array = []
 var _doors: Array = []
+var _collected_key_cells: Dictionary = {}
 var _initial_wilting_cells: Array[Vector2i] = []
 var _foods: Array = []
 var _initial_food_cells: Array[Vector2i] = []
@@ -64,8 +65,6 @@ var _spawn_cell := Vector2i.ZERO
 var _goal_cell := Vector2i.ZERO
 var _goal: Goal = null
 var _spawn: PlayerSpawn = null
-var _hint_route := ""
-var _hint_cache_ready := false
 var _growth_interval: int = 6
 var _level_spec: LevelSpecAdapter = null
 var _decorator: LevelDecorator = LevelDecorator.new()
@@ -75,6 +74,7 @@ var _board: LevelBoardBuilder = LevelBoardBuilder.new()
 var _actor_view: LevelActorView = LevelActorView.new()
 var _fx: LevelFx = LevelFx.new()
 var _overlay: LevelOverlayFlow = LevelOverlayFlow.new()
+var _hint_ctrl: LevelHintController = LevelHintController.new()
 var _telemetry: LevelTelemetryRecorder = LevelTelemetryRecorder.new()
 
 var trail: Array[Vector2i]:
@@ -184,6 +184,9 @@ func _ready() -> void:
 		_hud.playtest_restart_requested.connect(func(): playtest_restart_requested.emit())
 		_hud.playtest_exit_requested.connect(func(): playtest_exit_requested.emit())
 	_hud.hint_toggled.connect(toggle_hint)
+	_hud.top_view_toggled.connect(_toggle_top_view)
+	_hud.minimap_toggled.connect(_toggle_minimap)
+	_hud.set_top_view_available(v3)
 	_hud.rating_submitted.connect(_on_rating_submitted)
 	_hud.set_hint_available(true)
 	if generated_active:
@@ -322,6 +325,7 @@ func _bind_view_helpers() -> void:
 			_player_fx, _head_sprite, _tail_sprite, _mechanisms, _goal)
 	_fx.bind(self, world, _player_cells, _mechanism_cells_layer)
 	_overlay.bind(self, world, _hud, _player_cells)
+	_hint_ctrl.bind(state, _hud, _stage3d, _overlay)
 
 
 func _compute_board_rect() -> void:
@@ -339,6 +343,7 @@ func _place_player() -> void:
 	finished = false
 	_failed = false
 	input_locked = false
+	_collected_key_cells.clear()
 	if not _pure_spec_mode:
 		grid.obstacles.clear()
 		if _obstacles != null:
@@ -509,6 +514,7 @@ func _sync_player_layer(animate_head: bool = true) -> void:
 	if _stage3d != null:
 		var rem_urgent := 1.0 if state.get_remaining_steps() <= 2 else 0.0
 		_stage3d.sync_player(trail, animate_head, rem_urgent, _is_reduced_motion())
+		_refresh_minimap(not animate_head)
 		return
 	_actor_view.sync_player_layer(trail, animate_head, _is_reduced_motion())
 	_update_prop_occlusion()
@@ -568,12 +574,22 @@ func _input(event: InputEvent) -> void:
 			playtest_restart_requested.emit()
 			vp.set_input_as_handled()
 			return
-		_telemetry.finalize("restart", state.steps, _overlay.hint_used_count())
+		_telemetry.finalize("restart", state.steps, _hint_used_count())
 		GameManager.restart_level()
 		vp.set_input_as_handled()
 		return
 	if finished or input_locked or _story_active:
 		return
+	if event is InputEventKey and event.pressed and not event.is_echo() and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if not _hud.is_modal_open():
+			if event.keycode == KEY_V and _stage3d != null:
+				_toggle_top_view()
+				vp.set_input_as_handled()
+				return
+			if event.keycode == KEY_M:
+				_toggle_minimap()
+				vp.set_input_as_handled()
+				return
 	for dir in DIRS:
 		if event.is_action_pressed(_action_for(dir)) and not event.is_echo():
 			_step(dir)
@@ -625,6 +641,7 @@ func _step(dir: Vector2i) -> void:
 				hud_updated = true
 				_hud.pulse_length_gain()
 			LevelState.StepEvent.Kind.KEY_COLLECTED:
+				_collected_key_cells[event.cell] = true
 				var picked_key_id := LevelStage3D.find_key_id(_keys, event.cell)
 				var key_col := Color.WHITE
 				if not _pure_spec_mode:
@@ -673,6 +690,31 @@ func _step(dir: Vector2i) -> void:
 		_update_hud()
 	if not saw_growth and not urgency_synced:
 		_sync_mech_urgency()
+	_refresh_minimap()
+	if not finished and not _failed:
+		_hint_ctrl.on_player_moved(_dir_char(dir), finished, _failed)
+
+
+func _toggle_top_view() -> void:
+	if _stage3d != null:
+		_hud.set_top_view_active(_stage3d.toggle_tactical_view())
+
+
+func _toggle_minimap() -> void:
+	var next := not _hud.is_minimap_visible()
+	_hud.set_minimap_visible(next)
+	if next:
+		_refresh_minimap()
+
+
+func _refresh_minimap(reset_history: bool = false) -> void:
+	if not is_instance_valid(_hud):
+		return
+	var want_update := _hud.is_minimap_visible() or BuildInfo.is_dev() or BuildInfo.is_qa()
+	if want_update:
+		_hud.update_minimap(TacticalMinimapView.build_snapshot(
+			grid, state, _initial_wilting_cells, _triggered_bloom_pairs, _keys, _doors,
+			_collected_key_cells, _foods, _mech_centers), reset_history)
 
 
 func _present_move_event(event: LevelState.StepEvent, prev_trail: Array[Vector2i], prev_head: Vector2i, dir: Vector2i) -> void:
@@ -724,7 +766,7 @@ func _win() -> void:
 	else:
 		_fx.play_win_fx(_goal, _is_reduced_motion())
 	if playtest_spec == null:
-		_telemetry.finalize("win", state.steps, _overlay.hint_used_count())
+		_telemetry.finalize("win", state.steps, _hint_used_count())
 		if not generated_active:
 			SaveManager.record_handmade_clear(level_id, act_id, steps,
 					GameManager.handmade_level_ids_in_chapter(act_id))
@@ -746,7 +788,7 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		return
 	_failed = true
 	if playtest_spec == null:
-		_telemetry.finalize("deadlock", state.steps, _overlay.hint_used_count())
+		_telemetry.finalize("deadlock", state.steps, _hint_used_count())
 	EventManager.level_failed.emit(level_id)
 	var fail_story_key := "fail:%d:%s" % [level_id, story_fail]
 	if playtest_spec == null and not story_fail.is_empty() and not SaveManager.has_seen_story(fail_story_key):
@@ -776,38 +818,19 @@ func _can_restore_hint_after_story() -> bool:
 
 
 func toggle_hint() -> void:
-	if _stage3d != null:
-		if finished or _story_active:
-			return
-		if _stage3d.is_hint_visible():
-			_stage3d.hide_hint()
-			_hud.set_hint_active(false)
-			return
-		var route := _route_for_hint()
-		if route.is_empty():
-			_hud.set_hint_available(false)
-			return
-		_stage3d.show_hint(route, state.spawn_cell, state.head)
-		_hud.set_hint_active(true)
-		return
-	_overlay.toggle_hint(finished, _story_active, _route_for_hint, state.spawn_cell, state.head, state.steps)
+	_hint_ctrl.request_hint(finished, _story_active, generated_active, _is_reduced_motion())
 
 
 func _hide_hint() -> void:
-	if _stage3d != null:
-		_stage3d.hide_hint()
-	_overlay.hide_hint()
+	_hint_ctrl.hide_hint()
+
+
+func _hint_used_count() -> int:
+	return maxi(_overlay.hint_used_count(), _hint_ctrl.hint_used_count())
 
 
 func _route_for_hint() -> String:
-	if generated_active:
-		return GameManager.generated_route
-	if _hint_cache_ready:
-		return _hint_route
-	_hint_cache_ready = true
-	var solved: Dictionary = state.solve_astar(6_000_000)
-	_hint_route = str(solved.get("route", "")) if str(solved.get("status", "")) == "SOLVABLE" else ""
-	return _hint_route
+	return _hint_ctrl.resolve_route_for_compat(generated_active)
 
 
 func build_spec_snapshot() -> Dictionary:
@@ -830,12 +853,12 @@ func _exit_tree() -> void:
 		if GameManager.state != GameManager.State.PLAYING and (tree == null or tree.current_scene != self):
 			return
 	var result := intent if intent in ["restart", "next", "exit"] else "abandoned"
-	_telemetry.finalize(result, state.steps, _overlay.hint_used_count())
+	_telemetry.finalize(result, state.steps, _hint_used_count())
 
 
 func _on_rating_submitted(score: int, confidence: String, notes: String) -> void:
 	var result := "win" if finished else ("deadlock" if _failed else "abandoned")
-	if _telemetry.submit_rating(score, confidence, notes, result, state.steps, _overlay.hint_used_count()):
+	if _telemetry.submit_rating(score, confidence, notes, result, state.steps, _hint_used_count()):
 		if is_instance_valid(_hud):
 			_hud.set_rating_recorded(score)
 
@@ -934,6 +957,7 @@ func _init_v3_stage() -> void:
 	}
 	stage_cfg.merge(LevelStage3D.pack_a1_c_config(_triggered_bloom_pairs, _keys, _doors, state), true)
 	_stage3d.setup_stage(stage_cfg)
+	_hint_ctrl.set_stage3d(_stage3d)
 	_sync_all_mech_layers()
 	_sync_mech_levels()
 	_sync_wilting_blooms()

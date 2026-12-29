@@ -39,6 +39,10 @@ var _mech_c := MechCView3D.new()
 var _standees := Standee25DView.new()
 var _hint := Hint3DView.new()
 
+const NORMAL_PITCH_DEG := 48.0
+const TACTICAL_PITCH_DEG := 80.0
+const TACTICAL_TRANSITION_SEC := 0.22
+
 var _act_id := 1
 var _scene_theme := SceneTheme3D.THEME_FOREST_GLADE
 var _semantic: Dictionary = {}
@@ -48,6 +52,16 @@ var _spawn_cell := Vector2i.ZERO
 var _goal_cell := Vector2i.ZERO
 var _active_foods: Array[Vector2i] = []
 var _mech_centers: Array[Vector2i] = []
+var _last_trail: Array[Vector2i] = []
+var _wilting_intact_cells: Array[Vector2i] = []
+var _a1_specs_cache: Array = []
+var _a1_active_pads: Array[Vector2i] = []
+var _keys_cache: Array = []
+var _key_cells_cache: Array[Vector2i] = []
+var _doors_cache: Array = []
+var _door_cells_cache: Array[Vector2i] = []
+var _tactical_view := false
+var _tactical_blend := 0.0
 var _setup_done := false
 var _last_stats: Dictionary = {}
 
@@ -65,6 +79,8 @@ func _process(delta: float) -> void:
 		_mech_c.update_idle(delta, rm)
 		_water.update(delta, rm)
 		_atmosphere.update(delta, rm)
+		_hint.update(delta, rm)
+		_step_tactical_transition(delta, rm)
 
 
 func _exit_tree() -> void:
@@ -254,6 +270,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	var prop_stats := _props.build(_props_root, {
 		"act_id": _act_id,
 		"theme": theme,
+		"floor_cells": render_floor_cells,
 		"obstacle_cells": active_obstacles,
 		"surface_zones": surface_zones,
 		"mech_center_set": mech_center_set,
@@ -263,6 +280,27 @@ func setup_stage(config: Dictionary) -> Dictionary:
 		"shadow_tint": shadow_tint,
 		"low_props_only": bool(special_rules.get("low_props_only", false)),
 	})
+
+	_tactical_view = false
+	_tactical_blend = 0.0
+	_last_trail.clear()
+	_wilting_intact_cells.clear()
+	_wilting_intact_cells.assign(config.get("wilting_cells", []))
+	_a1_specs_cache = (config.get("triggered_blooms", []) as Array).duplicate(true)
+	_a1_active_pads.clear()
+	for tb: Variant in _a1_specs_cache:
+		if tb is Dictionary:
+			_a1_active_pads.append(tb.get("trigger", Vector2i.ZERO))
+	_keys_cache = (config.get("keys_data", []) as Array).duplicate(true)
+	_key_cells_cache.clear()
+	for k: Variant in _keys_cache:
+		if k is Dictionary:
+			_key_cells_cache.append(k.get("cell", Vector2i.ZERO))
+	_doors_cache = (config.get("doors_data", []) as Array).duplicate(true)
+	_door_cells_cache.clear()
+	for d: Variant in _doors_cache:
+		if d is Dictionary:
+			_door_cells_cache.append(d.get("cell", Vector2i.ZERO))
 
 	_flora.attach(self, _flora_root, shadow_tint)
 	_flora.set_excluded_cells(excluded_flora)
@@ -280,6 +318,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	_hint.attach(_actor_root)
 
 	_apply_video_settings()
+	_standees.set_tactical_blend(0.0)
 	_refit_camera()
 	_connect_signals()
 
@@ -294,6 +333,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	warmup_mats.append_array(_mech_a1.get_shared_materials())
 	warmup_mats.append_array(_mech_c.get_shared_materials())
 	warmup_mats.append_array(_standees.get_shared_materials())
+	warmup_mats.append_array(_hint.get_shared_materials())
 	ShaderPrewarmer.warmup(self, warmup_mats)
 
 	_setup_done = true
@@ -316,18 +356,67 @@ func setup_stage(config: Dictionary) -> Dictionary:
 func sync_player(trail: Array[Vector2i], animate: bool, urgency: float, reduced_motion: bool) -> void:
 	if not _setup_done:
 		return
+	_last_trail = trail.duplicate()
 	_standees.sync_player(trail, animate, urgency, reduced_motion)
+	if not trail.is_empty() and animate:
+		_water.on_actor_step(trail[trail.size() - 1], reduced_motion)
+	_refresh_prop_occlusion()
+
+
+func _refresh_prop_occlusion() -> void:
+	if not _setup_done:
+		return
 	var active: Array[Vector2i] = []
-	if not trail.is_empty():
-		var head := trail[trail.size() - 1]
-		active.append(head)
-		active.append(trail[0])
-		if animate:
-			_water.on_actor_step(head, reduced_motion)
+	for tc: Vector2i in _last_trail:
+		active.append(tc)
 	active.append(_goal_cell)
 	for fc: Vector2i in _active_foods:
 		active.append(fc)
+	for wc: Vector2i in _wilting_intact_cells:
+		active.append(wc)
+	for pad: Vector2i in _a1_active_pads:
+		active.append(pad)
+	for kc: Vector2i in _key_cells_cache:
+		active.append(kc)
+	for dc: Vector2i in _door_cells_cache:
+		active.append(dc)
 	_props.update_occlusion(active)
+
+
+func set_tactical_view(enabled: bool) -> void:
+	_tactical_view = enabled
+	var rm := SettingsManager.reduced_motion if SettingsManager != null else false
+	if rm:
+		_tactical_blend = 1.0 if enabled else 0.0
+		_standees.set_tactical_blend(_tactical_blend)
+		_refit_camera()
+
+
+func toggle_tactical_view() -> bool:
+	set_tactical_view(not _tactical_view)
+	return _tactical_view
+
+
+func is_tactical_view() -> bool:
+	return _tactical_view
+
+
+func get_camera_pitch_deg() -> float:
+	var eased := 1.0 - pow(1.0 - clampf(_tactical_blend, 0.0, 1.0), 3.0)
+	return lerpf(NORMAL_PITCH_DEG, TACTICAL_PITCH_DEG, eased)
+
+
+func _step_tactical_transition(delta: float, reduced_motion: bool) -> void:
+	var target := 1.0 if _tactical_view else 0.0
+	if is_equal_approx(_tactical_blend, target):
+		return
+	if reduced_motion:
+		_tactical_blend = target
+	else:
+		_tactical_blend = move_toward(_tactical_blend, target, delta / TACTICAL_TRANSITION_SEC)
+	var eased := 1.0 - pow(1.0 - clampf(_tactical_blend, 0.0, 1.0), 3.0)
+	_standees.set_tactical_blend(eased)
+	_refit_camera()
 
 
 func sync_flora(
@@ -357,13 +446,26 @@ func sync_mech_cores(levels: Array, claimed_cells: Array[Vector2i]) -> void:
 func sync_wilting(initial_cells: Array[Vector2i], wilted_cells: Array[Vector2i]) -> void:
 	if not _setup_done:
 		return
+	var wilted_set: Dictionary = {}
+	for wc: Vector2i in wilted_cells:
+		wilted_set[wc] = true
+	_wilting_intact_cells.clear()
+	for ic: Vector2i in initial_cells:
+		if not wilted_set.has(ic):
+			_wilting_intact_cells.append(ic)
 	_flora.sync_wilting(initial_cells, wilted_cells)
+	_refresh_prop_occlusion()
 
 
 func sync_triggered_blooms(triggered_flags: Array[bool], claimed_cells: Array[Vector2i]) -> void:
 	if not _setup_done:
 		return
+	_a1_active_pads.clear()
+	for i in range(mini(_a1_specs_cache.size(), triggered_flags.size())):
+		if not triggered_flags[i] and _a1_specs_cache[i] is Dictionary:
+			_a1_active_pads.append(_a1_specs_cache[i].get("trigger", Vector2i.ZERO))
 	_mech_a1.sync_state(triggered_flags, claimed_cells)
+	_refresh_prop_occlusion()
 
 
 func on_triggered_bloom(pair_index: int, added_cells: Array, reduced_motion: bool) -> void:
@@ -375,13 +477,23 @@ func on_triggered_bloom(pair_index: int, added_cells: Array, reduced_motion: boo
 func sync_doors(door_states: Array[Dictionary]) -> void:
 	if not _setup_done:
 		return
+	_door_cells_cache.clear()
+	for i in range(mini(_doors_cache.size(), door_states.size())):
+		var st: Dictionary = door_states[i]
+		if not bool(st.get("unlocked", false)) and _doors_cache[i] is Dictionary:
+			_door_cells_cache.append(_doors_cache[i].get("cell", Vector2i.ZERO))
 	_mech_c.sync_doors(door_states)
+	_refresh_prop_occlusion()
 
 
 func on_key_collected(cell: Vector2i, key_id: int, unlocked_doors: Array[Vector2i], reduced_motion: bool) -> void:
 	if not _setup_done:
 		return
+	_key_cells_cache.erase(cell)
+	for dc: Vector2i in unlocked_doors:
+		_door_cells_cache.erase(dc)
 	_mech_c.on_key_collected(cell, key_id, unlocked_doors, reduced_motion)
+	_refresh_prop_occlusion()
 
 
 func on_truncated(prev_trail: Array[Vector2i], new_len: int) -> void:
@@ -422,6 +534,11 @@ func show_hint(route: String, spawn: Vector2i, head: Vector2i) -> void:
 		_hint.show_route(route, spawn, head)
 
 
+func play_hint_timeline(timeline: Dictionary, reduced_motion: bool, on_finished: Callable = Callable()) -> void:
+	if _setup_done:
+		_hint.play_timeline(timeline, reduced_motion, on_finished)
+
+
 func hide_hint() -> void:
 	if _setup_done:
 		_hint.hide_route()
@@ -442,6 +559,13 @@ func get_last_stats() -> Dictionary:
 
 func dispose_stage() -> void:
 	_setup_done = false
+	_tactical_view = false
+	_tactical_blend = 0.0
+	_last_trail.clear()
+	_wilting_intact_cells.clear()
+	_a1_active_pads.clear()
+	_key_cells_cache.clear()
+	_door_cells_cache.clear()
 	if SettingsManager != null and SettingsManager.video_settings_changed.is_connected(_apply_video_settings):
 		SettingsManager.video_settings_changed.disconnect(_apply_video_settings)
 	var vp := get_viewport()
@@ -531,4 +655,4 @@ func _refit_camera() -> void:
 		return
 	var vp := get_viewport()
 	var size := vp.get_visible_rect().size if vp != null else Vector2(1280, 720)
-	_dual_cam.fit(_board_origin, _board_size, size, _sun, 48.0)
+	_dual_cam.fit(_board_origin, _board_size, size, _sun, get_camera_pitch_deg())

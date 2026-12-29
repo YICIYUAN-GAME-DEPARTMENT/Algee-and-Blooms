@@ -24,6 +24,10 @@ func _ready() -> void:
 	_test_act134_props_and_puddles()
 	_test_flora_mech_b_states()
 	_test_mech_a1_and_c_views()
+	_test_grow_dots_helper()
+	_test_hint_lane_math()
+	_test_hint_3d_view_lifecycle()
+	_test_readability_topview_and_minimap()
 	_test_ribbon_geometry()
 	_test_quality_scaling()
 	_test_phase4_scene_themes_and_semantics()
@@ -388,9 +392,9 @@ func _test_all_4_acts_levels_end_to_end() -> void:
 	GameManager.automation_run = true
 	var cases := [
 		{"path": "res://Scenes/Levels/Level_01_move.tscn", "act": 1, "dir": Vector2i.RIGHT},
-		{"path": "res://Scenes/Levels/Level_08_NewBloomButWilting.tscn", "act": 2, "dir": Vector2i.RIGHT},
-		{"path": "res://Scenes/Levels/Level_09_TriggeredBloomPair.tscn", "act": 3, "dir": Vector2i.RIGHT},
-		{"path": "res://Scenes/Levels/Level_10_Door&Keys.tscn", "act": 4, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_08_ItsRoad.tscn", "act": 2, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_10_TriggeredBloomPair.tscn", "act": 3, "dir": Vector2i.RIGHT},
+		{"path": "res://Scenes/Levels/Level_12_Door&Keys.tscn", "act": 4, "dir": Vector2i.RIGHT},
 	]
 	for item: Dictionary in cases:
 		var packed := load(str(item["path"])) as PackedScene
@@ -842,3 +846,208 @@ func _test_phase4_all_8_subscenes_setup() -> void:
 	remove_child(stage)
 	stage.free()
 	await get_tree().process_frame
+
+
+func _test_grow_dots_helper() -> void:
+	for n in range(1, 25):
+		var caps := GrowDotsHelper.compute_capacities(n)
+		var sum := 0
+		for c: int in caps:
+			sum += c
+		_check(caps.size() <= 8 and sum == n, "GrowDotsHelper N=%d sum==N and <=8 slots (got %d slots sum=%d)" % [n, caps.size(), sum])
+		for left in range(n, -1, -1):
+			var st := GrowDotsHelper.compute_slot_states(left, n)
+			var f_arr: Array = st["filled"]
+			var f_sum := 0
+			for fi: int in f_arr:
+				f_sum += fi
+			_check(f_sum == n - left, "GrowDotsHelper N=%d left=%d filled sum matches" % [n, left])
+			for si in range(caps.size()):
+				var tex := GrowDotsHelper.texture_for(caps[si], int(f_arr[si]), bool(st["urgent"]))
+				_check(tex != null, "GrowDotsHelper tex non-null for cap=%d f=%d" % [caps[si], int(f_arr[si])])
+	_check(GrowDotsHelper.compute_capacities(11) == [2, 2, 2, 1, 1, 1, 1, 1], "GrowDotsHelper N=11 exact [2,2,2,1,1,1,1,1]")
+	_check(GrowDotsHelper.compute_capacities(16) == [2, 2, 2, 2, 2, 2, 2, 2], "GrowDotsHelper N=16 exact [2x8]")
+	_check(GrowDotsHelper.compute_capacities(17) == [3, 2, 2, 2, 2, 2, 2, 2], "GrowDotsHelper N=17 exact [3,2x7]")
+	_check(GrowDotsHelper.compute_capacities(24) == [3, 3, 3, 3, 3, 3, 3, 3], "GrowDotsHelper N=24 exact [3x8]")
+	var st11_1 := GrowDotsHelper.compute_slot_states(10, 11)
+	_check((st11_1["filled"] as Array)[0] == 1 and int(st11_1["active_slot"]) == 0, "GrowDotsHelper N=11 step 1 half-fills slot 0")
+	var st11_2 := GrowDotsHelper.compute_slot_states(9, 11)
+	_check((st11_2["filled"] as Array)[0] == 2 and int(st11_2["active_slot"]) == 0, "GrowDotsHelper N=11 step 2 completes slot 0")
+	var st30 := GrowDotsHelper.compute_slot_states(1, 30)
+	_check((st30["capacities"] as Array).size() == 8 and bool(st30["urgent"]), "GrowDotsHelper N=30 clamps cleanly to 8 slots")
+
+
+func _test_hint_lane_math() -> void:
+	# 同一边 (0,0)-(1,0) 走 3 遍，必须产生 3 条横向分开的平行轨迹
+	var cells: Array[Vector2i] = [
+		Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0),
+	]
+	var lane := HintLaneMath.build_lane_points_2d(cells, 1.0, 0.13, 0.20)
+	var step_arcs: PackedFloat32Array = lane["step_arc_lengths"]
+	_check(step_arcs.size() == cells.size(), "HintLaneMath step_arc_lengths size matches cells")
+	var s0 := HintLaneMath.sample_at_arc(lane, step_arcs[1] * 0.5)
+	var s1 := HintLaneMath.sample_at_arc(lane, (step_arcs[1] + step_arcs[2]) * 0.5)
+	var s2 := HintLaneMath.sample_at_arc(lane, (step_arcs[2] + step_arcs[3]) * 0.5)
+	var y0 := (s0["pos"] as Vector2).y
+	var y1 := (s1["pos"] as Vector2).y
+	var y2 := (s2["pos"] as Vector2).y
+	_check(absf(y0 - y1) > 0.08 and absf(y1 - y2) > 0.08 and absf(y0 - y2) > 0.16,
+		"HintLaneMath 3-pass edge separates lanes (y=%.3f, %.3f, %.3f)" % [y0, y1, y2])
+
+
+func _test_hint_3d_view_lifecycle() -> void:
+	var root := Node3D.new()
+	add_child(root)
+	var hv := Hint3DView.new()
+	hv.attach(root)
+	var frames := [
+		{"step": 0, "head": Vector2i(0, 0), "is_cut": false},
+		{"step": 1, "head": Vector2i(1, 0), "is_cut": false},
+		{"step": 2, "head": Vector2i(2, 0), "is_cut": true, "cut_target": Vector2i(2, 0)},
+		{"step": 3, "head": Vector2i(3, 0), "is_cut": false},
+	]
+	var finished_flag := [false]
+	hv.play_timeline({"frames": frames, "total_steps": 3}, false, func(): finished_flag[0] = true)
+	_check(hv.is_visible() and hv.get_state_name() == "PLAYING", "Hint3DView enters PLAYING")
+	for _i in range(20):
+		hv.update(0.1, false)
+	_check(hv.get_state_name() == "HOLDING", "Hint3DView transitions to HOLDING after orb finishes")
+	_check(not hv.is_orb_visible() and not hv.is_comet_visible(), "Hint3DView fades out orb and comet trail after arrival")
+	_check(hv.is_visible(), "Hint3DView keeps faint track visible during HOLD")
+	for _i in range(80):
+		hv.update(0.1, false)
+	_check(not hv.is_visible() and hv.get_state_name() == "IDLE" and finished_flag[0],
+		"Hint3DView auto-hides and invokes callback after HOLD+FADE")
+	hv.dispose()
+	remove_child(root)
+	root.free()
+
+
+func _test_readability_topview_and_minimap() -> void:
+	# 1. Props3DView 北侧净空压矮（正北 1 格有可走地板时禁用 tall 且 scale.y 压矮）
+	var root := Node3D.new()
+	add_child(root)
+	var floor_cells: Array[Vector2i] = []
+	for y in range(6):
+		for x in range(6):
+			floor_cells.append(Vector2i(x, y))
+	var obs: Array[Vector2i] = [Vector2i(2, 3), Vector2i(3, 3)]
+	var props := Props3DView.new()
+	var stats := props.build(root, {
+		"act_id": 1,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"seed_salt": 77,
+	})
+	_check(int(stats.get("prop_count", 0)) >= 1, "Readability: Props3DView built with floor_cells")
+	_check(int(stats.get("tall_count", -1)) == 0 or int(stats.get("tall_count", 0)) < obs.size(),
+		"Readability: Props north of walkable corridor suppress tall props (tall=%d)" % int(stats.get("tall_count", -1)))
+	var faded_low := props.update_occlusion([Vector2i(2, 2)])
+	_check(faded_low >= 1, "Readability: low obstacle directly south of walkable cell still fades on occlusion")
+	props.dispose(root)
+	remove_child(root)
+	root.free()
+
+	# 2. 净空辅助静态验证
+	var wset := {Vector2i(2, 2): true}
+	_check(Props3DView._north_walkable_clearance([Vector2i(2, 3)], wset) == 1, "Readability: clearance=1 directly south of walkable")
+	_check(Props3DView._north_walkable_clearance([Vector2i(2, 4)], wset) == 2, "Readability: clearance=2 two south of walkable")
+	_check(Props3DView._north_walkable_clearance([Vector2i(0, 0)], wset) == 0, "Readability: clearance=0 when north is clear")
+
+	# 3. 80° 垂直俯视角切换
+	var stage := LevelStage3D.new()
+	add_child(stage)
+	stage.setup_stage({
+		"act_id": 1,
+		"floor_cells": floor_cells,
+		"obstacle_cells": obs,
+		"board_origin": Vector2i.ZERO,
+		"board_size": Vector2i(6, 6),
+		"spawn_cell": Vector2i(0, 0),
+		"goal_cell": Vector2i(5, 5),
+		"food_cells": [Vector2i(1, 1)],
+		"mech_centers": [],
+		"seed_salt": 12,
+		"reduced_motion": true,
+	})
+	_check(not stage.is_tactical_view() and is_equal_approx(stage.get_camera_pitch_deg(), 48.0),
+		"Readability: default camera pitch is 48 deg")
+	var old_rm := SettingsManager.reduced_motion
+	SettingsManager.reduced_motion = true
+	var tv_on := stage.toggle_tactical_view()
+	_check(tv_on and stage.is_tactical_view() and is_equal_approx(stage.get_camera_pitch_deg(), 80.0),
+		"Readability: tactical view toggles to 80 deg (got %.1f)" % stage.get_camera_pitch_deg())
+	var tv_off := stage.toggle_tactical_view()
+	_check(not tv_off and is_equal_approx(stage.get_camera_pitch_deg(), 48.0),
+		"Readability: tactical view restores 48 deg")
+	SettingsManager.reduced_motion = old_rm
+	stage.dispose_stage()
+	remove_child(stage)
+	stage.free()
+
+	# 4. 2D 战术小地图快照打包与绘制调用（含真实 LevelState）
+	var grid := GridSystem.new()
+	grid.setup(Vector2i.ZERO, Vector2i(6, 6))
+	grid.set_floor_cells(floor_cells)
+	grid.add_obstacle(Vector2i(2, 3))
+	var spec := LevelSpecAdapter.from_handmade(
+		99, "minimap_test", grid,
+		Vector2i(0, 0), Vector2i(5, 5),
+		[Vector2i(1, 1)], [Vector2i(3, 3)], [0],
+		4, 5, 2, 4,
+		[Vector2i(1, 2)],
+		[{"trigger": Vector2i(3, 1), "center": Vector2i(4, 2), "level": 1}],
+		[{"cell": Vector2i(0, 4), "key_id": 0}],
+		[{"cell": Vector2i(4, 4), "key_id": 0, "required_count": 1}]
+	)
+	var real_state := LevelState.new()
+	real_state.setup_from_spec(spec)
+	real_state.start()
+	var snap := TacticalMinimapView.build_snapshot(
+		grid, real_state, [Vector2i(1, 2)],
+		[{"trigger": Vector2i(3, 1), "center": Vector2i(4, 2), "level": 1}],
+		[{"cell": Vector2i(0, 4), "key_id": 0}],
+		[{"cell": Vector2i(4, 4), "key_id": 0, "required_count": 1}],
+		{Vector2i(0, 4): true},
+		[Vector2i(1, 1)]
+	)
+	_check((snap["floor"] as Array).size() == 36, "Readability: minimap snapshot captures full floor")
+	_check((snap["foods"] as Array).size() == 1, "Readability: minimap snapshot captures foods from foods_source")
+	_check((snap["mech_claimed"] as Array).size() >= 1, "Readability: minimap snapshot captures claimed mechanism cells")
+	_check((snap["trail"] as Array).size() == 1, "Readability: minimap snapshot captures real trail")
+	_check((snap["keys"] as Array).is_empty(), "Readability: minimap snapshot filters collected keys")
+	_check((snap["doors"] as Array).size() == 1 and (snap["triggered_blooms"] as Array).size() == 1,
+		"Readability: minimap snapshot captures A1 and C entities")
+	# 5. BotanicalMapRenderer 17 枚图元 SVG 与生态读数校验
+	var missing_glyphs: Array[String] = []
+	for gk: String in BotanicalMapRenderer.GLYPH_FILES.keys():
+		if BotanicalMapRenderer.get_glyph(gk) == null:
+			missing_glyphs.append(gk)
+	_check(missing_glyphs.is_empty(), "Readability: all 17 MapGlyphs SVGs loaded (missing=%s)" % str(missing_glyphs))
+	_check(BotanicalMapRenderer.key_color(1) == MechCView3D.color_for_key_id(1), "Readability: minimap key color matches 3D")
+	_check(BotanicalMapRenderer.a1_color(0) == MechA1View3D.color_for_pair(0), "Readability: minimap A1 color matches 3D")
+	_check(BotanicalMapRenderer.describe_cell(snap, Vector2i(0, 0)).contains("阿吉"), "Readability: describe_cell head")
+	_check(BotanicalMapRenderer.describe_cell(snap, Vector2i(1, 2)).contains("绒冠"), "Readability: describe_cell wilting B")
+	_check(BotanicalMapRenderer.describe_cell(snap, Vector2i(3, 1)).contains("菌丝"), "Readability: describe_cell A1 pad")
+	_check(BotanicalMapRenderer.describe_cell(snap, Vector2i(4, 4)).contains("无花果"), "Readability: describe_cell C mother")
+	_check(BotanicalMapRenderer.describe_cell(snap, Vector2i(2, 3)).contains("障碍"), "Readability: describe_cell obstacle")
+
+	# 6. 导航小地图缩放/复位与 Dev/QA 步进调试隔离
+	var mm := TacticalMinimapView.new()
+	mm.size = Vector2(240, 240)
+	mm.bind_panel_controls({}, false)
+	mm.push_live_snapshot(snap, true)
+	_check(not mm.is_debug_steps_enabled() and mm.get_history_count() == 0,
+		"Readability: release minimap disables debug step history")
+	mm.zoom_by(1.5, Vector2(120, 120))
+	_check(mm.get_zoom() > 1.2, "Readability: minimap zoom_by increases zoom")
+	mm.reset_view()
+	_check(is_equal_approx(mm.get_zoom(), 1.0), "Readability: minimap reset_view restores 1.0")
+	mm.bind_panel_controls({}, true)
+	mm.push_live_snapshot(snap, true)
+	var snap2 := snap.duplicate(true)
+	snap2["trail"] = [Vector2i(0, 0), Vector2i(1, 0)]
+	mm.push_live_snapshot(snap2, false)
+	_check(mm.is_debug_steps_enabled() and mm.get_history_count() == 2,
+		"Readability: dev/qa minimap records step history")
+	mm.free()
