@@ -11,7 +11,7 @@ enum Consent { UNKNOWN, GRANTED, DENIED }
 
 const SCHEMA := 3
 const CONSENT_VERSION := 1
-const INSTALL_ID_PATH := "user://telemetry/install_id"
+const INSTALL_ID_FILE := "install_id"
 
 var consent: int = Consent.UNKNOWN
 var install_id := ""
@@ -21,13 +21,21 @@ var _attempt_counters: Dictionary = {}
 var _session_started := false
 
 
+func _is_test_env() -> bool:
+	return DisplayServer.get_name() == "headless" or GameManager.automation_run
+
+
+func storage_dir() -> String:
+	return TelemetryStore.resolve_dir(BuildInfo.channel, _is_test_env())
+
+
 func _ready() -> void:
 	session_id = _new_uuid()
-	TelemetryStore.cleanup()
+	TelemetryStore.cleanup(storage_dir())
 	consent = int(SettingsManager.telemetry_consent)
-	if (BuildInfo.is_qa() or BuildInfo.is_dev()) and not GameManager.automation_run:
+	if (BuildInfo.is_qa() or BuildInfo.is_dev()) and not _is_test_env():
 		consent = Consent.GRANTED
-	if consent == Consent.GRANTED and DisplayServer.get_name() != "headless":
+	if consent == Consent.GRANTED and not _is_test_env():
 		_ensure_install_id()
 		_ensure_session_start(false)
 
@@ -42,7 +50,7 @@ func can_collect() -> bool:
 
 
 func set_consent(state: int, source: String) -> void:
-	if BuildInfo.is_qa() or BuildInfo.is_dev():
+	if BuildInfo.is_qa() or BuildInfo.is_dev() or _is_test_env():
 		consent = state
 		if state == Consent.GRANTED:
 			_ensure_install_id()
@@ -101,10 +109,11 @@ func submit_rating(attempt_id: String, score: int, confidence: String, notes: St
 
 
 func export_bundle() -> String:
-	var dir_abs := ProjectSettings.globalize_path("user://diagnostics")
+	var diag_dir := storage_dir().path_join("diagnostics") if (BuildInfo.is_dev() or _is_test_env()) else "user://diagnostics"
+	var dir_abs := ProjectSettings.globalize_path(diag_dir)
 	DirAccess.make_dir_recursive_absolute(dir_abs)
 	var stamp := Time.get_datetime_string_from_system(true).replace(":", "-")
-	var path := "user://diagnostics/diag-%s.zip" % stamp
+	var path := diag_dir.path_join("diag-%s.zip" % stamp)
 	var packer := ZIPPacker.new()
 	if packer.open(path) != OK:
 		push_warning("Telemetry: 无法创建诊断包 %s" % path)
@@ -114,16 +123,19 @@ func export_bundle() -> String:
 	for log_path: String in _recent_logs(2):
 		_add_file(packer, "logs/" + log_path.get_file(), log_path)
 	if can_collect():
-		for event_path: String in TelemetryStore.list_files():
+		for event_path: String in TelemetryStore.list_files(storage_dir()):
 			_add_file(packer, "telemetry/" + event_path.get_file(), event_path)
 	packer.close()
 	return path
 
 
 func delete_local_data() -> Error:
-	TelemetryStore.delete_all()
-	_delete_dir("user://logs")
-	_delete_dir("user://diagnostics")
+	TelemetryStore.delete_all(storage_dir())
+	if BuildInfo.is_dev() or _is_test_env():
+		_delete_dir(storage_dir().path_join("diagnostics"))
+	else:
+		_delete_dir("user://logs")
+		_delete_dir("user://diagnostics")
 	install_id = ""
 	# 删除后本次进程不再补写 session_end；继续游玩时 begin_attempt 会重新起 session。
 	_session_started = false
@@ -133,15 +145,17 @@ func delete_local_data() -> Error:
 func _ensure_install_id() -> void:
 	if not install_id.is_empty():
 		return
-	if FileAccess.file_exists(INSTALL_ID_PATH):
-		var f := FileAccess.open(INSTALL_ID_PATH, FileAccess.READ)
+	var dir := storage_dir()
+	var install_id_path := dir.path_join(INSTALL_ID_FILE)
+	if FileAccess.file_exists(install_id_path):
+		var f := FileAccess.open(install_id_path, FileAccess.READ)
 		if f != null:
 			install_id = f.get_as_text().strip_edges()
 			f.close()
 	if install_id.is_empty():
 		install_id = _new_uuid()
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://telemetry"))
-		var f := FileAccess.open(INSTALL_ID_PATH, FileAccess.WRITE)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+		var f := FileAccess.open(install_id_path, FileAccess.WRITE)
 		if f != null:
 			f.store_string(install_id)
 			f.close()
@@ -169,7 +183,7 @@ func _write(event: String, data: Dictionary, level: Dictionary = {}) -> void:
 	}
 	if not level.is_empty():
 		record["level"] = level
-	if not TelemetryStore.append(record):
+	if not TelemetryStore.append(record, storage_dir()):
 		push_warning("Telemetry: 写入事件失败（%s）" % event)
 
 

@@ -33,6 +33,7 @@ func _ready() -> void:
 	get_tree().create_timer(30.0).timeout.connect(_on_watchdog)
 	var gm: Node = get_node("/root/GameManager")
 	gm.set("automation_run", true)
+	_check_telemetry_isolation()
 	_disconnect_game_audio_for_test()
 	var raw := FileAccess.get_file_as_string(FIXTURE_PATH)
 	var parsed: Variant = JSON.parse_string(raw)
@@ -107,6 +108,28 @@ func _run_level(level_id: int, route: String, expected_steps: int) -> void:
 	# 测试中的全部生长 await 已结束；立即 free 可释放场景资源与 Tween，避免退出期泄漏噪声。
 	level.free()
 	await get_tree().process_frame
+
+
+func _check_telemetry_isolation() -> void:
+	_check(TelemetryStore.resolve_dir("release", false) == "user://telemetry", "Telemetry: release 写入 user://telemetry")
+	_check(TelemetryStore.resolve_dir("dev", false) == "res://data/telemetry", "Telemetry: dev 写入 res://data/telemetry")
+	_check(TelemetryStore.resolve_dir("qa", false) == "user://telemetry_qa", "Telemetry: qa 写入 user://telemetry_qa")
+	_check(TelemetryStore.resolve_dir("dev", true) == "user://telemetry_test", "Telemetry: dev 测试态写入 user://telemetry_test")
+	_check(TelemetryStore.resolve_dir("release", true) == "user://telemetry_test", "Telemetry: release 测试态写入 user://telemetry_test")
+	_check(TelemetryStore.resolve_dir("unknown", false) == "user://telemetry_test", "Telemetry: unknown 兜底写入 user://telemetry_test")
+	var telemetry: Node = get_node("/root/Telemetry")
+	var active_dir := str(telemetry.call("storage_dir"))
+	_check(active_dir == "user://telemetry_test", "Telemetry: 当前 headless 运行指向 user://telemetry_test")
+	_check(not bool(telemetry.call("can_collect")), "Telemetry: 当前 headless 运行不开启采集")
+	var dev_files_before := TelemetryStore.list_files("res://data/telemetry")
+	var prod_files_before := TelemetryStore.list_files("user://telemetry")
+	var ok := TelemetryStore.append({"event": "isolation_probe"}, active_dir)
+	_check(ok, "TelemetryStore: 测试目录 append 成功")
+	_check(TelemetryStore.list_files(active_dir).size() == 1, "TelemetryStore: 测试目录 list_files 可见 Probe 文件")
+	TelemetryStore.delete_all(active_dir)
+	_check(TelemetryStore.list_files(active_dir).is_empty(), "TelemetryStore: 测试目录 delete_all 已清空")
+	_check(TelemetryStore.list_files("res://data/telemetry") == dev_files_before, "TelemetryStore: 未写入 res://data/telemetry")
+	_check(TelemetryStore.list_files("user://telemetry") == prod_files_before, "TelemetryStore: 未写入 user://telemetry")
 
 
 func _check(condition: bool, name: String) -> void:

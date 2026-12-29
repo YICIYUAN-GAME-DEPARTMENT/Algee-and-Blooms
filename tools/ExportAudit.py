@@ -37,7 +37,7 @@ REQUIRED_DOCS = [
     "GODOT_LICENSE.txt",
     "ZCOOLKuaiLe-OFL.txt",
 ]
-FORBIDDEN_PREFIXES = ("tools/", "tests/", "data/ratings/", "webapp/", "docs/")
+FORBIDDEN_PREFIXES = ("tools/", "tests/", "data/ratings/", "data/telemetry/", "webapp/", "docs/")
 FORBIDDEN_NAMES = {
     "export_presets.cfg",
     "export.cfg",
@@ -320,6 +320,7 @@ def audit(package: Path, zip_path: Path | None = None, skip_run: bool = False):
                     if (norm.startswith(FORBIDDEN_PREFIXES)
                             or "/tools/" in norm or "/tests/" in norm
                             or "/docs/" in norm or "/data/ratings/" in norm
+                            or "/data/telemetry/" in norm
                             or "/webapp/" in norm):
                         errors.append(f"zip 含禁止内容: {name}")
                     if norm.endswith(".pdb") or norm.endswith(".console.exe"):

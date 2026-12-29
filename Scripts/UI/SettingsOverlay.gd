@@ -215,9 +215,9 @@ func _refresh_privacy() -> void:
 	_privacy_toggle.set_pressed_no_signal(granted)
 	_privacy_toggle.disabled = BuildInfo.is_qa()
 	if BuildInfo.is_qa():
-		_privacy_hint.text = "QA 通道：运行期记录到本机，不写入玩家设置。"
+		_privacy_hint.text = "QA 通道：运行期记录到 user://telemetry_qa/，不写入玩家设置与生产目录。"
 	elif BuildInfo.is_dev():
-		_privacy_hint.text = "开发通道：运行期默认记录到本机，不写入玩家设置。" if granted else "开发通道：本次运行已临时关闭记录，不写入玩家设置。"
+		_privacy_hint.text = "开发通道：运行期默认记录到项目 data/telemetry/，不写入玩家设置与生产目录。" if granted else "开发通道：本次运行已临时关闭记录，不写入玩家设置与生产目录。"
 	elif granted:
 		_privacy_hint.text = "已开启：仅记录随机关卡布局与结果，保存在本机；可随时关闭并删除。"
 	elif Telemetry.consent == Telemetry.Consent.DENIED:
@@ -245,6 +245,11 @@ func _on_privacy_export() -> void:
 
 
 func _on_privacy_open() -> void:
+	if BuildInfo.is_dev() or BuildInfo.is_qa():
+		var dir_abs := ProjectSettings.globalize_path(Telemetry.storage_dir())
+		DirAccess.make_dir_recursive_absolute(dir_abs)
+		OS.shell_open(dir_abs)
+		return
 	OS.shell_open(OS.get_user_data_dir())
 
 

@@ -52,6 +52,7 @@ packaging/*.zip
 logs/
 tmp/
 data/ratings/
+data/telemetry/
 tests/fixtures/acceptance/
 tests/fixtures/analysis/
 tests/fixtures/bench/abstract_*.json
