@@ -100,6 +100,18 @@ func toggle_hint(is_finished: bool, story_active: bool, route_provider: Callable
 	_hud.set_hint_active(true)
 
 
+func show_hint_cells(cells: Array[Vector2i], steps: int) -> void:
+	_ensure_hint_overlay()
+	if cells.size() < 2:
+		return
+	_hint_used_count += 1
+	if _hint_first_step < 0:
+		_hint_first_step = steps
+	_hint_overlay.show_cells(cells)
+	if is_instance_valid(_hud):
+		_hud.set_hint_active(true)
+
+
 func hide_hint() -> void:
 	if _hint_overlay != null and is_instance_valid(_hint_overlay):
 		_hint_overlay.hide_route()

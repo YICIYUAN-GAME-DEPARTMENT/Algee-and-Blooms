@@ -16,16 +16,8 @@ func _ready() -> void:
 	visible = false
 
 
-## 显示路线；head 有效且在线路上时，从 head 开始画剩余段
-func show_route(route: String, spawn: Vector2i, head: Vector2i = Vector2i(-1, -1)) -> void:
-	var cells := _decode_route(route, spawn)
-	if head.x >= 0:
-		var idx := cells.find(head)
-		if idx > 0:
-			var sliced: Array[Vector2i] = []
-			for i in range(idx, cells.size()):
-				sliced.append(cells[i])
-			cells = sliced
+## 直接按精确格序列绘制（无 cells.find(head) 倒跳问题）
+func show_cells(cells: Array[Vector2i]) -> void:
 	if cells.size() < 2:
 		hide_route()
 		return
@@ -35,6 +27,22 @@ func show_route(route: String, spawn: Vector2i, head: Vector2i = Vector2i(-1, -1
 	_outline.points = points
 	_route.points = points
 	visible = true
+
+
+## 显示路线；head 有效且在线路上时，从最后一次出现 head 的位置画剩余段
+func show_route(route: String, spawn: Vector2i, head: Vector2i = Vector2i(-1, -1)) -> void:
+	var cells := _decode_route(route, spawn)
+	if head.x >= 0:
+		var last_idx := -1
+		for i in range(cells.size()):
+			if cells[i] == head:
+				last_idx = i
+		if last_idx > 0:
+			var sliced: Array[Vector2i] = []
+			for i in range(last_idx, cells.size()):
+				sliced.append(cells[i])
+			cells = sliced
+	show_cells(cells)
 
 
 func hide_route() -> void:
