@@ -73,6 +73,7 @@ var doors: Array[Dictionary] = [] # {cell, key_id, required_count, custom_color}
 
 var _undo_stack: Array[Dictionary] = []
 var _redo_stack: Array[Dictionary] = []
+var last_auto_fixed_obstacles := 0
 
 
 static func suggest_next_level_id() -> int:
@@ -126,8 +127,12 @@ static func sanitize_slug(raw: String) -> String:
 	return clean if not clean.is_empty() else "Custom"
 
 
+static func build_scene_path_in(dir_path: String, id: int, slug: String) -> String:
+	return "%s/Level_%02d_%s.tscn" % [dir_path, maxi(id, 1), sanitize_slug(slug)]
+
+
 static func build_scene_path(id: int, slug: String) -> String:
-	return "%s/Level_%02d_%s.tscn" % [LEVELS_DIR, maxi(id, 1), sanitize_slug(slug)]
+	return build_scene_path_in(LEVELS_DIR, id, slug)
 
 
 func reset_new_blank(suggested_id: int = -1) -> void:
@@ -235,8 +240,68 @@ func redo() -> bool:
 	return true
 
 
+func enforce_obstacle_ground_invariant() -> int:
+	var fixed := 0
+	for k: Variant in obstacles.keys():
+		var c := k as Vector2i
+		if not ground.has(c):
+			ground[c] = true
+			fixed += 1
+		if wilting.has(c):
+			wilting.erase(c)
+	return fixed
+
+
+func describe_cell_terrain(cell: Vector2i) -> String:
+	var has_g := ground.has(cell)
+	var has_o := obstacles.has(cell)
+	var has_w := wilting.has(cell)
+	if has_o:
+		return "障碍 (含底板)" if has_g else "障碍 (无底板·将补齐)"
+	if has_g and has_w:
+		return "地板 + 凋谢花 B"
+	if has_g:
+		return "地板"
+	if has_w:
+		return "凋谢花 B"
+	return "空"
+
+
+func list_entities_at_cell(cell: Vector2i) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if has_spawn and spawn_cell == cell:
+		out.append({"type": "spawn", "index": 0, "label": "出生点 (S)"})
+	if has_goal and goal_cell == cell:
+		out.append({"type": "goal", "index": 0, "label": "终点 (E)"})
+	for i in range(doors.size()):
+		var dd: Dictionary = doors[i]
+		if dd["cell"] == cell:
+			var req := int(dd.get("required_count", 1))
+			var req_txt := "ALL" if req <= 0 else ("×%d" % req)
+			out.append({"type": "door", "index": i, "label": "门 D (#%d · %s)" % [int(dd.get("key_id", 0)), req_txt]})
+	for i in range(keys.size()):
+		var kd: Dictionary = keys[i]
+		if kd["cell"] == cell:
+			out.append({"type": "key", "index": i, "label": "钥匙 K (#%d)" % int(kd.get("key_id", 0))})
+	for i in range(triggered_blooms.size()):
+		var td: Dictionary = triggered_blooms[i]
+		var lv := int(td.get("bloom_level", 1))
+		if td["pad_cell"] == cell:
+			out.append({"type": "a1", "index": i, "part": "pad", "label": "触发对 A1 · 触发垫 (lv=%d)" % lv})
+		if td["target_cell"] == cell:
+			out.append({"type": "a1", "index": i, "part": "target", "label": "触发对 A1 · 落点 (lv=%d)" % lv})
+	for i in range(mechanisms.size()):
+		var md: Dictionary = mechanisms[i]
+		if md["cell"] == cell:
+			out.append({"type": "mech", "index": i, "label": "粉花核心 (lv=%d)" % int(md.get("initial_level", 0))})
+	for i in range(foods.size()):
+		if foods[i] == cell:
+			out.append({"type": "food", "index": i, "label": "花瓣 (+L)"})
+	return out
+
+
 func load_from_tscn(path: String) -> String:
-	var ps := load(path) as PackedScene
+	var ps := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if ps == null:
 		return "无法加载场景：%s" % path
 	var root := ps.instantiate()
@@ -328,13 +393,18 @@ func load_from_tscn(path: String) -> String:
 					"custom_color": ch.custom_color,
 				})
 	root.free()
+	last_auto_fixed_obstacles = enforce_obstacle_ground_invariant()
+	if last_auto_fixed_obstacles > 0:
+		dirty = true
 	return ""
 
 
-func save_to_tscn(target_path: String) -> String:
+func save_to_tscn(target_path: String, preserve_uid_from: String = "") -> String:
 	if not has_spawn or not has_goal:
 		return "关卡必须至少包含一个出生点 (S) 和一个终点 (E)！"
-	var orig_uid := _extract_header_uid(target_path) if FileAccess.file_exists(target_path) else ""
+	enforce_obstacle_ground_invariant()
+	var uid_source := preserve_uid_from if (not preserve_uid_from.is_empty() and FileAccess.file_exists(preserve_uid_from)) else target_path
+	var orig_uid := _extract_header_uid(uid_source) if FileAccess.file_exists(uid_source) else ""
 
 	var root := Node2D.new()
 	root.name = "Level"
@@ -509,6 +579,7 @@ func compute_bounds() -> Array[Vector2i]:
 func to_level_spec(balance: Balance) -> LevelSpecAdapter:
 	if not has_spawn or not has_goal:
 		return null
+	enforce_obstacle_ground_invariant()
 	var bounds := compute_bounds()
 	var grid := GridSystem.new()
 	grid.setup(bounds[0], bounds[1])

@@ -6,6 +6,10 @@ extends CanvasLayer
 
 signal hint_toggled
 signal rating_submitted(score: int, confidence: String, notes: String)
+signal playtest_restart_requested
+signal playtest_exit_requested
+
+var playtest_mode := false
 
 const BUD_EMPTY: Texture2D = preload("res://Art/UI/Icons/ICON_BudEmpty.svg")
 const BUD_LIT: Texture2D = preload("res://Art/UI/Icons/ICON_BudLit.svg")
@@ -174,6 +178,11 @@ func _input(event: InputEvent) -> void:
 	if _settings.visible or get_viewport().is_input_handled():
 		return
 	if dialogue_active:
+		return
+	if playtest_mode and event.is_action_pressed("pause") and not event.is_echo():
+		_close_pause_menu()
+		playtest_exit_requested.emit()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause") and not event.is_echo() and not _overlay.visible:
 		if _pause_overlay.visible:
@@ -494,7 +503,7 @@ func show_result(text: String, victory := false, steps: int = -1, best_steps: in
 		_overlay_text.text = text
 		_stats_row.visible = false
 	_overlay_text.add_theme_color_override("font_color", COLOR_VICTORY if victory else COLOR_NORMAL)
-	_next.visible = victory
+	_next.visible = victory and not playtest_mode
 	if victory:
 		_refresh_next_config()
 	else:
@@ -664,11 +673,17 @@ func _close_pause_menu() -> void:
 
 func _restart_level() -> void:
 	_close_pause_menu()
+	if playtest_mode:
+		playtest_restart_requested.emit()
+		return
 	GameManager.restart_level()
 
 
 func _exit_level() -> void:
 	_close_pause_menu()
+	if playtest_mode:
+		playtest_exit_requested.emit()
+		return
 	GameManager.back_to_level_select()
 
 

@@ -50,7 +50,7 @@ func _draw() -> void:
 			draw_polyline(pts, Color(0.06, 0.20, 0.24, 0.85), 11.0, true)
 			draw_polyline(pts, Color(0.27, 0.85, 0.91, 0.96), 5.5, true)
 
-	# 3. Selected entity outline(s)
+	# 3. Selected cell / entity outline(s)
 	for sc: Vector2i in selected_cells:
 		var sr := Rect2(Vector2(sc) * cell_px, Vector2.ONE * cell_px).grow(-2.0)
 		draw_rect(sr, Color("#F29E5F"), false, 4.0)

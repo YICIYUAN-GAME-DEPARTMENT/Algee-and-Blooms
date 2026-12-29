@@ -95,7 +95,7 @@ func find_next_in_chapter(scene_path: String) -> String:
 
 
 func _read_level_entry(path: String, scene_name: String) -> Dictionary:
-	var ps := load(path) as PackedScene
+	var ps := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	if ps == null:
 		return {}
 	var root := ps.instantiate()

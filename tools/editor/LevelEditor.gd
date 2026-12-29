@@ -3,29 +3,48 @@ extends Control
 ## LevelEditor — F6 可视化关卡编辑器（全声明式 .tscn 场景树 + 单一蓝图源）
 ## ----------------------------------------------------------------------------
 ## 全部 UI 节点在 tools/LevelEditor.tscn 中声明；本脚本零 Button/Label/Container.new()，
-## 仅负责 @onready 绑定、信号编排、右侧检查器同步、3D 预览、一键求解与实玩调度。
+## 负责 @onready 绑定、空工作台与冲突体检、选中格检查器、3D 预览、一键求解与实玩闭环。
 ## ============================================================================
 
 const LEVEL_TEMPLATE := preload("res://Scenes/Levels/LevelTemplate.tscn")
 
 var _doc := EditorLevelDoc.new()
+var _has_doc := false
+var _doc_loaded_id := 0
 var _dialogues: Array[String] = []
 var _meta_purpose := "save" # "new" | "save" | "save_as"
 var _suppress_ui := false
 var _selected_ent: Dictionary = {}
+var _cell_entities: Array = []
 var _preview_stage: LevelStage3D = null
 var _playtest_level: Node = null
 
+var _conflicts := EditorConflictController.new()
+
+@onready var _bg: ColorRect = $Bg
 @onready var _main_vbox: VBoxContainer = $MainVBox
 @onready var _title_label: Label = $MainVBox/TopBar/TitleLabel
 @onready var _status_label: Label = $MainVBox/StatusLabel
+@onready var _btn_save: Button = $MainVBox/TopBar/BtnSave
+@onready var _btn_save_as: Button = $MainVBox/TopBar/BtnSaveAs
+@onready var _btn_close: Button = $MainVBox/TopBar/BtnCloseLevel
+@onready var _btn_undo: Button = $MainVBox/TopBar/BtnUndo
+@onready var _btn_redo: Button = $MainVBox/TopBar/BtnRedo
+@onready var _btn_fit: Button = $MainVBox/TopBar/BtnFit
 @onready var _btn_3d: Button = $MainVBox/TopBar/BtnPreview3D
+@onready var _btn_solve: Button = $MainVBox/TopBar/BtnSolve
+@onready var _btn_playtest: Button = $MainVBox/TopBar/BtnPlaytest
+@onready var _btn_conflicts: Button = $MainVBox/TopBar/BtnConflicts
+
 @onready var _spin_key_id: SpinBox = $MainVBox/BodyHBox/LeftPanel/ToolVBox/SpinKeyId
+@onready var _welcome_pane: CenterContainer = $MainVBox/BodyHBox/CenterStage/WelcomePane
 @onready var _canvas: EditorCanvas2D = $MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer
 @onready var _preview_root: SubViewportContainer = $MainVBox/BodyHBox/CenterStage/Preview3DContainer
 @onready var _preview_vp: SubViewport = $MainVBox/BodyHBox/CenterStage/Preview3DContainer/Preview3DViewport
 
 @onready var _ent_empty_lbl: Label = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/EntityEmptyLabel
+@onready var _cell_terrain_lbl: Label = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/CellTerrainLabel
+@onready var _cell_ent_list: ItemList = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/CellEntityList
 @onready var _ent_info_lbl: Label = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/EntityInfoLabel
 @onready var _mech_box: VBoxContainer = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/MechPropsBox
 @onready var _a1_box: VBoxContainer = $MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox
@@ -73,18 +92,66 @@ var _playtest_level: Node = null
 @onready var _opt_meta_role: OptionButton = $MetaDialog/MetaVBox/RowMetaRole/OptMetaRole
 @onready var _meta_preview_lbl: Label = $MetaDialog/MetaVBox/MetaPreviewLabel
 
+@onready var _close_confirm_dialog: ConfirmationDialog = $CloseConfirmDialog
+
 var _tool_buttons: Array[Button] = []
 
 
 func _ready() -> void:
 	_populate_options()
 	_wire_signals()
-	_doc.reset_new_blank(EditorLevelDoc.suggest_next_level_id())
-	_canvas.set_doc(_doc)
-	_sync_level_inspector()
-	_rebuild_entity_inspector({})
+	_bind_conflict_controller()
+	_set_workspace_active(false)
+	_conflicts.run_catalog_audit()
 	_update_header()
-	_set_status("就绪 — 可直接作画，保存时自动弹出命名与编号确认（推荐 #%d）" % _doc.level_id)
+
+
+func _bind_conflict_controller() -> void:
+	var wbox := $MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox
+	var cbox := wbox.get_node("ConflictCard/ConflictVBox")
+	var sc_box := $SaveConflictDialog/SaveConflictVBox
+	var w_box := $ConflictWizardDialog/WizardVBox
+	_conflicts.bind({
+		"btn_conflicts": _btn_conflicts,
+		"audit_summary_lbl": wbox.get_node("AuditSummaryLabel"),
+		"conflict_card": wbox.get_node("ConflictCard"),
+		"conflict_card_title": cbox.get_node("ConflictCardTitle"),
+		"welcome_conflict_list": cbox.get_node("WelcomeConflictList"),
+		"btn_open_wizard": cbox.get_node("ConflictBtnRow/BtnOpenConflictWizard"),
+		"btn_rescan": cbox.get_node("ConflictBtnRow/BtnRescanConflicts"),
+		"btn_dismiss": cbox.get_node("ConflictBtnRow/BtnDismissConflict"),
+		"save_conflict_dialog": $SaveConflictDialog,
+		"sc_summary_lbl": sc_box.get_node("SaveConflictSummaryLabel"),
+		"sc_preview_txt": sc_box.get_node("SaveConflictPreviewText"),
+		"sc_warn_lbl": sc_box.get_node("SaveConflictWarnLabel"),
+		"btn_sc_shift": sc_box.get_node("SaveConflictBtnRow/BtnConflictShift"),
+		"btn_sc_swap": sc_box.get_node("SaveConflictBtnRow/BtnConflictSwap"),
+		"btn_sc_free": sc_box.get_node("SaveConflictBtnRow/BtnConflictUseFree"),
+		"btn_sc_cancel": sc_box.get_node("SaveConflictBtnRow/BtnConflictCancel"),
+		"wizard_dialog": $ConflictWizardDialog,
+		"opt_wiz_mismatch": w_box.get_node("RowMismatch/OptWizardMismatch"),
+		"opt_wiz_dup": w_box.get_node("RowDup/OptWizardDup"),
+		"wiz_preview_txt": w_box.get_node("WizardPreviewText"),
+		"wiz_warn_lbl": w_box.get_node("WizardWarnLabel"),
+	}, {
+		"open_path": _open_level_path,
+		"set_status": _set_status,
+		"get_doc": func(): return _doc,
+		"is_has_doc": func(): return _has_doc,
+		"on_conflict_saved": func(target_id: int, _target_path: String, msg: String):
+			_doc_loaded_id = target_id
+			_sync_level_inspector(); _update_header(); _set_status(msg),
+		"on_use_free_id": func(free_id: int, target_slug: String):
+			_doc.level_id = free_id
+			_sync_level_inspector()
+			_attempt_save_doc(free_id, target_slug),
+		"on_wizard_applied": func(renames: Array):
+			if _has_doc and not _doc.scene_path.is_empty():
+				for r: Dictionary in renames:
+					if str(r["src"]) == _doc.scene_path:
+						_open_level_path(str(r["dst"]))
+						break,
+	})
 
 
 func _populate_options() -> void:
@@ -105,15 +172,19 @@ func _populate_options() -> void:
 func _wire_signals() -> void:
 	$MainVBox/TopBar/BtnNew.pressed.connect(_on_new_pressed)
 	$MainVBox/TopBar/BtnOpen.pressed.connect(_on_open_pressed)
-	$MainVBox/TopBar/BtnSave.pressed.connect(_on_save_pressed)
-	$MainVBox/TopBar/BtnSaveAs.pressed.connect(_on_save_as_pressed)
-	$MainVBox/TopBar/BtnUndo.pressed.connect(_on_undo_pressed)
-	$MainVBox/TopBar/BtnRedo.pressed.connect(_on_redo_pressed)
-	$MainVBox/TopBar/BtnFit.pressed.connect(func(): _canvas.fit_view())
+	_btn_save.pressed.connect(_on_save_pressed)
+	_btn_save_as.pressed.connect(_on_save_as_pressed)
+	_btn_close.pressed.connect(_on_close_level_pressed)
+	_btn_undo.pressed.connect(_on_undo_pressed)
+	_btn_redo.pressed.connect(_on_redo_pressed)
+	_btn_fit.pressed.connect(func(): if _has_doc: _canvas.fit_view())
 	_btn_3d.pressed.connect(_on_toggle_3d_preview)
-	$MainVBox/TopBar/BtnSolve.pressed.connect(_on_solve_pressed)
-	$MainVBox/TopBar/BtnPlaytest.pressed.connect(_on_playtest_pressed)
+	_btn_solve.pressed.connect(_on_solve_pressed)
+	_btn_playtest.pressed.connect(_on_playtest_pressed)
 	_btn_back.pressed.connect(_close_playtest)
+
+	$MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/WelcomeActions/BtnWelcomeNew.pressed.connect(_on_new_pressed)
+	$MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/WelcomeActions/BtnWelcomeOpen.pressed.connect(_on_open_pressed)
 
 	var tool_vbox := $MainVBox/BodyHBox/LeftPanel/ToolVBox
 	for i in range(11):
@@ -123,8 +194,9 @@ func _wire_signals() -> void:
 	_select_tool(EditorCanvas2D.ToolMode.GROUND)
 	_spin_key_id.value_changed.connect(func(v: float): _canvas.active_key_id = int(v))
 
-	_canvas.selection_changed.connect(_rebuild_entity_inspector)
+	_canvas.cell_selection_changed.connect(_on_cell_selection_changed)
 	_canvas.doc_modified.connect(_on_doc_modified)
+	_cell_ent_list.item_selected.connect(_on_cell_entity_list_selected)
 	_btn_del_ent.pressed.connect(func(): _canvas.delete_entity(_selected_ent))
 
 	_spin_mech_lv.value_changed.connect(_on_mech_lv_changed)
@@ -136,23 +208,23 @@ func _wire_signals() -> void:
 	_spin_door_req.value_changed.connect(_on_door_req_changed)
 	_col_door.color_changed.connect(_on_door_color_changed)
 
-	_spin_id.value_changed.connect(func(v: float): _doc.level_id = int(v); _mark_meta_changed())
-	_line_name.text_changed.connect(func(t: String): _doc.level_name = t; _mark_meta_changed())
-	_line_slug.text_changed.connect(func(t: String): _doc.file_slug = EditorLevelDoc.sanitize_slug(t); _mark_meta_changed())
-	_spin_w.value_changed.connect(func(v: float): _doc.map_size.x = int(v); _mark_meta_changed())
-	_spin_h.value_changed.connect(func(v: float): _doc.map_size.y = int(v); _mark_meta_changed())
-	_spin_act.value_changed.connect(func(v: float): _doc.act_id = int(v); _mark_meta_changed(true))
-	_opt_theme.item_selected.connect(func(i: int): _doc.scene_theme = EditorLevelDoc.SCENE_THEMES[i]; _mark_meta_changed(true))
-	_opt_role.item_selected.connect(func(i: int): _doc.node_role = EditorLevelDoc.NODE_ROLES[i]; _mark_meta_changed())
+	_spin_id.value_changed.connect(func(v: float): if not _suppress_ui: _doc.level_id = int(v); _mark_meta_changed())
+	_line_name.text_changed.connect(func(t: String): if not _suppress_ui: _doc.level_name = t; _mark_meta_changed())
+	_line_slug.text_changed.connect(func(t: String): if not _suppress_ui: _doc.file_slug = EditorLevelDoc.sanitize_slug(t); _mark_meta_changed())
+	_spin_w.value_changed.connect(func(v: float): if not _suppress_ui: _doc.map_size.x = int(v); _mark_meta_changed())
+	_spin_h.value_changed.connect(func(v: float): if not _suppress_ui: _doc.map_size.y = int(v); _mark_meta_changed())
+	_spin_act.value_changed.connect(func(v: float): if not _suppress_ui: _doc.act_id = int(v); _mark_meta_changed(true))
+	_opt_theme.item_selected.connect(func(i: int): if not _suppress_ui: _doc.scene_theme = EditorLevelDoc.SCENE_THEMES[i]; _mark_meta_changed(true))
+	_opt_role.item_selected.connect(func(i: int): if not _suppress_ui: _doc.node_role = EditorLevelDoc.NODE_ROLES[i]; _mark_meta_changed())
 	_line_prereq.text_changed.connect(_on_prereq_changed)
-	_line_seed.text_changed.connect(func(t: String): _doc.decor_seed_code = t; _mark_meta_changed(true))
-	_spin_init_len.value_changed.connect(func(v: float): _doc.initial_max_len_override = int(v); _mark_meta_changed())
-	_spin_food_gain.value_changed.connect(func(v: float): _doc.food_len_gain_override = int(v); _mark_meta_changed())
-	_spin_mech_cap.value_changed.connect(func(v: float): _doc.mechanism_max_level_override = int(v); _mark_meta_changed())
-	_spin_growth_iv.value_changed.connect(func(v: float): _doc.growth_step_interval_override = int(v); _mark_meta_changed())
-	_opt_story_start.item_selected.connect(func(i: int): _doc.story_start = _dialogues[i]; _mark_meta_changed())
-	_opt_story_win.item_selected.connect(func(i: int): _doc.story_win = _dialogues[i]; _mark_meta_changed())
-	_opt_story_fail.item_selected.connect(func(i: int): _doc.story_fail = _dialogues[i]; _mark_meta_changed())
+	_line_seed.text_changed.connect(func(t: String): if not _suppress_ui: _doc.decor_seed_code = t; _mark_meta_changed(true))
+	_spin_init_len.value_changed.connect(func(v: float): if not _suppress_ui: _doc.initial_max_len_override = int(v); _mark_meta_changed())
+	_spin_food_gain.value_changed.connect(func(v: float): if not _suppress_ui: _doc.food_len_gain_override = int(v); _mark_meta_changed())
+	_spin_mech_cap.value_changed.connect(func(v: float): if not _suppress_ui: _doc.mechanism_max_level_override = int(v); _mark_meta_changed())
+	_spin_growth_iv.value_changed.connect(func(v: float): if not _suppress_ui: _doc.growth_step_interval_override = int(v); _mark_meta_changed())
+	_opt_story_start.item_selected.connect(func(i: int): if not _suppress_ui: _doc.story_start = _dialogues[i]; _mark_meta_changed())
+	_opt_story_win.item_selected.connect(func(i: int): if not _suppress_ui: _doc.story_win = _dialogues[i]; _mark_meta_changed())
+	_opt_story_fail.item_selected.connect(func(i: int): if not _suppress_ui: _doc.story_fail = _dialogues[i]; _mark_meta_changed())
 
 	_open_list.item_activated.connect(func(_i: int): _confirm_open_selected(); _open_dialog.hide())
 	_open_dialog.confirmed.connect(_confirm_open_selected)
@@ -162,11 +234,36 @@ func _wire_signals() -> void:
 	_meta_dialog.confirmed.connect(_confirm_meta_dialog)
 	_meta_dialog.custom_action.connect(func(action: StringName):
 		if action == "skip_to_draw":
-			_doc.reset_new_blank(EditorLevelDoc.suggest_next_level_id())
-			_canvas.set_doc(_doc); _sync_level_inspector(); _update_header()
+			_enter_new_blank_doc(EditorLevelDoc.suggest_next_level_id())
 			_meta_dialog.hide()
 			_set_status("已新建空白画布，保存时再弹窗确认编号与文件名")
 	)
+
+	_close_confirm_dialog.confirmed.connect(_do_close_level)
+
+
+func _set_workspace_active(active: bool) -> void:
+	_has_doc = active
+	_welcome_pane.visible = not active
+	_canvas.visible = active and not _btn_3d.button_pressed
+	_preview_root.visible = active and _btn_3d.button_pressed
+	if not active:
+		_btn_3d.set_pressed_no_signal(false)
+		_preview_root.visible = false
+		_canvas.visible = false
+	for btn: Button in [_btn_save, _btn_save_as, _btn_close, _btn_undo, _btn_redo, _btn_fit, _btn_3d, _btn_solve, _btn_playtest]:
+		btn.disabled = not active
+	for tb: Button in _tool_buttons:
+		tb.disabled = not active
+	_spin_key_id.editable = active
+	for sp: SpinBox in [_spin_id, _spin_w, _spin_h, _spin_act, _spin_init_len, _spin_food_gain, _spin_mech_cap, _spin_growth_iv]:
+		sp.editable = active
+	for le: LineEdit in [_line_name, _line_slug, _line_prereq, _line_seed]:
+		le.editable = active
+	for ob: OptionButton in [_opt_theme, _opt_role, _opt_story_start, _opt_story_win, _opt_story_fail]:
+		ob.disabled = not active
+	if not active:
+		_on_cell_selection_changed(Vector2i.ZERO, false, [], {})
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -174,6 +271,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 			_close_playtest()
 			get_viewport().set_input_as_handled()
+		return
+	if not _has_doc:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
@@ -187,62 +286,107 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_tool(int(kmap[ke.keycode]))
 
 
-func _rebuild_entity_inspector(sel: Dictionary) -> void:
-	_selected_ent = sel
+func _on_cell_selection_changed(cell: Vector2i, has_cell: bool, entities: Array, active_ent: Dictionary) -> void:
+	_cell_entities = entities
+	_selected_ent = active_ent
 	_suppress_ui = true
 	_mech_box.visible = false; _a1_box.visible = false; _key_box.visible = false; _door_box.visible = false
+	if not has_cell:
+		_ent_empty_lbl.visible = true
+		_cell_terrain_lbl.visible = false
+		_cell_ent_list.visible = false
+		_ent_info_lbl.visible = false
+		_btn_del_ent.visible = false
+		_suppress_ui = false
+		return
+	_ent_empty_lbl.visible = false
+	_cell_terrain_lbl.visible = true
+	_cell_terrain_lbl.text = "格 (%d, %d) · 地形：%s" % [cell.x, cell.y, _doc.describe_cell_terrain(cell)]
+	_cell_ent_list.clear()
+	if entities.is_empty():
+		_cell_ent_list.visible = false
+		_ent_info_lbl.visible = false
+		_btn_del_ent.visible = false
+		_suppress_ui = false
+		return
+	_cell_ent_list.visible = true
+	var sel_row := -1
+	for i in range(entities.size()):
+		var ed: Dictionary = entities[i]
+		_cell_ent_list.add_item(str(ed.get("label", ed.get("type", "?"))))
+		if str(ed.get("type", "")) == str(active_ent.get("type", "")) \
+				and int(ed.get("index", -1)) == int(active_ent.get("index", -1)) \
+				and str(ed.get("part", "")) == str(active_ent.get("part", "")):
+			sel_row = i
+	if sel_row >= 0:
+		_cell_ent_list.select(sel_row)
+	_populate_active_entity_props(active_ent)
+	_suppress_ui = false
+
+
+func _on_cell_entity_list_selected(idx: int) -> void:
+	if _suppress_ui or idx < 0 or idx >= _cell_entities.size():
+		return
+	_selected_ent = _cell_entities[idx]
+	_canvas.set_active_entity(_selected_ent)
+	_suppress_ui = true
+	_mech_box.visible = false; _a1_box.visible = false; _key_box.visible = false; _door_box.visible = false
+	_populate_active_entity_props(_selected_ent)
+	_suppress_ui = false
+
+
+func _populate_active_entity_props(sel: Dictionary) -> void:
 	if sel.is_empty():
-		_ent_empty_lbl.visible = true; _ent_info_lbl.visible = false; _btn_del_ent.visible = false
-		_suppress_ui = false; return
-	_ent_empty_lbl.visible = false; _ent_info_lbl.visible = true; _btn_del_ent.visible = true
+		_ent_info_lbl.visible = false; _btn_del_ent.visible = false; return
+	_ent_info_lbl.visible = true; _btn_del_ent.visible = true
 	var idx := int(sel["index"])
 	match str(sel["type"]):
-		"spawn": _ent_info_lbl.text = "类型: PlayerSpawn (S)  格: %s" % _doc.spawn_cell
-		"goal": _ent_info_lbl.text = "类型: Goal (E)  格: %s" % _doc.goal_cell
-		"food":
-			if idx < _doc.foods.size(): _ent_info_lbl.text = "类型: Food (+L)  格: %s" % _doc.foods[idx]
+		"spawn": _ent_info_lbl.text = "当前：出生点 PlayerSpawn (S)"
+		"goal": _ent_info_lbl.text = "当前：终点 Goal (E)"
+		"food": _ent_info_lbl.text = "当前：花瓣 Food (+L)"
 		"mech":
 			if idx < _doc.mechanisms.size():
-				var md: Dictionary = _doc.mechanisms[idx]
-				_ent_info_lbl.text = "类型: 粉花核心  格: %s" % md["cell"]
-				_spin_mech_lv.value = float(md.get("initial_level", 0))
+				_ent_info_lbl.text = "当前：粉花核心 #%d" % (idx + 1)
+				_spin_mech_lv.value = float(_doc.mechanisms[idx].get("initial_level", 0))
 				_mech_box.visible = true
 		"a1":
 			if idx < _doc.triggered_blooms.size():
 				var td: Dictionary = _doc.triggered_blooms[idx]
-				_ent_info_lbl.text = "A1 Pad=%s → Target=%s" % [td["pad_cell"], td["target_cell"]]
+				var role := "触发垫" if str(sel.get("part", "target")) == "pad" else "落点"
+				_ent_info_lbl.text = "当前：A1 %s（Pad=%s → %s）" % [role, td["pad_cell"], td["target_cell"]]
 				_spin_a1_lv.value = float(td.get("bloom_level", 1))
 				_col_a1.color = td.get("pair_color", Color(0.95, 0.56, 0.32))
 				_a1_box.visible = true
 		"key":
 			if idx < _doc.keys.size():
 				var kd: Dictionary = _doc.keys[idx]
-				_ent_info_lbl.text = "类型: Key  格: %s" % kd["cell"]
+				_ent_info_lbl.text = "当前：钥匙 Key #%d" % (idx + 1)
 				_spin_ent_key_id.value = float(kd.get("key_id", 0))
 				_col_key.color = kd.get("custom_color", Color(0, 0, 0, 0))
 				_key_box.visible = true
 		"door":
 			if idx < _doc.doors.size():
 				var dd: Dictionary = _doc.doors[idx]
-				_ent_info_lbl.text = "类型: Door  格: %s" % dd["cell"]
+				_ent_info_lbl.text = "当前：门 Door #%d" % (idx + 1)
 				_spin_door_key_id.value = float(dd.get("key_id", 0))
 				_spin_door_req.value = float(dd.get("required_count", 1))
 				_col_door.color = dd.get("custom_color", Color(0, 0, 0, 0))
 				_door_box.visible = true
-	_suppress_ui = false
 
 
 func _on_mech_lv_changed(v: float) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "mech": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.mechanisms.size():
-		_doc.push_undo(); _doc.mechanisms[idx]["initial_level"] = int(v); _canvas.sync_world(); _on_doc_modified()
+		_doc.push_undo(); _doc.mechanisms[idx]["initial_level"] = int(v)
+		_canvas.sync_world(); _canvas.refresh_selection(); _on_doc_modified()
 
 func _on_a1_lv_changed(v: float) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "a1": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.triggered_blooms.size():
-		_doc.push_undo(); _doc.triggered_blooms[idx]["bloom_level"] = int(v); _canvas.sync_world(); _on_doc_modified()
+		_doc.push_undo(); _doc.triggered_blooms[idx]["bloom_level"] = int(v)
+		_canvas.sync_world(); _canvas.refresh_selection(); _on_doc_modified()
 
 func _on_a1_color_changed(c: Color) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "a1": return
@@ -254,7 +398,8 @@ func _on_ent_key_changed(v: float) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "key": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.keys.size():
-		_doc.push_undo(); _doc.keys[idx]["key_id"] = int(v); _canvas.sync_world(); _on_doc_modified()
+		_doc.push_undo(); _doc.keys[idx]["key_id"] = int(v)
+		_canvas.sync_world(); _canvas.refresh_selection(); _on_doc_modified()
 
 func _on_ent_key_color_changed(c: Color) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "key": return
@@ -266,19 +411,39 @@ func _on_door_key_changed(v: float) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "door": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.doors.size():
-		_doc.push_undo(); _doc.doors[idx]["key_id"] = int(v); _canvas.sync_world(); _on_doc_modified()
+		_doc.push_undo(); _doc.doors[idx]["key_id"] = int(v)
+		_canvas.sync_world(); _canvas.refresh_selection(); _on_doc_modified()
 
 func _on_door_req_changed(v: float) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "door": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.doors.size():
-		_doc.push_undo(); _doc.doors[idx]["required_count"] = int(v); _canvas.sync_world(); _on_doc_modified()
+		_doc.push_undo(); _doc.doors[idx]["required_count"] = int(v)
+		_canvas.sync_world(); _canvas.refresh_selection(); _on_doc_modified()
 
 func _on_door_color_changed(c: Color) -> void:
 	if _suppress_ui or _selected_ent.get("type", "") != "door": return
 	var idx := int(_selected_ent["index"])
 	if idx < _doc.doors.size():
 		_doc.doors[idx]["custom_color"] = c; _canvas.sync_world(); _on_doc_modified()
+
+
+func _commit_inspector_spinboxes() -> void:
+	if not _has_doc:
+		return
+	for sp: SpinBox in [_spin_id, _spin_w, _spin_h, _spin_act, _spin_init_len, _spin_food_gain, _spin_mech_cap, _spin_growth_iv]:
+		sp.apply()
+	_doc.level_id = int(_spin_id.value)
+	_doc.level_name = _line_name.text.strip_edges()
+	if _doc.level_name.is_empty():
+		_doc.level_name = "关卡%d" % _doc.level_id
+	_doc.file_slug = EditorLevelDoc.sanitize_slug(_line_slug.text)
+	_doc.map_size = Vector2i(int(_spin_w.value), int(_spin_h.value))
+	_doc.act_id = int(_spin_act.value)
+	_doc.initial_max_len_override = int(_spin_init_len.value)
+	_doc.food_len_gain_override = int(_spin_food_gain.value)
+	_doc.mechanism_max_level_override = int(_spin_mech_cap.value)
+	_doc.growth_step_interval_override = int(_spin_growth_iv.value)
 
 
 func _sync_level_inspector() -> void:
@@ -320,7 +485,7 @@ func _on_doc_modified() -> void:
 
 
 func _mark_meta_changed(refresh_3d: bool = false) -> void:
-	if _suppress_ui: return
+	if _suppress_ui or not _has_doc: return
 	_doc.dirty = true
 	_update_header()
 	if refresh_3d and _preview_root != null and _preview_root.visible:
@@ -328,7 +493,7 @@ func _mark_meta_changed(refresh_3d: bool = false) -> void:
 
 
 func _on_prereq_changed(raw: String) -> void:
-	if _suppress_ui: return
+	if _suppress_ui or not _has_doc: return
 	_doc.prereq_level_ids.clear()
 	for part: String in raw.split(","):
 		var t := part.strip_edges()
@@ -337,29 +502,84 @@ func _on_prereq_changed(raw: String) -> void:
 
 
 func _update_header() -> void:
+	if not _has_doc:
+		_title_label.text = "  关卡编辑器 — 未打开关卡"
+		return
 	var tag := " [未保存*]" if _doc.dirty else ""
-	var p := _doc.scene_path.get_file() if not _doc.scene_path.is_empty() else ("新建(待保存→Level_%02d_%s.tscn)" % [_doc.level_id, EditorLevelDoc.sanitize_slug(_doc.file_slug)])
+	var target := EditorLevelDoc.build_scene_path(_doc.level_id, _doc.file_slug).get_file()
+	var p := target if _doc.is_new_unsaved else (_doc.scene_path.get_file() if _doc.scene_path.get_file() == target else "%s → %s" % [_doc.scene_path.get_file(), target])
 	_title_label.text = "  #%d %s — %s%s" % [_doc.level_id, _doc.level_name, p, tag]
+
+
+func _enter_new_blank_doc(id: int, lname := "新关卡", slug := "Custom", act := 1, theme := "auto", role := "branch") -> void:
+	_doc.reset_new_blank(id)
+	_doc.level_name = lname; _doc.file_slug = slug
+	_doc.act_id = act; _doc.scene_theme = theme; _doc.node_role = role
+	_doc_loaded_id = 0
+	_set_workspace_active(true)
+	_canvas.set_doc(_doc)
+	_sync_level_inspector()
+	_update_header()
 
 
 func _on_new_pressed() -> void:
 	_meta_purpose = "new"
-	_open_meta_dialog(EditorLevelDoc.suggest_next_level_id(), "新关卡", "Custom", 1, "auto", "branch")
+	_open_meta_dialog(_conflicts.next_free_id(), "新关卡", "Custom", 1, "auto", "branch")
+
+
+func _on_close_level_pressed() -> void:
+	if not _has_doc:
+		return
+	if _doc.dirty:
+		_close_confirm_dialog.popup_centered()
+	else:
+		_do_close_level()
+
+
+func _do_close_level() -> void:
+	_doc_loaded_id = 0
+	_set_workspace_active(false)
+	_conflicts.run_catalog_audit()
+	_update_header()
 
 
 func _on_save_pressed() -> void:
+	if not _has_doc:
+		return
+	_commit_inspector_spinboxes()
 	if _doc.is_new_unsaved or _doc.scene_path.is_empty():
 		_meta_purpose = "save"
 		_open_meta_dialog(_doc.level_id, _doc.level_name, _doc.file_slug, _doc.act_id, _doc.scene_theme, _doc.node_role)
 		return
-	var err := _doc.save_to_tscn(_doc.scene_path)
-	_set_status("已保存：" + _doc.scene_path if err.is_empty() else ("保存失败：" + err))
-	_update_header()
+	_attempt_save_doc(_doc.level_id, _doc.file_slug)
 
 
 func _on_save_as_pressed() -> void:
+	if not _has_doc:
+		return
+	_commit_inspector_spinboxes()
 	_meta_purpose = "save_as"
 	_open_meta_dialog(EditorLevelDoc.suggest_next_level_id(), _doc.level_name, _doc.file_slug, _doc.act_id, _doc.scene_theme, _doc.node_role)
+
+
+func _attempt_save_doc(target_id: int, target_slug: String, force_save_as: bool = false) -> void:
+	var old_path := "" if force_save_as else _doc.scene_path
+	var old_id := 0 if force_save_as else _doc_loaded_id
+	var chk := EditorLevelCatalogOps.check_save_conflict(old_path, old_id, target_id, target_slug)
+	if not bool(chk["has_conflict"]):
+		var target_path := str(chk["target_path"])
+		var err := _doc.save_to_tscn(target_path, old_path)
+		if not err.is_empty():
+			_set_status("保存失败：" + err); return
+		if not old_path.is_empty() and old_path != target_path:
+			EditorLevelCatalogOps.cleanup_old_scene_file(old_path, target_path)
+		if old_id > 0 and old_id != target_id:
+			EditorLevelCatalogOps.patch_prereqs_for_id_change(old_id, target_id, target_path)
+		_doc_loaded_id = target_id
+		_sync_level_inspector(); _update_header(); _conflicts.run_catalog_audit()
+		_set_status("已保存：" + target_path)
+		return
+	_conflicts.present_save_conflict(chk, old_path, old_id, target_id, target_slug)
 
 
 func _open_meta_dialog(id: int, lname: String, slug: String, act: int, theme: String, role: String) -> void:
@@ -377,6 +597,7 @@ func _update_meta_preview() -> void:
 
 
 func _confirm_meta_dialog() -> void:
+	_spin_meta_id.apply(); _spin_meta_act.apply()
 	var id := int(_spin_meta_id.value)
 	var lname := _line_meta_name.text.strip_edges()
 	if lname.is_empty(): lname = "关卡%d" % id
@@ -385,54 +606,62 @@ func _confirm_meta_dialog() -> void:
 	var theme: String = EditorLevelDoc.SCENE_THEMES[_opt_meta_theme.selected]
 	var role: String = EditorLevelDoc.NODE_ROLES[_opt_meta_role.selected]
 	if _meta_purpose == "new":
-		_doc.reset_new_blank(id)
-		_doc.level_name = lname; _doc.file_slug = slug
-		_doc.act_id = act; _doc.scene_theme = theme; _doc.node_role = role
-		_canvas.set_doc(_doc); _sync_level_inspector(); _update_header()
+		_enter_new_blank_doc(id, lname, slug, act, theme, role)
 		_set_status("已新建关卡 #%d，开始编辑吧" % id)
 	else:
 		_doc.level_id = id; _doc.level_name = lname; _doc.file_slug = slug
 		_doc.act_id = act; _doc.scene_theme = theme; _doc.node_role = role
 		_sync_level_inspector()
-		var target := EditorLevelDoc.build_scene_path(id, slug)
-		var err := _doc.save_to_tscn(target)
-		_set_status("已保存：" + target if err.is_empty() else ("保存失败：" + err))
-		_update_header()
+		_attempt_save_doc(id, slug, _meta_purpose == "save_as")
 
 
 func _on_open_pressed() -> void:
+	var scan := _conflicts.run_catalog_audit()
 	_open_list.clear()
-	for p: String in EditorLevelDoc.list_level_paths():
-		_open_list.add_item(p.get_file())
-		_open_list.set_item_metadata(_open_list.item_count - 1, p)
+	for e: Dictionary in scan.get("entries", []):
+		var warn := ""
+		if not bool(e["format_ok"]): warn = "  [⚠命名]"
+		elif int(e["file_num"]) != int(e["level_id"]): warn = "  [⚠文件=%02d]" % int(e["file_num"])
+		_open_list.add_item("#%02d · %s · %s · 第%d幕%s" % [int(e["level_id"]), str(e["file_name"]), str(e["level_name"]), int(e["act_id"]), warn])
+		_open_list.set_item_metadata(_open_list.item_count - 1, str(e["path"]))
 	_open_dialog.popup_centered()
 
 
 func _confirm_open_selected() -> void:
 	var sel := _open_list.get_selected_items()
 	if sel.is_empty(): return
-	var path := str(_open_list.get_item_metadata(sel[0]))
+	_open_level_path(str(_open_list.get_item_metadata(sel[0])))
+
+
+func _open_level_path(path: String) -> void:
 	var err := _doc.load_from_tscn(path)
 	if not err.is_empty(): _set_status(err); return
+	_doc_loaded_id = _doc.level_id
+	_set_workspace_active(true)
 	_canvas.set_doc(_doc); _canvas.set_solver_route("")
-	_sync_level_inspector(); _rebuild_entity_inspector({}); _update_header()
+	_sync_level_inspector(); _update_header()
 	if _preview_root.visible: _refresh_3d_preview()
-	_set_status("已打开：" + path)
+	var msg := "已打开：" + path
+	if _doc.last_auto_fixed_obstacles > 0:
+		msg += "（已自动为 %d 个悬空障碍补齐地板，保存即可写回）" % _doc.last_auto_fixed_obstacles
+	_set_status(msg)
 
 
 func _on_undo_pressed() -> void:
-	if _doc.undo():
-		_canvas.set_solver_route(""); _canvas.sync_world(); _update_header()
+	if _has_doc and _doc.undo():
+		_canvas.set_solver_route(""); _canvas.sync_world(); _canvas.refresh_selection(); _update_header()
 		if _preview_root.visible: _refresh_3d_preview()
 
 
 func _on_redo_pressed() -> void:
-	if _doc.redo():
-		_canvas.set_solver_route(""); _canvas.sync_world(); _update_header()
+	if _has_doc and _doc.redo():
+		_canvas.set_solver_route(""); _canvas.sync_world(); _canvas.refresh_selection(); _update_header()
 		if _preview_root.visible: _refresh_3d_preview()
 
 
 func _on_toggle_3d_preview() -> void:
+	if not _has_doc:
+		_btn_3d.set_pressed_no_signal(false); return
 	var show_3d := _btn_3d.button_pressed
 	_canvas.visible = not show_3d
 	_preview_root.visible = show_3d
@@ -474,6 +703,8 @@ func _refresh_3d_preview() -> void:
 
 
 func _on_solve_pressed() -> void:
+	if not _has_doc: return
+	_commit_inspector_spinboxes()
 	var spec := _doc.to_level_spec(GameManager.balance)
 	if spec == null or not spec.is_valid():
 		_set_status("求解失败：LevelSpec 无效（请检查地板/S/E）"); return
@@ -496,17 +727,25 @@ func _on_solve_pressed() -> void:
 
 
 func _on_playtest_pressed() -> void:
+	if not _has_doc: return
+	_commit_inspector_spinboxes()
 	var spec := _doc.to_level_spec(GameManager.balance)
 	if spec == null or not spec.is_valid():
 		_set_status("无法试玩：请确保地板、出生点 S 与终点 E 均有效"); return
 	_close_playtest()
+	_bg.visible = false
 	_main_vbox.visible = false
+	_preview_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if focus_owner != null:
+		focus_owner.release_focus()
 	_playtest_level = LEVEL_TEMPLATE.instantiate()
 	_playtest_level.set("playtest_spec", spec)
 	_playtest_level.set("act_id", _doc.act_id)
 	_playtest_level.set("scene_theme", _doc.scene_theme)
 	_playtest_level.set("decor_seed_code", _doc.decor_seed_code)
 	_playtest_level.connect("playtest_restart_requested", func(): call_deferred("_on_playtest_pressed"))
+	_playtest_level.connect("playtest_exit_requested", func(): call_deferred("_close_playtest"))
 	add_child(_playtest_level)
 	_playtest_layer.visible = true
 	_set_status("试玩中 — WASD/方向键移动，R 重开，Esc 返回编辑器")
@@ -518,7 +757,9 @@ func _close_playtest() -> void:
 		remove_child(_playtest_level)
 		_playtest_level.queue_free()
 	_playtest_level = null
+	_bg.visible = true
 	_main_vbox.visible = true
+	_preview_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_set_status("已返回关卡编辑器")
 
 

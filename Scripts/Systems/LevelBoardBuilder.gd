@@ -454,13 +454,22 @@ func fill_ground_fallback(grid: GridSystem, board_origin: Vector2i, board_size: 
 	var ts_path: String = _ground.tile_set.resource_path if _ground.tile_set != null else ""
 	var legacy_4corner := ts_path.ends_with("TerrainFloor.tres")
 	var cells: Array = []
+	var cell_set := {}
 	for c: Vector2i in _ground.get_used_cells():
-		cells.append(c)
+		if not cell_set.has(c):
+			cell_set[c] = true
+			cells.append(c)
+	if _obstacles != null:
+		for oc: Vector2i in _obstacles.get_used_cells():
+			if not cell_set.has(oc):
+				cell_set[oc] = true
+				cells.append(oc)
 	if legacy_4corner or cells.is_empty():
 		for y in board_size.y:
 			for x in board_size.x:
 				var cell := board_origin + Vector2i(x, y)
-				if not cells.has(cell):
+				if not cell_set.has(cell):
+					cell_set[cell] = true
 					cells.append(cell)
 	if cells.is_empty():
 		return

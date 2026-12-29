@@ -40,6 +40,7 @@ extends Node2D
 ## 编辑器试玩注入（非空时完全走纯内存 LevelSpec，不写存档/遥测、不改全局 GameManager）
 var playtest_spec: LevelSpecAdapter = null
 signal playtest_restart_requested()
+signal playtest_exit_requested()
 
 var state: LevelState = LevelState.new()
 var input_locked := false
@@ -178,6 +179,10 @@ func _ready() -> void:
 	_apply_decorator()
 
 	_hud.visible = true
+	if playtest_spec != null:
+		_hud.playtest_mode = true
+		_hud.playtest_restart_requested.connect(func(): playtest_restart_requested.emit())
+		_hud.playtest_exit_requested.connect(func(): playtest_exit_requested.emit())
 	_hud.hint_toggled.connect(toggle_hint)
 	_hud.rating_submitted.connect(_on_rating_submitted)
 	_hud.set_hint_available(true)

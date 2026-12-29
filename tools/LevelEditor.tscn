@@ -6,6 +6,49 @@
 [ext_resource type="TileSet" uid="uid://edgroundbp001" path="res://Art/Editor/EditorGround.tres" id="4_ground"]
 [ext_resource type="TileSet" uid="uid://edobstacbp001" path="res://Art/Editor/EditorObstacle.tres" id="5_obs"]
 [ext_resource type="TileSet" uid="uid://edwiltngbp001" path="res://Art/Editor/EditorWilting.tres" id="6_wilt"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Select.svg" id="7_ico_select"]
+[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Ground.svg" id="8_ico_ground"]
+[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Obstacle.svg" id="9_ico_obs"]
+[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Wilting.svg" id="10_ico_wilt"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Spawn.svg" id="11_ico_spawn"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Goal.svg" id="12_ico_goal"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Food.svg" id="13_ico_food"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Mech.svg" id="14_ico_mech"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_A1.svg" id="15_ico_a1"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Key.svg" id="16_ico_key"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Door.svg" id="17_ico_door"]
+
+[sub_resource type="StyleBoxFlat" id="StyleWelcomeCard"]
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+bg_color = Color(0.145, 0.169, 0.2, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.353, 0.655, 0.761, 0.35)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleConflictCard"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.22, 0.165, 0.115, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.95, 0.69, 0.32, 0.65)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="LevelEditor" type="Control"]
 layout_mode = 3
@@ -55,6 +98,10 @@ text = "保存"
 layout_mode = 2
 text = "另存为"
 
+[node name="BtnCloseLevel" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "关闭"
+
 [node name="Sep1" type="VSeparator" parent="MainVBox/TopBar"]
 layout_mode = 2
 
@@ -94,6 +141,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.918, 0.894, 0.839, 1)
 text = "  关卡编辑器"
+clip_text = true
+
+[node name="BtnConflicts" type="Button" parent="MainVBox/TopBar"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.38, 1)
+text = "⚠ 冲突 (0)"
 
 [node name="BodyHBox" type="HBoxContainer" parent="MainVBox"]
 layout_mode = 2
@@ -101,7 +155,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 6
 
 [node name="LeftPanel" type="PanelContainer" parent="MainVBox/BodyHBox"]
-custom_minimum_size = Vector2(154, 0)
+custom_minimum_size = Vector2(174, 0)
 layout_mode = 2
 
 [node name="ToolVBox" type="VBoxContainer" parent="MainVBox/BodyHBox/LeftPanel"]
@@ -114,71 +168,104 @@ text = "画笔与实体"
 horizontal_alignment = 1
 
 [node name="BtnTool0" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "1 选择 / 拖拽"
+icon = ExtResource("7_ico_select")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool1" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 button_pressed = true
 text = "2 地板"
+icon = ExtResource("8_ico_ground")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool2" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "3 障碍"
+icon = ExtResource("9_ico_obs")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool3" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "4 凋谢花 B"
+icon = ExtResource("10_ico_wilt")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool4" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "5 出生点 S"
+icon = ExtResource("11_ico_spawn")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool5" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "6 终点 E"
+icon = ExtResource("12_ico_goal")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool6" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "7 花瓣 +L"
+icon = ExtResource("13_ico_food")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool7" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "8 粉花核心"
+icon = ExtResource("14_ico_mech")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool8" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "9 触发对 A1"
+icon = ExtResource("15_ico_a1")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool9" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "0 钥匙 K"
+icon = ExtResource("16_ico_key")
 alignment = 0
+expand_icon = true
 
 [node name="BtnTool10" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
 text = "- 门 D"
+icon = ExtResource("17_ico_door")
 alignment = 0
+expand_icon = true
 
 [node name="SepKey" type="HSeparator" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
 layout_mode = 2
@@ -196,7 +283,8 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.604, 0.651, 0.678, 1)
 theme_override_font_sizes/font_size = 12
 text = "左键涂/放/拖
-右键擦/删
+右键擦(障碍→空)
+地板覆盖可还原障碍
 中键/空格平移
 滚轮缩放"
 
@@ -205,7 +293,95 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
+[node name="WelcomePane" type="CenterContainer" parent="MainVBox/BodyHBox/CenterStage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="WelcomeCard" type="PanelContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane"]
+custom_minimum_size = Vector2(680, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleWelcomeCard")
+
+[node name="WelcomeVBox" type="VBoxContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="WelcomeTitle" type="Label" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 24
+text = "阿吉与花海 · 关卡工作台"
+horizontal_alignment = 1
+
+[node name="WelcomeSub" type="Label" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.72, 0.75, 1)
+text = "请选择新建一关或打开现有手工关卡开始编辑"
+horizontal_alignment = 1
+
+[node name="WelcomeActions" type="HBoxContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="BtnWelcomeNew" type="Button" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/WelcomeActions"]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+text = "＋ 新建关卡"
+
+[node name="BtnWelcomeOpen" type="Button" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/WelcomeActions"]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+text = "打开现有关卡"
+
+[node name="AuditSummaryLabel" type="Label" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.86, 0.64, 1)
+text = "正在扫描关卡目录…"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ConflictCard" type="PanelContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox"]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleConflictCard")
+
+[node name="ConflictVBox" type="VBoxContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ConflictCardTitle" type="Label" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.8, 0.42, 1)
+text = "⚠ 检测到关卡文件冲突（双击条目可直接打开编辑）"
+
+[node name="WelcomeConflictList" type="ItemList" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox"]
+custom_minimum_size = Vector2(0, 148)
+layout_mode = 2
+
+[node name="ConflictBtnRow" type="HBoxContainer" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnOpenConflictWizard" type="Button" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox/ConflictBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "打开冲突修复向导"
+
+[node name="BtnRescanConflicts" type="Button" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox/ConflictBtnRow"]
+layout_mode = 2
+text = "重新扫描"
+
+[node name="BtnDismissConflict" type="Button" parent="MainVBox/BodyHBox/CenterStage/WelcomePane/WelcomeCard/WelcomeVBox/ConflictCard/ConflictVBox/ConflictBtnRow"]
+layout_mode = 2
+text = "稍后处理"
+
 [node name="BlueprintViewportContainer" type="SubViewportContainer" parent="MainVBox/BodyHBox/CenterStage"]
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -218,7 +394,7 @@ script = ExtResource("2_canvas")
 
 [node name="BlueprintViewport" type="SubViewport" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer"]
 handle_input_locally = false
-size = Vector2i(798, 646)
+size = Vector2i(778, 646)
 render_target_update_mode = 4
 
 [node name="BgLayer" type="CanvasLayer" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
@@ -267,7 +443,7 @@ stretch = true
 [node name="Preview3DViewport" type="SubViewport" parent="MainVBox/BodyHBox/CenterStage/Preview3DContainer"]
 own_world_3d = true
 handle_input_locally = false
-size = Vector2i(798, 646)
+size = Vector2i(778, 646)
 render_target_update_mode = 4
 
 [node name="RightPanel" type="PanelContainer" parent="MainVBox/BodyHBox"]
@@ -285,13 +461,24 @@ theme_override_constants/separation = 5
 
 [node name="EntityHeader" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
 layout_mode = 2
-text = "── 选中实体属性 ──"
+text = "── 选中格属性 ──"
 horizontal_alignment = 1
 
 [node name="EntityEmptyLabel" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.557, 0.604, 0.627, 1)
-text = "未选中实体（按 1 选择/拖拽）"
+text = "未选中格子（按 1 点击画布格子）"
+
+[node name="CellTerrainLabel" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.85, 0.9, 1)
+text = "格 (0, 0) · 地形：地板"
+
+[node name="CellEntityList" type="ItemList" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
 
 [node name="EntityInfoLabel" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
 visible = false
@@ -681,30 +868,30 @@ layer = 30
 visible = false
 
 [node name="BtnBackFromPlaytest" type="Button" parent="PlaytestLayer"]
-offset_left = 20.0
-offset_top = 74.0
-offset_right = 178.0
-offset_bottom = 110.0
+offset_left = 22.0
+offset_top = 112.0
+offset_right = 180.0
+offset_bottom = 148.0
 text = "返回编辑器 (Esc)"
 
 [node name="OpenLevelDialog" type="AcceptDialog" parent="."]
 title = "打开现有手工关卡"
-size = Vector2i(420, 380)
+size = Vector2i(600, 420)
 
 [node name="OpenLevelList" type="ItemList" parent="OpenLevelDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 412.0
-offset_bottom = 331.0
+offset_right = 592.0
+offset_bottom = 371.0
 
 [node name="MetaDialog" type="ConfirmationDialog" parent="."]
 title = "关卡信息与保存路径"
-size = Vector2i(440, 340)
+size = Vector2i(460, 340)
 
 [node name="MetaVBox" type="VBoxContainer" parent="MetaDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 432.0
+offset_right = 452.0
 offset_bottom = 291.0
 theme_override_constants/separation = 6
 
@@ -790,3 +977,113 @@ size_flags_horizontal = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.271, 0.847, 0.91, 1)
 text = "保存路径："
+
+[node name="SaveConflictDialog" type="AcceptDialog" parent="."]
+title = "关卡编号或文件名冲突"
+size = Vector2i(580, 420)
+
+[node name="SaveConflictVBox" type="VBoxContainer" parent="SaveConflictDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 572.0
+offset_bottom = 371.0
+theme_override_constants/separation = 8
+
+[node name="SaveConflictSummaryLabel" type="Label" parent="SaveConflictDialog/SaveConflictVBox"]
+layout_mode = 2
+autowrap_mode = 2
+text = "目标编号已被占用，请选择处理方式："
+
+[node name="SaveConflictPreviewText" type="TextEdit" parent="SaveConflictDialog/SaveConflictVBox"]
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+editable = false
+
+[node name="SaveConflictWarnLabel" type="Label" parent="SaveConflictDialog/SaveConflictVBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
+autowrap_mode = 2
+text = "⚠ 回归测试提醒"
+
+[node name="SaveConflictBtnRow" type="HBoxContainer" parent="SaveConflictDialog/SaveConflictVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnConflictShift" type="Button" parent="SaveConflictDialog/SaveConflictVBox/SaveConflictBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "顺延插入到此编号"
+
+[node name="BtnConflictSwap" type="Button" parent="SaveConflictDialog/SaveConflictVBox/SaveConflictBtnRow"]
+layout_mode = 2
+text = "与占用关互换编号"
+
+[node name="BtnConflictUseFree" type="Button" parent="SaveConflictDialog/SaveConflictVBox/SaveConflictBtnRow"]
+layout_mode = 2
+text = "改用推荐空号"
+
+[node name="BtnConflictCancel" type="Button" parent="SaveConflictDialog/SaveConflictVBox/SaveConflictBtnRow"]
+layout_mode = 2
+text = "取消"
+
+[node name="ConflictWizardDialog" type="ConfirmationDialog" parent="."]
+title = "关卡文件冲突修复向导"
+size = Vector2i(660, 500)
+ok_button_text = "确认执行修复"
+
+[node name="WizardVBox" type="VBoxContainer" parent="ConflictWizardDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 652.0
+offset_bottom = 451.0
+theme_override_constants/separation = 8
+
+[node name="RowMismatch" type="HBoxContainer" parent="ConflictWizardDialog/WizardVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="ConflictWizardDialog/WizardVBox/RowMismatch"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+text = "序号 ≠ level_id 错位策略"
+
+[node name="OptWizardMismatch" type="OptionButton" parent="ConflictWizardDialog/WizardVBox/RowMismatch"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowDup" type="HBoxContainer" parent="ConflictWizardDialog/WizardVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="ConflictWizardDialog/WizardVBox/RowDup"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+text = "重复编号/序号策略"
+
+[node name="OptWizardDup" type="OptionButton" parent="ConflictWizardDialog/WizardVBox/RowDup"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="WizardPreviewHeader" type="Label" parent="ConflictWizardDialog/WizardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.85, 0.9, 1)
+text = "变更预览（确认前不会修改磁盘）："
+
+[node name="WizardPreviewText" type="TextEdit" parent="ConflictWizardDialog/WizardVBox"]
+custom_minimum_size = Vector2(0, 240)
+layout_mode = 2
+size_flags_vertical = 3
+editable = false
+
+[node name="WizardWarnLabel" type="Label" parent="ConflictWizardDialog/WizardVBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
+autowrap_mode = 2
+text = "⚠ 回归测试提醒"
+
+[node name="CloseConfirmDialog" type="ConfirmationDialog" parent="."]
+title = "关闭当前关卡"
+size = Vector2i(360, 140)
+dialog_text = "当前关卡有未保存的修改，确定返回欢迎工作台吗？"
+ok_button_text = "丢弃并返回"
