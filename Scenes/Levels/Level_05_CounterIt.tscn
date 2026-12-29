@@ -1,25 +1,26 @@
 [gd_scene format=4 uid="uid://ddkv37kxuxyph"]
 
-[ext_resource type="Script" uid="uid://cuco0gkrl0x6u" path="res://Scripts/Systems/Level.gd" id="1_eggeg"]
-[ext_resource type="Texture2D" uid="uid://buqsecenef4xu" path="res://Art/Backdrops/BG.png" id="2_xmfpf"]
-[ext_resource type="TileSet" uid="uid://7oycm5hew1qb" path="res://Art/Tiles/TerrainGrassBlob47.tres" id="3_mym47"]
-[ext_resource type="TileSet" uid="uid://dbo1r0lej0lvf" path="res://Art/Tiles/TerrainWall.tres" id="4_fv20i"]
-[ext_resource type="PackedScene" uid="uid://csejctbgwl6k5" path="res://Scenes/Entities/Mechanism.tscn" id="5_slo2k"]
-[ext_resource type="PackedScene" uid="uid://bn61nd5v2kny7" path="res://Scenes/Entities/Food.tscn" id="6_15wo8"]
-[ext_resource type="PackedScene" uid="uid://dprxeg350g0s0" path="res://Scenes/Entities/Goal.tscn" id="7_h66hq"]
-[ext_resource type="PackedScene" uid="uid://h0x68v0j1hvl" path="res://Scenes/Entities/PlayerSpawn.tscn" id="8_k1fk4"]
-[ext_resource type="TileSet" uid="uid://dt67is7gr5ute" path="res://Art/Tiles/TerrainMech.tres" id="9_f6oyq"]
-[ext_resource type="TileSet" uid="uid://p6tsn13h62ix" path="res://Art/Tiles/PlayerSnek.tres" id="10_gxnbf"]
-[ext_resource type="Texture2D" uid="uid://i33cxvwf5fhm" path="res://Art/Sprites/Algee-all.png" id="11_qe0el"]
-[ext_resource type="Texture2D" uid="uid://ucu4yny62pq4" path="res://Art/Sprites/Charlie-Default.png" id="12_dghoh"]
-[ext_resource type="PackedScene" uid="uid://brrve022q1vwa" path="res://Scenes/UI/LevelHUD.tscn" id="13_64rup"]
+[ext_resource type="Script" path="res://Scripts/Systems/Level.gd" id="1_eggeg"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorGround.tres" id="2_xmfpf"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorObstacle.tres" id="3_mym47"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorWilting.tres" id="4_fv20i"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/Mechanism.tscn" id="5_slo2k"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/Food.tscn" id="6_15wo8"]
+[ext_resource type="Script" path="res://Scripts/Entities/Food.gd" id="6_slo2k"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/Goal.tscn" id="7_h66hq"]
+[ext_resource type="Script" path="res://Scripts/Entities/Mechanism.gd" id="8_15wo8"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/PlayerSpawn.tscn" id="8_k1fk4"]
+[ext_resource type="Script" path="res://Scripts/Entities/Goal.gd" id="10_h66hq"]
+[ext_resource type="Script" path="res://Scripts/Entities/PlayerSpawn.gd" id="12_k1fk4"]
+[ext_resource type="PackedScene" path="res://Scenes/UI/LevelHUD.tscn" id="13_64rup"]
+[ext_resource type="Script" path="res://Scripts/UI/LevelHUD.gd" id="14_f6oyq"]
 
-[node name="Level" type="Node2D" unique_id=1958937689]
+[node name="Level" type="Node2D" unique_id=2053015917]
 script = ExtResource("1_eggeg")
 level_id = 5
 level_name = "直面恐惧吧！"
-decor_seed_code = "LEVEL_05"
 map_size = Vector2i(20, 17)
+decor_seed_code = "LEVEL_05"
 initial_max_len_override = 7
 food_len_gain_override = 4
 growth_step_interval_override = 6
@@ -27,80 +28,76 @@ story_start = "res://Resources/Dialogue/Story_Level05_Start.json"
 story_win = "res://Resources/Dialogue/Story_Level05_Win.json"
 story_fail = "res://Resources/Dialogue/Story_Level05_Fail.json"
 
-[node name="World" type="Node2D" parent="." unique_id=2088720049]
-position = Vector2(400, 180)
+[node name="World" type="Node2D" parent="." unique_id=1447381987]
 
-[node name="Bg" type="Sprite2D" parent="World" unique_id=475347449]
-position = Vector2(240, 180)
-texture = ExtResource("2_xmfpf")
+[node name="Ground" type="TileMapLayer" parent="World" unique_id=1303901665]
+tile_map_data = PackedByteArray("AAAPAAgAAAAAAAAAAAAPAAcAAAAAAAAAAAAPAAYAAAAAAAAAAAAPAAUAAAAAAAAAAAAPAAQAAAAAAAAAAAAPAAMAAAAAAAAAAAAPAAIAAAAAAAAAAAAPAAEAAAAAAAAAAAAPAAAAAAAAAAAAAAAOAAgAAAAAAAAAAAAOAAcAAAAAAAAAAAAOAAYAAAAAAAAAAAAOAAUAAAAAAAAAAAAOAAQAAAAAAAAAAAAOAAMAAAAAAAAAAAAOAAIAAAAAAAAAAAAOAAEAAAAAAAAAAAAOAAAAAAAAAAAAAAANAAgAAAAAAAAAAAANAAcAAAAAAAAAAAANAAYAAAAAAAAAAAANAAUAAAAAAAAAAAANAAQAAAAAAAAAAAANAAMAAAAAAAAAAAANAAIAAAAAAAAAAAANAAEAAAAAAAAAAAANAAAAAAAAAAAAAAAMAAgAAAAAAAAAAAAMAAcAAAAAAAAAAAAMAAYAAAAAAAAAAAAMAAUAAAAAAAAAAAAMAAQAAAAAAAAAAAAMAAMAAAAAAAAAAAAMAAIAAAAAAAAAAAAMAAEAAAAAAAAAAAAMAAAAAAAAAAAAAAALAAgAAAAAAAAAAAALAAcAAAAAAAAAAAALAAYAAAAAAAAAAAALAAUAAAAAAAAAAAALAAQAAAAAAAAAAAALAAMAAAAAAAAAAAALAAIAAAAAAAAAAAALAAEAAAAAAAAAAAALAAAAAAAAAAAAAAAKAAgAAAAAAAAAAAAKAAcAAAAAAAAAAAAKAAYAAAAAAAAAAAAKAAUAAAAAAAAAAAAKAAQAAAAAAAAAAAAKAAMAAAAAAAAAAAAKAAIAAAAAAAAAAAAKAAEAAAAAAAAAAAAKAAAAAAAAAAAAAAAJAAgAAAAAAAAAAAAJAAcAAAAAAAAAAAAJAAYAAAAAAAAAAAAJAAUAAAAAAAAAAAAJAAQAAAAAAAAAAAAJAAMAAAAAAAAAAAAJAAIAAAAAAAAAAAAJAAEAAAAAAAAAAAAJAAAAAAAAAAAAAAAIAAgAAAAAAAAAAAAIAAcAAAAAAAAAAAAIAAYAAAAAAAAAAAAIAAUAAAAAAAAAAAAIAAQAAAAAAAAAAAAIAAMAAAAAAAAAAAAIAAIAAAAAAAAAAAAIAAEAAAAAAAAAAAAIAAAAAAAAAAAAAAAHAAgAAAAAAAAAAAAHAAcAAAAAAAAAAAAHAAYAAAAAAAAAAAAHAAUAAAAAAAAAAAAHAAQAAAAAAAAAAAAHAAMAAAAAAAAAAAAHAAIAAAAAAAAAAAAHAAEAAAAAAAAAAAAHAAAAAAAAAAAAAAAGAAgAAAAAAAAAAAAGAAcAAAAAAAAAAAAGAAYAAAAAAAAAAAAGAAUAAAAAAAAAAAAGAAQAAAAAAAAAAAAGAAMAAAAAAAAAAAAGAAIAAAAAAAAAAAAGAAEAAAAAAAAAAAAGAAAAAAAAAAAAAAAFAAgAAAAAAAAAAAAFAAcAAAAAAAAAAAAFAAYAAAAAAAAAAAAFAAUAAAAAAAAAAAAFAAQAAAAAAAAAAAAFAAMAAAAAAAAAAAAFAAIAAAAAAAAAAAAFAAEAAAAAAAAAAAAFAAAAAAAAAAAAAAAEAAgAAAAAAAAAAAAEAAcAAAAAAAAAAAAEAAYAAAAAAAAAAAAEAAUAAAAAAAAAAAAEAAQAAAAAAAAAAAAEAAMAAAAAAAAAAAAEAAIAAAAAAAAAAAAEAAEAAAAAAAAAAAAEAAAAAAAAAAAAAAADAAgAAAAAAAAAAAADAAcAAAAAAAAAAAADAAYAAAAAAAAAAAADAAUAAAAAAAAAAAADAAQAAAAAAAAAAAADAAMAAAAAAAAAAAADAAIAAAAAAAAAAAADAAEAAAAAAAAAAAADAAAAAAAAAAAAAAACAAgAAAAAAAAAAAACAAcAAAAAAAAAAAACAAYAAAAAAAAAAAACAAUAAAAAAAAAAAACAAQAAAAAAAAAAAACAAMAAAAAAAAAAAACAAIAAAAAAAAAAAACAAEAAAAAAAAAAAACAAAAAAAAAAAAAAABAAgAAAAAAAAAAAABAAcAAAAAAAAAAAABAAYAAAAAAAAAAAABAAUAAAAAAAAAAAABAAQAAAAAAAAAAAABAAMAAAAAAAAAAAABAAIAAAAAAAAAAAABAAEAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAD//wIAAAAAAAAAAAD//wMAAAAAAAAAAAD+/wMAAAAAAAAAAAD+/wQAAAAAAAAAAAD+/wUAAAAAAAAAAAD//wUAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAMAAAAAAAAAAAD//wQAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAcAAAAAAAAAAAAEAP//AAAAAAAAAAAFAP//AAAAAAAAAAAGAP//AAAAAAAAAAAHAP//AAAAAAAAAAAIAP//AAAAAAAAAAAJAP//AAAAAAAAAAADAAkAAAAAAAAAAAAEAAkAAAAAAAAAAAAFAAkAAAAAAAAAAAAGAAkAAAAAAAAAAAAHAAkAAAAAAAAAAAAIAAkAAAAAAAAAAAAJAAkAAAAAAAAAAAAKAAkAAAAAAAAAAAALAAkAAAAAAAAAAAAMAAkAAAAAAAAAAAANAAkAAAAAAAAAAAAQAAUAAAAAAAAAAAAQAAQAAAAAAAAAAAAQAAMAAAAAAAAAAAAQAAIAAAAAAAAAAAAQAAYAAAAAAAAAAAARAAMAAAAAAAAAAAARAAQAAAAAAAAAAAA=")
+tile_set = ExtResource("2_xmfpf")
 
-[node name="Ground" type="TileMapLayer" parent="World" unique_id=169986219]
-tile_map_data = PackedByteArray("AAAPAAgAAAAiAAAAAAAPAAcAAAAqAAAAAAAPAAYAAAAsAAAAAAAPAAUAAAAuAAAAAAAPAAQAAAAuAAAAAAAPAAMAAAAuAAAAAAAPAAIAAAAtAAAAAAAPAAEAAAAqAAAAAAAPAAAAAAAaAAAAAAAOAAgAAAAkAAAAAAAOAAcAAAAuAAAAAAAOAAYAAAAuAAAAAAAOAAUAAAAuAAAAAAAOAAQAAAAuAAAAAAAOAAMAAAAuAAAAAAAOAAIAAAAuAAAAAAAOAAEAAAAuAAAAAAAOAAAAAAAfAAAAAAANAAgAAAAsAAAAAAANAAcAAAAuAAAAAAANAAYAAAAuAAAAAAANAAUAAAAuAAAAAAANAAQAAAAuAAAAAAANAAMAAAAuAAAAAAANAAIAAAAuAAAAAAANAAEAAAAuAAAAAAANAAAAAAAfAAAAAAAMAAgAAAAuAAAAAAAMAAcAAAAuAAAAAAAMAAYAAAAuAAAAAAAMAAUAAAAuAAAAAAAMAAQAAAAuAAAAAAAMAAMAAAAuAAAAAAAMAAIAAAAuAAAAAAAMAAEAAAAuAAAAAAAMAAAAAAAfAAAAAAALAAgAAAAuAAAAAAALAAcAAAAuAAAAAAALAAYAAAAuAAAAAAALAAUAAAAuAAAAAAALAAQAAAAuAAAAAAALAAMAAAAuAAAAAAALAAIAAAAuAAAAAAALAAEAAAAuAAAAAAALAAAAAAAfAAAAAAAKAAgAAAAuAAAAAAAKAAcAAAAuAAAAAAAKAAYAAAAuAAAAAAAKAAUAAAAuAAAAAAAKAAQAAAAuAAAAAAAKAAMAAAAuAAAAAAAKAAIAAAAuAAAAAAAKAAEAAAAuAAAAAAAKAAAAAAAfAAAAAAAJAAgAAAAuAAAAAAAJAAcAAAAuAAAAAAAJAAYAAAAuAAAAAAAJAAUAAAAuAAAAAAAJAAQAAAAuAAAAAAAJAAMAAAAuAAAAAAAJAAIAAAAuAAAAAAAJAAEAAAAuAAAAAAAJAAAAAAAtAAAAAAAIAAgAAAAuAAAAAAAIAAcAAAAuAAAAAAAIAAYAAAAuAAAAAAAIAAUAAAAuAAAAAAAIAAQAAAAuAAAAAAAIAAMAAAAuAAAAAAAIAAIAAAAuAAAAAAAIAAEAAAAuAAAAAAAIAAAAAAAuAAAAAAAHAAgAAAAuAAAAAAAHAAcAAAAuAAAAAAAHAAYAAAAuAAAAAAAHAAUAAAAuAAAAAAAHAAQAAAAuAAAAAAAHAAMAAAAuAAAAAAAHAAIAAAAuAAAAAAAHAAEAAAAuAAAAAAAHAAAAAAAuAAAAAAAGAAgAAAAuAAAAAAAGAAcAAAAuAAAAAAAGAAYAAAAuAAAAAAAGAAUAAAAuAAAAAAAGAAQAAAAuAAAAAAAGAAMAAAAuAAAAAAAGAAIAAAAuAAAAAAAGAAEAAAAuAAAAAAAGAAAAAAAuAAAAAAAFAAgAAAAuAAAAAAAFAAcAAAAuAAAAAAAFAAYAAAAuAAAAAAAFAAUAAAAuAAAAAAAFAAQAAAAuAAAAAAAFAAMAAAAuAAAAAAAFAAIAAAAuAAAAAAAFAAEAAAAuAAAAAAAFAAAAAAAuAAAAAAAEAAgAAAAuAAAAAAAEAAcAAAAuAAAAAAAEAAYAAAAuAAAAAAAEAAUAAAAuAAAAAAAEAAQAAAAuAAAAAAAEAAMAAAAuAAAAAAAEAAIAAAAuAAAAAAAEAAEAAAAuAAAAAAAEAAAAAAAhAAAAAAADAAgAAAApAAAAAAADAAcAAAAuAAAAAAADAAYAAAAuAAAAAAADAAUAAAAuAAAAAAADAAQAAAAuAAAAAAADAAMAAAAuAAAAAAADAAIAAAAuAAAAAAADAAEAAAAuAAAAAAADAAAAAAAfAAAAAAACAAgAAAAkAAAAAAACAAcAAAAuAAAAAAACAAYAAAAuAAAAAAACAAUAAAAuAAAAAAACAAQAAAAuAAAAAAACAAMAAAAuAAAAAAACAAIAAAAuAAAAAAACAAEAAAAuAAAAAAACAAAAAAAfAAAAAAABAAgAAAAEAAAAAAABAAcAAAApAAAAAAABAAYAAAAuAAAAAAABAAUAAAAuAAAAAAABAAQAAAAuAAAAAAABAAMAAAAuAAAAAAABAAIAAAAhAAAAAAABAAEAAAAMAAAAAAABAAAAAAAKAAAAAAAAAAIAAAAfAAAAAAD//wIAAAAKAAAAAAD//wMAAAAhAAAAAAD+/wMAAAAKAAAAAAD+/wQAAAAMAAAAAAD+/wUAAAAEAAAAAAD//wUAAAAkAAAAAAAAAAUAAAApAAAAAAAAAAQAAAAuAAAAAAAAAAMAAAAuAAAAAAD//wQAAAAuAAAAAAAAAAYAAAAMAAAAAAAAAAcAAAAEAAAAAAAEAP//AAAKAAAAAAAFAP//AAAfAAAAAAAGAP//AAAfAAAAAAAHAP//AAAfAAAAAAAIAP//AAAfAAAAAAAJAP//AAAaAAAAAAADAAkAAAAEAAAAAAAEAAkAAAAkAAAAAAAFAAkAAAAkAAAAAAAGAAkAAAAkAAAAAAAHAAkAAAAkAAAAAAAIAAkAAAAkAAAAAAAJAAkAAAAkAAAAAAAKAAkAAAAkAAAAAAALAAkAAAAkAAAAAAAMAAkAAAAkAAAAAAANAAkAAAAiAAAAAAAQAAUAAAAqAAAAAAAQAAQAAAAsAAAAAAAQAAMAAAAtAAAAAAAQAAIAAAAaAAAAAAAQAAYAAAAiAAAAAAARAAMAAAAaAAAAAAARAAQAAAAiAAAAAAA=")
+[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=886716142]
+tile_map_data = PackedByteArray("AAAEAAUAAAAAAAAAAAAFAAYAAAAAAAAAAAAKAAMAAAAAAAAAAAALAAIAAAAAAAAAAAACAAIAAAAAAAAAAAADAAEAAAAAAAAAAAAFAAAAAAAAAAAAAAAGAP//AAAAAAAAAAAHAP//AAAAAAAAAAAHAAAAAAAAAAAAAAAQAAQAAAAAAAAAAAAPAAQAAAAAAAAAAAAPAAUAAAAAAAAAAAAPAAYAAAAAAAAAAAAQAAUAAAAAAAAAAAANAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAOAAEAAAAAAAAAAAAPAAEAAAAAAAAAAAAPAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAEAAkAAAAAAAAAAAAFAAkAAAAAAAAAAAANAAgAAAAAAAAAAAAJAAQAAAAAAAAAAAADAAUAAAAAAAAAAAA=")
 tile_set = ExtResource("3_mym47")
 
-[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1559005235]
-tile_map_data = PackedByteArray("AAAEAAUAAAASAAAAAAAFAAYAAAAAAAAAAAAKAAMAAAABAAAAAAALAAIAAAAEAAAAAAACAAIAAAAAAAAAAAADAAEAAAAAAAAAAAAFAAAAAAACAAAAAAAGAP//AAAKAAAAAAAHAP//AAAaAAAAAAAHAAAAAAAjAAAAAAAQAAQAAAAaAAAAAAAPAAQAAAAKAAAAAAAPAAUAAAAJAAAAAAAPAAYAAAABAAAAAAAQAAUAAAAiAAAAAAANAAAAAAACAAAAAAAOAAAAAAAXAAAAAAAOAAEAAAAEAAAAAAAPAAEAAAAiAAAAAAAPAAAAAAAaAAAAAAAIAAAAAAANAAAAAAAGAAAAAAARAAAAAAAEAAkAAAACAAAAAAAFAAkAAAANAAAAAAANAAgAAAAAAAAAAAAJAAQAAAAAAAAAAAADAAUAAAACAAAAAAA=")
+[node name="WiltingBlooms" type="TileMapLayer" parent="World" unique_id=1306487850]
 tile_set = ExtResource("4_fv20i")
 
-[node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
+[node name="EntityRoot" type="Node2D" parent="World" unique_id=191062035]
 
-[node name="Food" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("6_15wo8")]
-position = Vector2(528, 336)
+[node name="Food" type="Node2D" parent="World/EntityRoot" unique_id=2013670240 instance=ExtResource("6_15wo8")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("6_slo2k")
 cell = Vector2i(5, 3)
 
-[node name="Mechanism" parent="World/EntityRoot" unique_id=1217071822 instance=ExtResource("5_slo2k")]
-position = Vector2(720, 432)
+[node name="Mechanism" type="Node2D" parent="World/EntityRoot" unique_id=2091959493 instance=ExtResource("5_slo2k")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("8_15wo8")
 cell = Vector2i(7, 4)
 
-[node name="Food2" parent="World/EntityRoot" unique_id=1339325304 instance=ExtResource("6_15wo8")]
-position = Vector2(720, 624)
+[node name="Food2" type="Node2D" parent="World/EntityRoot" unique_id=1064161462 instance=ExtResource("6_15wo8")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("6_slo2k")
 cell = Vector2i(7, 6)
 
-[node name="Goal" parent="World/EntityRoot" unique_id=927619885 instance=ExtResource("7_h66hq")]
-position = Vector2(1296, 144)
+[node name="Goal" type="Node2D" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("7_h66hq")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("10_h66hq")
 cell = Vector2i(13, 1)
 
-[node name="Mechanism2" parent="World/EntityRoot" unique_id=1332886047 instance=ExtResource("5_slo2k")]
-position = Vector2(912, 816)
+[node name="Mechanism2" type="Node2D" parent="World/EntityRoot" unique_id=342300593 instance=ExtResource("5_slo2k")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("8_15wo8")
 cell = Vector2i(9, 8)
 
-[node name="Food3" parent="World/EntityRoot" unique_id=701189814 instance=ExtResource("6_15wo8")]
-position = Vector2(912, 240)
+[node name="Food3" type="Node2D" parent="World/EntityRoot" unique_id=708828444 instance=ExtResource("6_15wo8")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("6_slo2k")
 cell = Vector2i(9, 2)
 
-[node name="Mechanism3" parent="World/EntityRoot" unique_id=118155382 instance=ExtResource("5_slo2k")]
-position = Vector2(1296, 432)
+[node name="Mechanism3" type="Node2D" parent="World/EntityRoot" unique_id=1126465823 instance=ExtResource("5_slo2k")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("8_15wo8")
 cell = Vector2i(13, 4)
 
-[node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1794740813 instance=ExtResource("8_k1fk4")]
-position = Vector2(432, 720)
+[node name="PlayerSpawn" type="Node2D" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("8_k1fk4")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("12_k1fk4")
 cell = Vector2i(4, 7)
 
-[node name="Food4" parent="World/EntityRoot" unique_id=1706326017 instance=ExtResource("6_15wo8")]
-position = Vector2(1104, 624)
+[node name="Food4" type="Node2D" parent="World/EntityRoot" unique_id=874655691 instance=ExtResource("6_15wo8")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("6_slo2k")
 cell = Vector2i(11, 6)
 
-[node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]
-tile_set = ExtResource("9_f6oyq")
-
-[node name="PlayerCells" type="TileMapLayer" parent="World" unique_id=1322017958]
-tile_set = ExtResource("10_gxnbf")
-
-[node name="PlayerFx" type="Node2D" parent="World" unique_id=901787452]
-
-[node name="Head" type="Sprite2D" parent="World/PlayerFx" unique_id=1446686610]
-visible = false
-z_index = 1
-texture = ExtResource("11_qe0el")
-hframes = 3
-vframes = 4
-
-[node name="Tail" type="Sprite2D" parent="World/PlayerFx" unique_id=576386316]
-visible = false
-texture = ExtResource("12_dghoh")
-
-[node name="LevelHUD" parent="." unique_id=1443197510 instance=ExtResource("13_64rup")]
-
-[node name="Cam" type="Camera2D" parent="." unique_id=962089457]
-position = Vector2(748, 339)
-zoom = Vector2(1.5, 1.5)
+[node name="LevelHUD" type="CanvasLayer" parent="." unique_id=1149394797 instance=ExtResource("13_64rup")]
+process_mode = 3
+layer = 10
+script = ExtResource("14_f6oyq")

@@ -19,6 +19,7 @@
 			"scene": "res://Scenes/Levels/Level_01_move.tscn",
 			"seed_salt": 835856296,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -56,36 +57,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1488.0000, 1142.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 49,
-						"digest": "1b522ae5e91eeaaa70258a9471168c7b62d68fcb8a899bd51c2560850380f605",
+						"digest": "d960d3effcb126d483e12cd67f61c907352d58b06978ac35401633a2ab76f557",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 0,
@@ -93,14 +81,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -117,30 +102,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 21,
 					"MultiMeshInstance3D": 11,
-					"Node2D": 6,
+					"Node2D": 5,
 					"Node3D": 19,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 5,
+					"Sprite2D": 2,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 241,
+				"node_count": 233,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1488.0000, 1141.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "f9c32b07bd3e28947fcb408c65f8254fe59cdad3d8fb713a637895e9801e420b"
+				"world_node_digest": "b03e9c1261d3cf1351737e6cc6f48198ea990bb51ea0a78451020729bc372fff"
 			}
 		},
 		"Level_02_petals": {
@@ -162,6 +140,7 @@
 			"scene": "res://Scenes/Levels/Level_02_petals.tscn",
 			"seed_salt": 886189153,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -208,36 +187,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1392.0000, 1142.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 64,
-						"digest": "868e87f2506f1e4315b18eec69245036b517358b4c4ab9d6551ee399fa149ea0",
+						"digest": "32498ac7204fa052d3ce3b75006b6126a363ccbe8bba7dd29239e717e1af03a9",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 0,
@@ -245,14 +211,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -269,30 +232,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 27,
 					"MultiMeshInstance3D": 11,
-					"Node2D": 8,
+					"Node2D": 7,
 					"Node3D": 21,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 7,
+					"Sprite2D": 4,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 253,
+				"node_count": 245,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1392.0000, 1141.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "1af2d21173eadb16b3d23d47b804fb7df08526a9366f04e37df9ff10e1a52ec4"
+				"world_node_digest": "4b0c13cedd193e90621f19090148169ee3b516728316ee2b564d23363a510608"
 			}
 		},
 		"Level_03_obstacles": {
@@ -314,6 +270,7 @@
 			"scene": "res://Scenes/Levels/Level_03_obstacles.tscn",
 			"seed_salt": 869411534,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -360,36 +317,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1392.0000, 1142.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 76,
-						"digest": "f287f3be66da915345675dd799cfc0709400e7bd74889d47552d6bdd675e529b",
+						"digest": "3545ea0c14c957f61005ab6f69cbd6b00f3b9ee4794e333241bb2654f2a2fcc2",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 2,
@@ -397,14 +341,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -421,30 +362,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 27,
 					"MultiMeshInstance3D": 13,
-					"Node2D": 8,
+					"Node2D": 7,
 					"Node3D": 22,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 7,
+					"Sprite2D": 4,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 256,
+				"node_count": 248,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1392.0000, 1141.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "301869085aaa942227f6b7e7fd051be74a54d96990a496cb4a55011dfdd58bf3"
+				"world_node_digest": "eab8dd7cda43974fc6697775b30a0c0f63556960fd3712d0735ae452a3c654b1"
 			}
 		},
 		"Level_04_GrowingFlowers": {
@@ -466,6 +400,7 @@
 			"scene": "res://Scenes/Levels/Level_04_GrowingFlowers.tscn",
 			"seed_salt": 919744391,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -522,36 +457,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1584.0000, 758.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 82,
-						"digest": "a8086e34b1e5ed162b91cde145cd17beecf9209984a9048187107f9980929ead",
+						"digest": "f894fa35c4b4ea81ab36b55746f967d5fb63ae3607bf728db30871d1b5bd0068",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 4,
-						"digest": "1ad8ace2bbd724dfd56e0858671026887629af493fd62e22ea95f16f6231eaae",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 16,
-						"digest": "58a330fa414baaca1d6dde8002341c28a2f945ddac2815ca0c3fff0bd56de62a",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 1,
-						"digest": "e99429d493e4c0ee9b1ae9584115f5b8307fb3a1db8394e8b4849d92ac276c9e",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 0,
@@ -559,15 +481,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -584,30 +502,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 28,
 					"MultiMeshInstance3D": 11,
-					"Node2D": 10,
+					"Node2D": 8,
 					"Node3D": 23,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 15,
+					"Sprite2D": 5,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 267,
+				"node_count": 250,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1584.0000, 757.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "0b07d450167bbd9260a7ee88ede477d1afc365f853d962c38aa5138eeaaca06f"
+				"world_node_digest": "fef76aad54c33c895ca8e14ac89d7e2c758591c871702f837d6bd223ee96df11"
 			}
 		},
 		"Level_05_CounterIt": {
@@ -629,6 +540,7 @@
 			"scene": "res://Scenes/Levels/Level_05_CounterIt.tscn",
 			"seed_salt": 902966772,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -709,52 +621,35 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(432.0000, 758.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 172,
-						"digest": "aadb58f0955f0d19d08bbed53da2715b31e1eda795a14196816ed97c8b69fe78",
+						"digest": "2d2299d1296c7e1275650764f915223f1c82df664d44a3726cecd2fd5cbae709",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 12,
-						"digest": "b9984b461ba112c3f82d4fde54aa68b5d203ec9c570f320ca3c60c477aeb8de0",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 44,
-						"digest": "fbd72045546b4016e65d8b18b96366f40564e847e6c9542c98a08ee00c37a731",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 3,
-						"digest": "7139d989f11120eb1ff4c729067c4e73abdf7f1542810cba90329b54d7e2ca21",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 27,
-						"digest": "5e1454cf5409f3757286aa018b8bb00c8b0b5ef5621b2105a5221903df208a07",
+						"digest": "78a3a1a57e91195e82cd3ffa58332ab77ab32e8c37328ac7572d2b6287188418",
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 3,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -771,30 +666,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 36,
 					"MultiMeshInstance3D": 17,
-					"Node2D": 16,
+					"Node2D": 12,
 					"Node3D": 30,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 33,
+					"Sprite2D": 9,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 314,
+				"node_count": 279,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(432.0000, 757.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "458504f2378141378d5b0f6e7bf009b4549b89ce97b6e1d32adffd5e09190d69"
+				"world_node_digest": "d00407eea22561b599549095dff31b13581a03abae123334b1cb2f7aeeb8ea55"
 			}
 		},
 		"Level_06_ForbiddenGrowth": {
@@ -816,6 +704,7 @@
 			"scene": "res://Scenes/Levels/Level_06_ForbiddenGrowth.tscn",
 			"seed_salt": 953299629,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -883,51 +772,35 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1104.0000, 1142.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 123,
-						"digest": "13bf00c2b0401bd3c00b317cee7001d9805e7fbdd580f4346352b98f51863642",
+						"digest": "b96b5dd941666f2883e53ebc0eaa350af5e13f7836d64c49bf2041b4d0b170de",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 1,
-						"digest": "73fc85f0adf52d1dfefa59cb1107c260621e4043d1023f847f2141fe9d42bec9",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 58,
-						"digest": "b8119e9bc7b33c82919c73062293bce0c869f4fed2b2de0dc5a6ce887579add4",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 24,
-						"digest": "7cd692cf14ff0f47824cf6628059b118942c0edceb6273d181c99bb47dc8a42c",
+						"digest": "40ce8d95e18f04095fc7645b2d868c4acd4bc1f5af8c75840940855dfc23060f",
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -944,30 +817,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 46,
 					"MultiMeshInstance3D": 16,
-					"Node2D": 17,
+					"Node2D": 12,
 					"Node3D": 31,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 36,
+					"Sprite2D": 9,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 325,
+				"node_count": 289,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1104.0000, 1141.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "657928c4d0d3a44b29b9f223705c374930c8013e0088583fa4dc19d0b5171e5e"
+				"world_node_digest": "1fba8e3657a1d187b5ba9ade126962785387ecc966ac9c21e8f38fb2f93c4e04"
 			}
 		},
 		"Level_07_RingRoad": {
@@ -989,6 +855,7 @@
 			"scene": "res://Scenes/Levels/Level_07_RingRoad.tscn",
 			"seed_salt": 936522010,
 			"special_rules": {},
+			"stage3d_theme": "forest_glade",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -1056,51 +923,35 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1200.0000, 1526.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 151,
-						"digest": "d320e24b9772e9c816740f9e554cd2610a3c1476cfd9d1efdaeb0d5effe1f852",
+						"digest": "78c03a291d1e217d1bb3457e6e774e3fa540d00ba584ab26daa97ee188971bde",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 36,
-						"digest": "14dbc1cd4d2a19d66828ea7bcb2a259af75ca493eab0d37fc5da799e0308e086",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 43,
-						"digest": "6a539d13a4ec0de2d0a1080df425a174360c5de5dc4e3907946420f9ffcf6696",
+						"digest": "c68eb3a5c3765451a1d41d4b84e45d79580262c7dfd0c917824a0f6db8da4008",
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -1117,30 +968,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 46,
 					"MultiMeshInstance3D": 16,
-					"Node2D": 15,
+					"Node2D": 12,
 					"Node3D": 29,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 24,
+					"Sprite2D": 9,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 309,
+				"node_count": 287,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1200.0000, 1525.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "34d58293c8f7d487be88dfec6fd0fd0332eb9679dc0366a72459392117f97448"
+				"world_node_digest": "ec9f7e46c53976d277f40d6913ef2d23d71fa6589b5c50b7a6f10a9cfb143113"
 			}
 		},
 		"level_01_act2_seed_424242": {
@@ -1162,6 +1006,7 @@
 			"scene": "res://Scenes/Levels/Level_01_move.tscn",
 			"seed_salt": 424242,
 			"special_rules": {},
+			"stage3d_theme": "overpass_deck",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -1199,36 +1044,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1488.0000, 1142.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 49,
-						"digest": "1b522ae5e91eeaaa70258a9471168c7b62d68fcb8a899bd51c2560850380f605",
+						"digest": "d960d3effcb126d483e12cd67f61c907352d58b06978ac35401633a2ab76f557",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 0,
@@ -1236,14 +1068,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -1260,30 +1089,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 22,
 					"MultiMeshInstance3D": 12,
-					"Node2D": 6,
+					"Node2D": 5,
 					"Node3D": 19,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 5,
+					"Sprite2D": 2,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 243,
+				"node_count": 235,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1488.0000, 1141.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "843f8f47f90f6ad109298b240877f09023f25596f6a4704d830be542d8ea3c0e"
+				"world_node_digest": "b03e9c1261d3cf1351737e6cc6f48198ea990bb51ea0a78451020729bc372fff"
 			}
 		},
 		"level_04_act3_seed_195948557": {
@@ -1305,6 +1127,7 @@
 			"scene": "res://Scenes/Levels/Level_04_GrowingFlowers.tscn",
 			"seed_salt": 195948557,
 			"special_rules": {},
+			"stage3d_theme": "sunken_metro",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -1361,36 +1184,23 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1584.0000, 758.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 82,
-						"digest": "a8086e34b1e5ed162b91cde145cd17beecf9209984a9048187107f9980929ead",
+						"digest": "f894fa35c4b4ea81ab36b55746f967d5fb63ae3607bf728db30871d1b5bd0068",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 4,
-						"digest": "1ad8ace2bbd724dfd56e0858671026887629af493fd62e22ea95f16f6231eaae",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 16,
-						"digest": "58a330fa414baaca1d6dde8002341c28a2f945ddac2815ca0c3fff0bd56de62a",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 1,
-						"digest": "e99429d493e4c0ee9b1ae9584115f5b8307fb3a1db8394e8b4849d92ac276c9e",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 0,
@@ -1398,15 +1208,11 @@
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 1,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -1423,30 +1229,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 30,
 					"MultiMeshInstance3D": 12,
-					"Node2D": 10,
+					"Node2D": 8,
 					"Node3D": 23,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 15,
+					"Sprite2D": 5,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 270,
+				"node_count": 253,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1584.0000, 757.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "0b07d450167bbd9260a7ee88ede477d1afc365f853d962c38aa5138eeaaca06f"
+				"world_node_digest": "fef76aad54c33c895ca8e14ac89d7e2c758591c871702f837d6bd223ee96df11"
 			}
 		},
 		"level_05_act4_low_props": {
@@ -1470,6 +1269,7 @@
 			"special_rules": {
 				"low_props_only": true
 			},
+			"stage3d_theme": "archive_hall",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -1550,52 +1350,35 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(432.0000, 758.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 172,
-						"digest": "aadb58f0955f0d19d08bbed53da2715b31e1eda795a14196816ed97c8b69fe78",
+						"digest": "2d2299d1296c7e1275650764f915223f1c82df664d44a3726cecd2fd5cbae709",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 12,
-						"digest": "b9984b461ba112c3f82d4fde54aa68b5d203ec9c570f320ca3c60c477aeb8de0",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 44,
-						"digest": "fbd72045546b4016e65d8b18b96366f40564e847e6c9542c98a08ee00c37a731",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 3,
-						"digest": "7139d989f11120eb1ff4c729067c4e73abdf7f1542810cba90329b54d7e2ca21",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 27,
-						"digest": "5e1454cf5409f3757286aa018b8bb00c8b0b5ef5621b2105a5221903df208a07",
+						"digest": "78a3a1a57e91195e82cd3ffa58332ab77ab32e8c37328ac7572d2b6287188418",
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"CPUParticles2D": 3,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -1612,30 +1395,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 36,
 					"MultiMeshInstance3D": 17,
-					"Node2D": 16,
+					"Node2D": 12,
 					"Node3D": 30,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 33,
+					"Sprite2D": 9,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 314,
+				"node_count": 279,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(432.0000, 757.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "458504f2378141378d5b0f6e7bf009b4549b89ce97b6e1d32adffd5e09190d69"
+				"world_node_digest": "d00407eea22561b599549095dff31b13581a03abae123334b1cb2f7aeeb8ea55"
 			}
 		},
 		"level_07_act4_fn_seed": {
@@ -1657,6 +1433,7 @@
 			"scene": "res://Scenes/Levels/Level_07_RingRoad.tscn",
 			"seed_salt": 770924639,
 			"special_rules": {},
+			"stage3d_theme": "archive_hall",
 			"state": {
 				"_failed": false,
 				"_story_active": false,
@@ -1724,51 +1501,35 @@
 					"props_only_obstacles_active": false
 				},
 				"head": {
-					"flip_h": false,
-					"frame_coords": [
-						2,
-						0
-					],
-					"position": "(1200.0000, 1526.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
 				"hud_visible": true,
 				"layers": {
 					"Ground": {
 						"count": 151,
-						"digest": "d320e24b9772e9c816740f9e554cd2610a3c1476cfd9d1efdaeb0d5effe1f852",
+						"digest": "78c03a291d1e217d1bb3457e6e774e3fa540d00ba584ab26daa97ee188971bde",
 						"present": true
 					},
 					"MechNextLayer": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"MechRangeLayer": {
-						"count": 36,
-						"digest": "14dbc1cd4d2a19d66828ea7bcb2a259af75ca493eab0d37fc5da799e0308e086",
-						"present": true
+						"present": false
 					},
 					"MechanismCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					},
 					"Obstacles": {
 						"count": 43,
-						"digest": "6a539d13a4ec0de2d0a1080df425a174360c5de5dc4e3907946420f9ffcf6696",
+						"digest": "c68eb3a5c3765451a1d41d4b84e45d79580262c7dfd0c917824a0f6db8da4008",
 						"present": true
 					},
 					"PlayerCells": {
-						"count": 0,
-						"digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-						"present": true
+						"present": false
 					}
 				},
 				"node_class_counts": {
 					"Button": 27,
-					"Camera2D": 1,
 					"Camera3D": 1,
 					"CanvasLayer": 2,
 					"CenterContainer": 3,
@@ -1785,30 +1546,23 @@
 					"LineEdit": 3,
 					"MeshInstance3D": 48,
 					"MultiMeshInstance3D": 18,
-					"Node2D": 15,
+					"Node2D": 12,
 					"Node3D": 29,
 					"OptionButton": 5,
 					"PanelContainer": 14,
 					"ProgressBar": 1,
-					"Sprite2D": 24,
+					"Sprite2D": 9,
 					"TabContainer": 1,
 					"TextureRect": 16,
-					"TileMapLayer": 6,
+					"TileMapLayer": 3,
 					"VBoxContainer": 11,
 					"WorldEnvironment": 1
 				},
-				"node_count": 313,
+				"node_count": 291,
 				"tail": {
-					"flip_h": false,
-					"frame_coords": [
-						0,
-						0
-					],
-					"position": "(1200.0000, 1525.0000)",
-					"visible": true,
-					"z_index": 0
+					"present": false
 				},
-				"world_node_digest": "34d58293c8f7d487be88dfec6fd0fd0332eb9679dc0366a72459392117f97448"
+				"world_node_digest": "ec9f7e46c53976d277f40d6913ef2d23d71fa6589b5c50b7a6f10a9cfb143113"
 			}
 		}
 	},

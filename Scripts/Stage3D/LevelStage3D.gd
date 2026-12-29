@@ -76,19 +76,20 @@ static func pack_a1_c_config(pairs: Array, keys: Array, doors: Array, state: Lev
 	var a1_specs: Array = []
 	var a1_previews: Array = []
 	for i in range(pairs.size()):
-		var tb: TriggeredBloomPair = pairs[i]
-		a1_specs.append(tb.to_spec_dict())
+		var tb: Variant = pairs[i]
+		a1_specs.append(tb if tb is Dictionary else tb.to_spec_dict())
 		a1_previews.append(state.get_triggered_preview_cells(i))
 	var key_specs: Array = []
-	for k: KeyEntity in keys:
-		key_specs.append(k.to_spec_dict())
+	for k: Variant in keys:
+		key_specs.append(k if k is Dictionary else k.to_spec_dict())
 	var door_specs: Array = []
 	var door_reqs: Array[int] = []
 	for i in range(doors.size()):
-		var d: DoorEntity = doors[i]
-		door_specs.append(d.to_spec_dict())
+		var d: Variant = doors[i]
+		var ds: Dictionary = d if d is Dictionary else d.to_spec_dict()
+		door_specs.append(ds)
 		var req := state.get_door_required_count(i)
-		door_reqs.append(req if req > 0 else maxi(d.required_count, 1))
+		door_reqs.append(req if req > 0 else maxi(int(ds.get("required_count", 1)), 1))
 	return {
 		"triggered_blooms": a1_specs,
 		"triggered_previews": a1_previews,
@@ -99,16 +100,19 @@ static func pack_a1_c_config(pairs: Array, keys: Array, doors: Array, state: Lev
 
 
 static func find_key_id(keys: Array, cell: Vector2i) -> int:
-	for k: KeyEntity in keys:
-		if k.cell == cell:
-			return k.key_id
+	for k: Variant in keys:
+		var kc: Vector2i = k.get("cell", Vector2i(-999, -999)) if k is Dictionary else k.cell
+		if kc == cell:
+			return int(k.get("key_id", 0)) if k is Dictionary else k.key_id
 	return 0
 
 
 static func find_triggered_pair_index(pairs: Array, event_cell: Vector2i, head: Vector2i) -> int:
 	for i in range(pairs.size()):
-		var pair: TriggeredBloomPair = pairs[i]
-		if pair.pad_cell == event_cell or pair.pad_cell == head or pair.target_cell == event_cell:
+		var pair: Variant = pairs[i]
+		var pad: Vector2i = pair.get("trigger", Vector2i(-999, -999)) if pair is Dictionary else pair.pad_cell
+		var target: Vector2i = pair.get("center", Vector2i(-999, -999)) if pair is Dictionary else pair.target_cell
+		if pad == event_cell or pad == head or target == event_cell:
 			return i
 	return 0
 

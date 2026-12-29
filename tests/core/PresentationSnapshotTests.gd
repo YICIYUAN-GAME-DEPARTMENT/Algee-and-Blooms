@@ -146,6 +146,9 @@ func _snapshot_instance(scene_path: String, act_override: int, seed_code: String
 	var decorator: LevelDecorator = level._decorator
 	var seed_info: Dictionary = LevelDecorator.resolve_decor_seed(level.decor_seed_code,
 			level.level_id * 1009 + level.act_id * 97)
+	var stage_theme := ""
+	if level._stage3d != null:
+		stage_theme = str(level._stage3d.get_scene_theme())
 	var snap := {
 		"scene": scene_path,
 		"level_id": int(level.level_id),
@@ -153,6 +156,7 @@ func _snapshot_instance(scene_path: String, act_override: int, seed_code: String
 		"decor_seed_code": str(level.decor_seed_code),
 		"seed_salt": int(seed_info["seed"]),
 		"special_rules": _canonical(seed_info["rules"]),
+		"stage3d_theme": stage_theme,
 		"board": {
 			"origin": _xy(level._board_origin),
 			"size": _xy(level._board_size),
@@ -254,7 +258,10 @@ func _tally_node_classes(node: Node) -> void:
 
 
 func _sprite_summary(sprite: Sprite2D) -> Dictionary:
+	if sprite == null:
+		return {"present": false}
 	return {
+		"present": true,
 		"visible": bool(sprite.visible),
 		"position": _vec(sprite.position),
 		"frame_coords": [int(sprite.frame_coords.x), int(sprite.frame_coords.y)],

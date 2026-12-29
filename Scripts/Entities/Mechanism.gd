@@ -12,7 +12,11 @@ extends CellEntity
 
 ## 初始阶段（默认 0；可为负，最低 -10）；本关最高 cap 由 Level 的
 ## mechanism_max_level_override 解析
-@export var initial_level: int = 0
+@export var initial_level: int = 0:
+	set(v):
+		initial_level = clampi(v, MIN_LEVEL, 4)
+		_current_level = initial_level
+		queue_redraw()
 
 const MIN_LEVEL := -10
 const TEX_DORMANT_VARIANTS: Array[Texture2D] = [
@@ -254,3 +258,17 @@ func _sync_wake_fx() -> void:
 	_wake_halo_tween.chain().set_parallel(true)
 	_wake_halo_tween.tween_property(_wake_halo, "modulate:a", 0.42, half_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_wake_halo_tween.tween_property(_wake_halo, "scale", Vector2(0.92, 0.92), half_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _draw() -> void:
+	if not Engine.is_editor_hint():
+		return
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return
+	var label := str(initial_level)
+	var badge_bg := Color(0.18, 0.30, 0.48, 0.94) if initial_level < 0 else Color(0.16, 0.19, 0.18, 0.92)
+	var badge_rect := Rect2(Vector2(-18.0, 14.0), Vector2(36.0, 22.0))
+	draw_rect(badge_rect, badge_bg, true)
+	draw_rect(badge_rect, Color(0.95, 0.92, 0.86, 0.88), false, 1.5)
+	draw_string(font, Vector2(-18.0, 30.0), label, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 14, Color.WHITE)

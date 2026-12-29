@@ -99,7 +99,8 @@ func _run_level(level_id: int, route: String, expected_steps: int) -> void:
 	_check(not bool(level._failed), "L%d: 胜利后未误判死局" % level_id)
 	_check(level.state.head == level.state.goal_cell, "L%d: 头部在终点格" % level_id)
 	_check(str(level._telemetry._player_route) == route, "L%d: 遥测路线与黄金路线逐字一致" % level_id)
-	_check(level._player_cells.get_used_cells().size() > 0, "L%d: 玩家瓦片层已渲染" % level_id)
+	var rendered_ok: bool = (level._stage3d != null and level.trail.size() > 0) or (level._player_cells != null and level._player_cells.get_used_cells().size() > 0)
+	_check(rendered_ok, "L%d: 玩家表现层已渲染" % level_id)
 	if level_id == 4 or level_id == 5:
 		_check(grew_steps > 0, "L%d: 至少触发一次生长输入锁并解锁" % level_id)
 	remove_child(level)

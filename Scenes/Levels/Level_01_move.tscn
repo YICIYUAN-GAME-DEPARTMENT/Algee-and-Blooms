@@ -1,18 +1,17 @@
 [gd_scene format=4 uid="uid://d13i3ek0xpad7"]
 
-[ext_resource type="Script" uid="uid://cuco0gkrl0x6u" path="res://Scripts/Systems/Level.gd" id="1_2p1io"]
-[ext_resource type="Texture2D" uid="uid://buqsecenef4xu" path="res://Art/Backdrops/BG.png" id="2_6lbqr"]
-[ext_resource type="TileSet" uid="uid://7oycm5hew1qb" path="res://Art/Tiles/TerrainGrassBlob47.tres" id="3_6lbqr"]
-[ext_resource type="TileSet" uid="uid://dbo1r0lej0lvf" path="res://Art/Tiles/TerrainWall.tres" id="4_jnxuw"]
-[ext_resource type="PackedScene" uid="uid://h0x68v0j1hvl" path="res://Scenes/Entities/PlayerSpawn.tscn" id="5_6lbqr"]
-[ext_resource type="TileSet" uid="uid://dt67is7gr5ute" path="res://Art/Tiles/TerrainMech.tres" id="5_75amg"]
-[ext_resource type="PackedScene" uid="uid://dprxeg350g0s0" path="res://Scenes/Entities/Goal.tscn" id="6_jnxuw"]
-[ext_resource type="TileSet" uid="uid://p6tsn13h62ix" path="res://Art/Tiles/PlayerSnek.tres" id="6_nniqf"]
-[ext_resource type="Texture2D" uid="uid://i33cxvwf5fhm" path="res://Art/Sprites/Algee-all.png" id="7_vyftb"]
-[ext_resource type="Texture2D" uid="uid://ucu4yny62pq4" path="res://Art/Sprites/Charlie-Default.png" id="8_q7hd7"]
-[ext_resource type="PackedScene" uid="uid://brrve022q1vwa" path="res://Scenes/UI/LevelHUD.tscn" id="9_df346"]
+[ext_resource type="Script" path="res://Scripts/Systems/Level.gd" id="1_2p1io"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorGround.tres" id="2_sd7k8"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorObstacle.tres" id="3_6lbqr"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorWilting.tres" id="4_jnxuw"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/PlayerSpawn.tscn" id="5_6lbqr"]
+[ext_resource type="Script" path="res://Scripts/Entities/PlayerSpawn.gd" id="6_75amg"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/Goal.tscn" id="6_jnxuw"]
+[ext_resource type="Script" path="res://Scripts/Entities/Goal.gd" id="8_nniqf"]
+[ext_resource type="PackedScene" path="res://Scenes/UI/LevelHUD.tscn" id="9_df346"]
+[ext_resource type="Script" path="res://Scripts/UI/LevelHUD.gd" id="10_vyftb"]
 
-[node name="Level" type="Node2D" unique_id=1958937689]
+[node name="Level" type="Node2D" unique_id=366936322]
 script = ExtResource("1_2p1io")
 level_name = "走过去"
 decor_seed_code = "LEVEL_01"
@@ -20,50 +19,33 @@ initial_max_len_override = 12
 story_start = "res://Resources/Dialogue/Story_Level01_Start.json"
 story_win = "res://Resources/Dialogue/Story_Level01_Win.json"
 
-[node name="World" type="Node2D" parent="." unique_id=2088720049]
+[node name="World" type="Node2D" parent="." unique_id=202402477]
 
-[node name="Bg" type="Sprite2D" parent="World" unique_id=1483216229]
-position = Vector2(640, 360)
-texture = ExtResource("2_6lbqr")
+[node name="Ground" type="TileMapLayer" parent="World" unique_id=1204207033]
+tile_map_data = PackedByteArray("AAANAAsAAAAAAAAAAAAOAAsAAAAAAAAAAAAPAAsAAAAAAAAAAAAQAAsAAAAAAAAAAAAQAAoAAAAAAAAAAAARAAoAAAAAAAAAAAARAAkAAAAAAAAAAAAQAAkAAAAAAAAAAAAPAAoAAAAAAAAAAAARAAsAAAAAAAAAAAASAAsAAAAAAAAAAAATAAsAAAAAAAAAAAARAAwAAAAAAAAAAAAQAAwAAAAAAAAAAAASAAwAAAAAAAAAAAATAAwAAAAAAAAAAAAPAAwAAAAAAAAAAAAOAAwAAAAAAAAAAAARAA0AAAAAAAAAAAAQAA0AAAAAAAAAAAASAA0AAAAAAAAAAAATAA0AAAAAAAAAAAAUAAwAAAAAAAAAAAATAAoAAAAAAAAAAAAUAAoAAAAAAAAAAAASAAoAAAAAAAAAAAATAAkAAAAAAAAAAAASAAkAAAAAAAAAAAAUAAkAAAAAAAAAAAAVAAkAAAAAAAAAAAAWAAkAAAAAAAAAAAAVAAoAAAAAAAAAAAAUAAsAAAAAAAAAAAAVAAwAAAAAAAAAAAAWAAwAAAAAAAAAAAAWAAsAAAAAAAAAAAAUAA0AAAAAAAAAAAAVAA0AAAAAAAAAAAAXAAwAAAAAAAAAAAAVAAsAAAAAAAAAAAAXAAsAAAAAAAAAAAAYAAsAAAAAAAAAAAAWAAoAAAAAAAAAAAAXAAoAAAAAAAAAAAAZAAsAAAAAAAAAAAAZAAoAAAAAAAAAAAAYAAoAAAAAAAAAAAAYAAwAAAAAAAAAAAAaAAsAAAAAAAAAAAA=")
+tile_set = ExtResource("2_sd7k8")
 
-[node name="Ground" type="TileMapLayer" parent="World" unique_id=620393186]
-tile_map_data = PackedByteArray("AAANAAsAAAACAAAAAAAOAAsAAAAXAAAAAAAPAAsAAAAhAAAAAAAQAAsAAAAuAAAAAAAQAAoAAAAhAAAAAAARAAoAAAAuAAAAAAARAAkAAAAfAAAAAAAQAAkAAAAKAAAAAAAPAAoAAAAKAAAAAAARAAsAAAAuAAAAAAASAAsAAAAuAAAAAAATAAsAAAAuAAAAAAARAAwAAAAuAAAAAAAQAAwAAAApAAAAAAASAAwAAAAuAAAAAAATAAwAAAAuAAAAAAAPAAwAAAAkAAAAAAAOAAwAAAAEAAAAAAARAA0AAAAkAAAAAAAQAA0AAAAEAAAAAAASAA0AAAAkAAAAAAATAA0AAAAkAAAAAAAUAAwAAAAuAAAAAAATAAoAAAAuAAAAAAAUAAoAAAAuAAAAAAASAAoAAAAuAAAAAAATAAkAAAAfAAAAAAASAAkAAAAfAAAAAAAUAAkAAAAfAAAAAAAVAAkAAAAfAAAAAAAWAAkAAAAaAAAAAAAVAAoAAAAuAAAAAAAUAAsAAAAuAAAAAAAVAAwAAAAsAAAAAAAWAAwAAAAkAAAAAAAWAAsAAAAuAAAAAAAUAA0AAAAkAAAAAAAVAA0AAAAiAAAAAAAXAAwAAAAkAAAAAAAVAAsAAAAuAAAAAAAXAAsAAAAuAAAAAAAYAAsAAAAsAAAAAAAWAAoAAAAtAAAAAAAXAAoAAAAfAAAAAAAZAAsAAAAjAAAAAAAZAAoAAAAaAAAAAAAYAAoAAAAfAAAAAAAYAAwAAAAiAAAAAAAaAAsAAAANAAAAAAA=")
+[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1577933177]
 tile_set = ExtResource("3_6lbqr")
 
-[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1559005235]
+[node name="WiltingBlooms" type="TileMapLayer" parent="World" unique_id=176916119]
 tile_set = ExtResource("4_jnxuw")
 
-[node name="EntityRoot" type="Node2D" parent="World" unique_id=1535406282]
+[node name="EntityRoot" type="Node2D" parent="World" unique_id=696266607]
 
-[node name="PlayerSpawn" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_6lbqr")]
-position = Vector2(1488, 1104)
+[node name="PlayerSpawn" type="Node2D" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_6lbqr")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("6_75amg")
 cell = Vector2i(15, 11)
 
-[node name="Goal" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("6_jnxuw")]
-position = Vector2(2352, 1104)
+[node name="Goal" type="Node2D" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("6_jnxuw")]
+z_index = 2
+position = Vector2(48, 48)
+script = ExtResource("8_nniqf")
 cell = Vector2i(24, 11)
 
-[node name="MechanismCells" type="TileMapLayer" parent="World" unique_id=1566093649]
-tile_set = ExtResource("5_75amg")
-
-[node name="PlayerCells" type="TileMapLayer" parent="World" unique_id=1322017958]
-tile_set = ExtResource("6_nniqf")
-
-[node name="PlayerFx" type="Node2D" parent="World" unique_id=901787452]
-
-[node name="Head" type="Sprite2D" parent="World/PlayerFx" unique_id=1446686610]
-visible = false
-z_index = 1
-texture = ExtResource("7_vyftb")
-hframes = 3
-vframes = 4
-
-[node name="Tail" type="Sprite2D" parent="World/PlayerFx" unique_id=576386316]
-visible = false
-texture = ExtResource("8_q7hd7")
-
-[node name="LevelHUD" parent="." unique_id=1443197510 instance=ExtResource("9_df346")]
-
-[node name="Cam" type="Camera2D" parent="." unique_id=962089457]
-position = Vector2(960, 540)
-zoom = Vector2(1.5, 1.5)
+[node name="LevelHUD" type="CanvasLayer" parent="." unique_id=1149394797 instance=ExtResource("9_df346")]
+process_mode = 3
+layer = 10
+script = ExtResource("10_vyftb")

@@ -1,12 +1,12 @@
 [gd_scene format=3 uid="uid://dprxeg350g0s0"]
 
 [ext_resource type="Script" uid="uid://bbi8ne8xbftcb" path="res://Scripts/Entities/Goal.gd" id="1_goal"]
-[ext_resource type="Texture2D" uid="uid://s04hgakxrr4d" path="res://Art/Sprites/Goal-Flower.png" id="2_vs13i"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Goal.svg" id="2_tex"]
 
 [node name="Goal" type="Node2D" unique_id=1654257061]
+z_index = 2
 position = Vector2(48, 48)
 script = ExtResource("1_goal")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1696998561]
-position = Vector2(0, -46)
-texture = ExtResource("2_vs13i")
+texture = ExtResource("2_tex")

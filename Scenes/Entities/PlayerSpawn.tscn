@@ -1,9 +1,10 @@
 [gd_scene format=3 uid="uid://h0x68v0j1hvl"]
 
 [ext_resource type="Script" uid="uid://fdakhcvcral5" path="res://Scripts/Entities/PlayerSpawn.gd" id="1_spawn"]
-[ext_resource type="Texture2D" uid="uid://2pt1gj6adtgc" path="res://Art/Sprites/spawn.svg" id="2_tex"]
+[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Spawn.svg" id="2_tex"]
 
 [node name="PlayerSpawn" type="Node2D" unique_id=1658100739]
+z_index = 2
 position = Vector2(48, 48)
 script = ExtResource("1_spawn")
 

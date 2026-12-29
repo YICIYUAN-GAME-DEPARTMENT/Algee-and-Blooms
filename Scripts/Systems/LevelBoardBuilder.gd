@@ -308,10 +308,12 @@ func compute_board_rect(spawn: PlayerSpawn, goal: Goal, foods: Array, mechanisms
 		map_size: Vector2i, triggered_blooms: Array = [],
 		keys: Array = [], doors: Array = []) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	for c in _ground.get_used_cells():
-		cells.append(c)
-	for c in _obstacles.get_used_cells():
-		cells.append(c)
+	if _ground != null:
+		for c in _ground.get_used_cells():
+			cells.append(c)
+	if _obstacles != null:
+		for c in _obstacles.get_used_cells():
+			cells.append(c)
 	if _wilting_blooms_layer != null:
 		for c in _wilting_blooms_layer.get_used_cells():
 			cells.append(c)
@@ -442,19 +444,19 @@ func _canonical_blob_mask(raw: int) -> int:
 
 
 ## 地板同步 + 地板（可走区）集合灌入 GridSystem：
-## - **blob47 地板（corners+sides）= 可走区即实际涂格**：运行时只重涂画师涂的格子，
-##   不再把包围盒内空格外扩成矩形（异形岛/房间自由形状）。
-## - **旧 16 列地板（TerrainFloor 4 角）保持旧语义**：包围盒内空格兜底补地板（矩形房间），
-##   地板集合=整块矩形（等价不限地板），保证已有关卡运行时行为不变。
-## - **完全没涂格时兜底铺整块地图矩形（空地图保底，避免误判全不可走）。
-## - **贴边=确定性直写 paint_auto（blob 走 8 邻接、其余 4 角掩码），只写给定格、绝不外扩。
-func fill_ground_fallback(grid: GridSystem, board_origin: Vector2i, board_size: Vector2i) -> void:
-	var blob := _is_corners_and_sides(_ground)
+## - 蓝图地板（EditorGround.tres）与 blob47 地板 = 可走区即实际涂格（所涂即所走）；
+## - 旧 16 列地板（TerrainFloor.tres 4 角）保持旧语义：包围盒内空格兜底补矩形地板；
+## - 完全没涂格时兜底铺整块地图矩形；
+## - skip_2d_paint=true 时（V3 运行期）直接灌入 GridSystem，跳过 2D 瓦片重涂。
+func fill_ground_fallback(grid: GridSystem, board_origin: Vector2i, board_size: Vector2i, skip_2d_paint: bool = false) -> void:
+	if _ground == null:
+		return
+	var ts_path: String = _ground.tile_set.resource_path if _ground.tile_set != null else ""
+	var legacy_4corner := ts_path.ends_with("TerrainFloor.tres")
 	var cells: Array = []
 	for c: Vector2i in _ground.get_used_cells():
 		cells.append(c)
-	if not blob or cells.is_empty():
-		# 旧地板语义 / 空白兜底：矩形区域整涂
+	if legacy_4corner or cells.is_empty():
 		for y in board_size.y:
 			for x in board_size.x:
 				var cell := board_origin + Vector2i(x, y)
@@ -462,8 +464,10 @@ func fill_ground_fallback(grid: GridSystem, board_origin: Vector2i, board_size: 
 					cells.append(cell)
 	if cells.is_empty():
 		return
+	if skip_2d_paint:
+		grid.set_floor_cells(cells)
+		return
 	paint_auto(_ground, cells, -1, true)
-	# 地板=可走区集合：blob 地板取实际涂格；旧地板取整块矩形（等价不限）
 	grid.set_floor_cells(_ground.get_used_cells())
 
 
