@@ -40,9 +40,9 @@ public partial class ExactBfsSolver : RefCounted
         {
             return Result("UNKNOWN", 0, "机关覆盖格超过 63，当前位图模型不支持");
         }
-        if (_wiltingCells.Count > 8)
+        if (_wiltingCells.Count > 63)
         {
-            return Result("UNKNOWN", 0, "有效凋谢花丛超过 8 个，当前位图模型不支持");
+            return Result("UNKNOWN", 0, "有效凋谢花丛超过 63 个，当前位图模型不支持");
         }
         if (_triggeredSpecs.Count > 31)
         {
@@ -165,9 +165,9 @@ public partial class ExactBfsSolver : RefCounted
             result.Reason = "机关覆盖格超过 63，当前位图模型不支持";
             return FinishExistence(result, t0);
         }
-        if (_wiltingCells.Count > 8)
+        if (_wiltingCells.Count > 63)
         {
-            result.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            result.Reason = "有效凋谢花丛超过 63 个，当前位图模型不支持";
             return FinishExistence(result, t0);
         }
         if (_triggeredSpecs.Count > 31)
@@ -230,7 +230,7 @@ public partial class ExactBfsSolver : RefCounted
         var bestCost = new Dictionary<StateKey, int> { [Key(start)] = 0 };
         var queue = new PriorityQueue<int, (int F, int Seq)>();
         int seq = 0;
-        int startH = Heuristic(_spawn);
+        int startH = HeuristicState(start);
         if (startH > tmax)
         {
             result.Status = ExistenceResult.Unsolvable;
@@ -295,10 +295,9 @@ public partial class ExactBfsSolver : RefCounted
                 {
                     continue;
                 }
-                Cell nHead = _tnCell[ns.TrailId];
-                int h = Heuristic(nHead);
-                // f = 已走步数 + 静态最短路（可采纳下界）；f > Tmax 的分支不可能在限内到达。
-                if (nCost + h > tmax)
+                int h = HeuristicState(ns);
+                // f = 已走步数 + 可采纳下界；f > Tmax 的分支不可能在限内到达。
+                if (h >= RuleKernel.INF || nCost + h > tmax)
                 {
                     continue;
                 }
@@ -354,6 +353,7 @@ public partial class ExactBfsSolver : RefCounted
         Setup(state);
         _enableShield = state.EnableShield && options.EnableShield;
         _maxCutCells = options.MaxCutCells;
+        _noCutMode = _maxCutCells == 0;
         bool counting = options.CountGoalStates;
         int maxCost = counting ? options.MaxCost : int.MaxValue;
         report.ShieldEnabled = _enableShield;
@@ -377,10 +377,10 @@ public partial class ExactBfsSolver : RefCounted
             report.Reason = "机关覆盖格超过 63，当前位图模型不支持";
             return Finish(report, t0);
         }
-        if (_wiltingCells.Count > 8)
+        if (_wiltingCells.Count > 63)
         {
             report.Status = "UNKNOWN";
-            report.Reason = "有效凋谢花丛超过 8 个，当前位图模型不支持";
+            report.Reason = "有效凋谢花丛超过 63 个，当前位图模型不支持";
             return Finish(report, t0);
         }
         if (_triggeredSpecs.Count > 31)
@@ -406,6 +406,14 @@ public partial class ExactBfsSolver : RefCounted
             report.Status = "UNSOLVABLE";
             report.Exhaustive = true;
             report.Reason = "静态闭包失败";
+            report.LowerBound = -1;
+            return Finish(report, t0);
+        }
+        if (_noCutMode && !_spawn.Equals(_goal) && !NecessaryPassNoCut())
+        {
+            report.Status = "UNSOLVABLE";
+            report.Exhaustive = true;
+            report.Reason = "禁截断割点死胡同闭包失败";
             report.LowerBound = -1;
             return Finish(report, t0);
         }
@@ -458,11 +466,11 @@ public partial class ExactBfsSolver : RefCounted
         int seq = 0;
         int expanded = 0;
 
-        int startH = Heuristic(_spawn);
-        int startF = startH;
-        bool pushStart = counting
+        int startH = HeuristicState(start);
+        int startF = startH >= RuleKernel.INF ? RuleKernel.INF : startH;
+        bool pushStart = startH < RuleKernel.INF && (counting
             ? startF <= maxCost
-            : report.BestUpper < 0 || startF < report.BestUpper;
+            : report.BestUpper < 0 || startF < report.BestUpper);
         if (pushStart)
         {
             states.Add(start);
@@ -578,7 +586,11 @@ public partial class ExactBfsSolver : RefCounted
                 }
                 int nCost = cost + 1;
                 StateKey nKey = Key(ns);
-                int h = Heuristic(_tnCell[ns.TrailId]);
+                int h = HeuristicState(ns);
+                if (h >= RuleKernel.INF)
+                {
+                    continue;
+                }
                 int f = nCost + h;
                 if (counting)
                 {

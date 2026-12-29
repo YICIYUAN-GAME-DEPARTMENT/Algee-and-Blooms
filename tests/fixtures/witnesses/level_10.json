@@ -1,0 +1,8 @@
+{
+  "level_id": 10,
+  "name": "惊喜！",
+  "scene": "res://Scenes/Levels/Level_10_TriggeredBloomPair.tscn",
+  "steps": 12,
+  "route": "DDDSDDSDDDWW",
+  "source": "LevelSolver --astar 2026-12-30"
+}

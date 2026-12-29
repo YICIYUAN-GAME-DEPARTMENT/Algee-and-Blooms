@@ -1,0 +1,8 @@
+{
+  "level_id": 12,
+  "name": "门？",
+  "scene": "res://Scenes/Levels/Level_12_Door&Keys.tscn",
+  "steps": 19,
+  "route": "DDDDDWWDSSSDDSWDDDW",
+  "source": "LevelSolver --astar 2026-12-30"
+}

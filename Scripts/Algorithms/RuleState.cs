@@ -795,6 +795,9 @@ public partial class RuleState : RefCounted
     /// <summary>当前被身体遮挡的机关格（生长时跳过、之后补占）。</summary>
     internal IReadOnlyCollection<Cell> ShieldedCells => _shielded;
 
+    /// <summary>当前仍处于锁定状态的门格（供代理 / 诊断无分配读取）。</summary>
+    internal IReadOnlyCollection<Cell> LockedDoorCells => _lockedDoorCells;
+
     /// <summary>运行态快照（有界枚举 / 差分测试用）；静态数据（地板 / 机关 / 食物）不在快照内。</summary>
     internal sealed class RuleSnapshot
     {

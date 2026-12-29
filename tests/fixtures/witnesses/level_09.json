@@ -1,0 +1,8 @@
+{
+  "level_id": 9,
+  "name": "为什么不能走？",
+  "scene": "res://Scenes/Levels/Level_09_WhyCant.tscn",
+  "steps": 11,
+  "route": "DDDDDDWDDDS",
+  "source": "LevelSolver --astar 2026-12-30"
+}

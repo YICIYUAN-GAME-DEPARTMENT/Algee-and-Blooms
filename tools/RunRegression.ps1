@@ -70,17 +70,19 @@ function Invoke-TimedProcess {
     $outLog = Join-Path $logDir ("$Name.log")
     $errLog = Join-Path $logDir ("$Name.err.log")
     $proc = Start-Process -FilePath $FilePath -ArgumentList $Arguments -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    # PowerShell 5.1 / .NET Framework：必须提前访问一次 Handle，退出后 ExitCode 才不会变成 $null
+    $null = $proc.Handle
     $timedOut = -not $proc.WaitForExit($Seconds * 1000)
     if ($timedOut) {
         try { $proc.Kill($true) } catch { }
         try { $proc.WaitForExit(5000) | Out-Null } catch { }
     } else {
-        # PowerShell 5.1 / .NET Framework：带超时 WaitForExit 返回后需再调无参 WaitForExit 确保退出码与重定向流刷新
+        # 带超时 WaitForExit 返回后需再调无参 WaitForExit 确保退出码与重定向流刷新
         $proc.WaitForExit()
     }
     $proc.Refresh()
     $code = if ($timedOut) { $null } else { $proc.ExitCode }
-    if (-not $timedOut -and $null -eq $code) { $code = 0 }
+    if (-not $timedOut -and $null -eq $code) { $code = -1 }
     $stdout = if (Test-Path -LiteralPath $outLog) { Get-Content -LiteralPath $outLog -Raw -Encoding UTF8 } else { '' }
     $stderr = if (Test-Path -LiteralPath $errLog) { Get-Content -LiteralPath $errLog -Raw -Encoding UTF8 } else { '' }
     $text = (([string]$stdout) + [Environment]::NewLine + ([string]$stderr)).TrimEnd()
@@ -103,6 +105,15 @@ function Get-FatalLines {
     return $result
 }
 
+function Get-BuildFatalLines {
+    param([string]$Text)
+    $result = @(Get-FatalLines -Text $Text)
+    foreach ($m in [regex]::Matches($Text, '(?m)^.*(?::\s*(?:error|fatal error)\s+[A-Z]+\d+:|^Build FAILED\.|^生成失败。).*$')) {
+        $result += $m.Value.TrimEnd()
+    }
+    return $result
+}
+
 function Show-Tail {
     param([string]$Path, [int]$Lines = 25)
     if (Test-Path -LiteralPath $Path) {
@@ -118,8 +129,9 @@ $runStarted = Get-Date
 if (-not $SkipPrepare) {
     Write-Host '[prepare] dotnet build Growth.csproj'
     $build = Invoke-TimedProcess -FilePath $dotnet.Source -Arguments @('build', (Join-Path $root 'Growth.csproj'), '--nologo', '-v:minimal') -Name 'build'
-    if ($build.TimedOut -or $build.ExitCode -ne 0 -or (Get-FatalLines -Text $build.Text).Count -gt 0) {
-        Write-Host "[FAIL] dotnet build exit=$($build.ExitCode) timedOut=$($build.TimedOut) log=$($build.Log)"
+    $buildFatal = @(Get-BuildFatalLines -Text $build.Text)
+    if ($build.TimedOut -or $build.ExitCode -ne 0 -or $buildFatal.Count -gt 0) {
+        Write-Host "[FAIL] dotnet build exit=$($build.ExitCode) timedOut=$($build.TimedOut) fatal=$($buildFatal.Count) log=$($build.Log)"
         Show-Tail -Path $build.Log -Lines 40
         exit 1
     }

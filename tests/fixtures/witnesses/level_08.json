@@ -1,0 +1,8 @@
+{
+  "level_id": 8,
+  "name": "这里能走？",
+  "scene": "res://Scenes/Levels/Level_08_ItsRoad.tscn",
+  "steps": 7,
+  "route": "DDDDDDD",
+  "source": "LevelSolver --astar 2026-12-30"
+}

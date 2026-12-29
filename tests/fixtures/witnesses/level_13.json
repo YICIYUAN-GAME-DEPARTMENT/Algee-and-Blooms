@@ -1,0 +1,8 @@
+{
+  "level_id": 13,
+  "name": "门？！",
+  "scene": "res://Scenes/Levels/Level_13_DooooorS.tscn",
+  "steps": 36,
+  "route": "DDDDDDDSSSWWWWWDDAASSSAAADDDDDDDWDDW",
+  "source": "LevelSolver --astar 2026-12-30"
+}

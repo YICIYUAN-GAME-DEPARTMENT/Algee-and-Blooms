@@ -9,7 +9,8 @@ extends Node
 ## 参数：
 ##   --level N        只跑指定关卡
 ##   --astar          使用 A* + incumbent（否则精确 BFS）
-##   --audit          额外跑 shield_off / short_trunc_only / gate_shift 反事实
+##   --audit          额外跑 shield_off / no_cut / short_trunc_only / gate_shift 反事实
+##   --intent NAMES   跑意图监视器反例检验（all 或逗号分隔：must_cut,must_shield,...）
 ##   --incumbent R    指定已知上界路线（默认读取 tests/fixtures/witnesses）
 ## 输出：每关 SOLVABLE / UNSOLVABLE / UNKNOWN + 上界 / 下界 / gap / 路线 / 状态数
 ##
@@ -27,6 +28,7 @@ const SHORT_TRUNC_K := 8
 var _only_level := -1
 var _use_astar := false
 var _audit := false
+var _intent_arg := ""
 var _incumbent := ""
 
 
@@ -35,10 +37,22 @@ func _ready() -> void:
 	var paths := _list_levels()
 	if _only_level > 0:
 		var selected: Array[String] = []
-		var prefix := "Level_%02d_" % _only_level
 		for path in paths:
-			if path.get_file().begins_with(prefix):
+			var ps := load(path) as PackedScene
+			if ps == null:
+				continue
+			var probe := ps.instantiate()
+			if probe == null:
+				continue
+			var lid := int(probe.get("level_id"))
+			probe.free()
+			if lid == _only_level:
 				selected.append(path)
+		if selected.is_empty():
+			var prefix := "Level_%02d_" % _only_level
+			for path in paths:
+				if path.get_file().begins_with(prefix):
+					selected.append(path)
 		paths = selected
 	if paths.is_empty():
 		push_error("LevelSolver: 未找到匹配的 Level_*.tscn")
@@ -111,6 +125,11 @@ func _solve_one(path: String) -> Dictionary:
 	if _audit:
 		_run_audit(st, incumbent)
 
+	if not _intent_arg.is_empty():
+		var bad_intent := _run_intents(st)
+		if bad_intent:
+			result["status"] = "MODEL_ERROR"
+
 	level.queue_free()
 	await get_tree().process_frame
 	return result
@@ -139,6 +158,8 @@ func _run_audit(st: LevelState, incumbent: String) -> void:
 	print("  --- audit ---")
 	var r := st.run_counterfactual("shield_off", MAX_STATES, 0, incumbent)
 	_print_audit("shield_off", r)
+	r = st.run_counterfactual("no_cut", MAX_STATES, 0, "")
+	_print_audit("no_cut", r)
 	r = st.run_counterfactual("short_trunc_only", MAX_STATES, SHORT_TRUNC_K, incumbent)
 	_print_audit("short_trunc_only(K=%d)" % SHORT_TRUNC_K, r)
 	for delta in [-1, 1]:
@@ -146,14 +167,46 @@ func _run_audit(st: LevelState, incumbent: String) -> void:
 		_print_audit("gate_shift(%+d)" % delta, r)
 
 
+func _run_intents(st: LevelState) -> bool:
+	print("  --- intent ---")
+	var targets: Array[String] = []
+	if _intent_arg.to_lower() == "all":
+		targets = st.list_applicable_intents()
+	else:
+		for raw in _intent_arg.split(",", false):
+			var name := raw.strip_edges().to_lower()
+			if not name.is_empty():
+				targets.append(name)
+	var saw_model_error := false
+	for intent_name in targets:
+		var r := st.check_intent(intent_name, MAX_STATES)
+		var status := str(r.get("status", "UNKNOWN"))
+		print("  [intent:%s] status=%s steps=%d exhaustive=%s states=%d ms=%d route=%s reason=%s" % [
+			intent_name,
+			status,
+			int(r.get("counterexample_steps", -1)),
+			str(r.get("exhaustive", false)),
+			int(r.get("states", 0)),
+			int(r.get("elapsed_ms", 0)),
+			str(r.get("counterexample_route", "")),
+			str(r.get("reason", "")),
+		])
+		if status == "MODEL_ERROR":
+			saw_model_error = true
+	return saw_model_error
+
+
 func _print_audit(name: String, result: Dictionary) -> void:
-	print("  [%s] status=%s best_upper=%d lower_bound=%d gap=%d exhaustive=%s reason=%s" % [
+	var route_str := str(result.get("route", ""))
+	var route_suffix := (" route=%s" % route_str) if (name == "no_cut" and not route_str.is_empty()) else ""
+	print("  [%s] status=%s best_upper=%d lower_bound=%d gap=%d exhaustive=%s%s reason=%s" % [
 		name,
 		str(result.get("status", "?")),
 		int(result.get("best_upper", -1)),
 		int(result.get("lower_bound", -1)),
 		int(result.get("gap", -1)),
 		str(result.get("exhaustive", false)),
+		route_suffix,
 		str(result.get("reason", "")),
 	])
 
@@ -198,19 +251,25 @@ func _parse_args() -> void:
 	var args := OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():
-		match args[i]:
-			"--level":
-				i += 1
-				if i < args.size():
-					_only_level = int(args[i])
-			"--astar":
-				_use_astar = true
-			"--audit":
-				_audit = true
-			"--incumbent":
-				i += 1
-				if i < args.size():
-					_incumbent = str(args[i])
+		var arg := args[i]
+		if arg == "--level":
+			i += 1
+			if i < args.size():
+				_only_level = int(args[i])
+		elif arg == "--astar":
+			_use_astar = true
+		elif arg == "--audit":
+			_audit = true
+		elif arg == "--intent":
+			i += 1
+			if i < args.size():
+				_intent_arg = str(args[i])
+		elif arg.begins_with("--intent="):
+			_intent_arg = arg.substr("--intent=".length())
+		elif arg == "--incumbent":
+			i += 1
+			if i < args.size():
+				_incumbent = str(args[i])
 		i += 1
 
 

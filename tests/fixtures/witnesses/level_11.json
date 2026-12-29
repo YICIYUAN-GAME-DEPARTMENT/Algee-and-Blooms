@@ -1,0 +1,8 @@
+{
+  "level_id": 11,
+  "name": "连续大爆炸！",
+  "scene": "res://Scenes/Levels/Level_11_ContiningExplode.tscn",
+  "steps": 26,
+  "route": "DDDDDDWSDDDWAWWSSDSDSSSASA",
+  "source": "LevelSolver --astar 2026-12-30"
+}

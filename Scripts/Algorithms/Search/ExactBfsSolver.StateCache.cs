@@ -21,7 +21,7 @@ public partial class ExactBfsSolver : RefCounted
     {
         public int TrailId;
         public int FoodMask;
-        public int WiltedMask;
+        public ulong WiltedMask;
         public int TriggeredMask;
         public ulong KeyMask;
         public ulong ShieldedMask;
@@ -72,13 +72,13 @@ public partial class ExactBfsSolver : RefCounted
     {
         private readonly int _trailId;
         private readonly int _foodMask;
-        private readonly int _wiltedMask;
+        private readonly ulong _wiltedMask;
         private readonly int _triggeredMask;
         private readonly ulong _keyMask;
         private readonly MechanismState _mechanism;
         private readonly int _phase;
 
-        public StateKey(int trailId, int foodMask, int wiltedMask, int triggeredMask, ulong keyMask, MechanismState mechanism, int phase)
+        public StateKey(int trailId, int foodMask, ulong wiltedMask, int triggeredMask, ulong keyMask, MechanismState mechanism, int phase)
         {
             _trailId = trailId;
             _foodMask = foodMask;
@@ -109,7 +109,7 @@ public partial class ExactBfsSolver : RefCounted
                 int h = (int)2166136261;
                 h = (h ^ _trailId) * 16777619;
                 h = (h ^ _foodMask) * 16777619;
-                h = (h ^ _wiltedMask) * 16777619;
+                h = (h ^ _wiltedMask.GetHashCode()) * 16777619;
                 h = (h ^ _triggeredMask) * 16777619;
                 h = (h ^ _keyMask.GetHashCode()) * 16777619;
                 h = (h ^ _mechanism.Growth) * 16777619;
@@ -136,6 +136,7 @@ public partial class ExactBfsSolver : RefCounted
     private readonly Dictionary<Cell, List<int>> _triggeredPadIndex = new();
     private readonly List<Cell> _triggeredCells = new();
     private readonly Dictionary<Cell, int> _triggeredCellIndex = new();
+    private Dictionary<Cell, ulong> _a1ThreatenedResources = new();
     private readonly List<KeySpec> _keySpecs = new();
     private readonly Dictionary<Cell, int> _keyCellIndex = new();
     private readonly Dictionary<int, ulong> _keyGroupMasks = new();
@@ -150,7 +151,14 @@ public partial class ExactBfsSolver : RefCounted
     private int _gMax;
     private bool _enableShield = true;
     private int _maxCutCells = -1;
+    private bool _noCutMode;
+    private HashSet<Cell> _noCutCoreCells;
     private Dictionary<Cell, int> _staticDistToGoal;
+    private Dictionary<Cell, int> _staticDistFromSpawn;
+    private List<Dictionary<Cell, int>> _staticDistFromFood;
+    private List<Dictionary<Cell, int>> _staticDistFromKey;
+    private List<Dictionary<Cell, int>> _staticDistFromDoor;
+    private readonly Dictionary<ulong, DoorBoundaryInfo> _doorBoundaryCache = new();
 
     private readonly List<Cell> _tnCell = new();
     private readonly List<int> _tnParent = new();
@@ -237,7 +245,14 @@ public partial class ExactBfsSolver : RefCounted
         _gMax = state.GMax;
         _enableShield = state.EnableShield;
         _maxCutCells = -1;
+        _noCutMode = false;
+        _noCutCoreCells = null;
         _staticDistToGoal = null;
+        _staticDistFromSpawn = null;
+        _staticDistFromFood = null;
+        _staticDistFromKey = null;
+        _staticDistFromDoor = null;
+        _doorBoundaryCache.Clear();
 
         _coverCells.Clear();
         _coverIndex.Clear();
@@ -338,6 +353,8 @@ public partial class ExactBfsSolver : RefCounted
             }
         }
         _initialLockedDoorsMask = ComputeLockedDoorsMask(0UL);
+        _a1ThreatenedResources = IntentMonitorKernel.ComputeA1ThreatenedResources(
+            _grid, _spawn, _goal, _triggeredTargets, _foodCells, _keySpecs, _doors);
 
         _connCache.Clear();
         _doorReachCache.Clear();
@@ -425,6 +442,14 @@ public partial class ExactBfsSolver : RefCounted
         bool hasPath;
         bool goalWithinReach = false;
         bool foodWithinReach = false;
+        if (_noCutMode && trailLength > 1)
+        {
+            hasPath = AliveAfterMoveNoCut(trailId, g, shieldedMask, triggeredCellsMask, keyMask);
+            if (!hasPath)
+            {
+                return false;
+            }
+        }
         if (_doors.Count == 0)
         {
             Connectivity conn = EnsureConnectivity(g, shieldedMask, triggeredCellsMask);

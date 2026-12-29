@@ -141,7 +141,7 @@ public partial class ExactBfsSolver : RefCounted
     private int Heuristic(Cell cell)
     {
         _staticDistToGoal ??= RuleKernel.BfsStaticDistances(_grid, _goal, _spawn, _goal, new HashSet<Cell>());
-        return _staticDistToGoal.TryGetValue(cell, out int dist) ? dist : 1 << 20;
+        return _staticDistToGoal.TryGetValue(cell, out int dist) ? dist : RuleKernel.INF;
     }
 
     private string BuildRouteString(List<SearchState> states, int idx)

@@ -38,6 +38,8 @@ public partial class NewMechanicsTests : Node
         TestTriggeredBloom();
         TestKeysAndDoors();
         TestDifferentialSuite();
+        TestIntentMonitorSuite();
+        TestHintAndCurrentStateSuite();
         await TestDemoLevelsAsync();
 
         GD.Print($"=== NewMechanicsTests: {_passed} checks passed, {_failed} failed ===");
@@ -279,14 +281,17 @@ public partial class NewMechanicsTests : Node
         Check(oob.DeadlockMsg == OutOfReachMessage, "C3: 满身长闭包：钥匙超出 L-1 且无其他可达食物 -> OutOfReach");
     }
 
-    // ── 4. 手编演示关 L8 / L9 / L10 端到端求解与重放 ──────────────
+    // ── 4. 手编演示关 L8–L13 端到端求解、黄金路线与重放 ──────────────
     private async Task TestDemoLevelsAsync()
     {
         string[] paths =
         {
-            "res://Scenes/Levels/Level_08_NewBloomButWilting.tscn",
-            "res://Scenes/Levels/Level_09_TriggeredBloomPair.tscn",
-            "res://Scenes/Levels/Level_10_Door&Keys.tscn",
+            "res://Scenes/Levels/Level_08_ItsRoad.tscn",
+            "res://Scenes/Levels/Level_09_WhyCant.tscn",
+            "res://Scenes/Levels/Level_10_TriggeredBloomPair.tscn",
+            "res://Scenes/Levels/Level_11_ContiningExplode.tscn",
+            "res://Scenes/Levels/Level_12_Door&Keys.tscn",
+            "res://Scenes/Levels/Level_13_DooooorS.tscn",
         };
         foreach (string path in paths)
         {
@@ -298,6 +303,7 @@ public partial class NewMechanicsTests : Node
             level.Set("story_start", "");
             level.Set("story_win", "");
             level.Set("story_fail", "");
+            int levelId = level.Get("level_id").AsInt32();
             AddChild(level);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
@@ -305,25 +311,46 @@ public partial class NewMechanicsTests : Node
             Check(st != null, $"演示关构建 LevelState: {path}");
             if (st != null)
             {
-                bool isLevel09 = path.Contains("Level_09_");
+                string witnessPath = $"res://tests/fixtures/witnesses/level_{levelId:00}.json";
+                if (FileAccess.FileExists(witnessPath))
+                {
+                    string wJson = FileAccess.GetFileAsString(witnessPath);
+                    Variant parsed = Json.ParseString(wJson);
+                    if (parsed.VariantType == Variant.Type.Dictionary)
+                    {
+                        Godot.Collections.Dictionary wd = parsed.AsGodotDictionary();
+                        string wRoute = wd["route"].AsString();
+                        int wSteps = wd["steps"].AsInt32();
+                        st.Call("start");
+                        bool wOk = wRoute.Length == wSteps;
+                        for (int i = 0; wOk && i < wRoute.Length; i++)
+                        {
+                            GodotObject wr = st.Call("step", DirVec(wRoute[i])).AsGodotObject();
+                            bool wAcc = wr.Get("accepted").AsBool();
+                            bool wWon = wr.Get("won").AsBool();
+                            string wDl = wr.Get("deadlock_msg").AsString();
+                            if (!wAcc || (wDl.Length > 0 && !wWon))
+                            {
+                                wOk = false;
+                            }
+                        }
+                        Vector2I wHead = st.Get("head").AsVector2I();
+                        Vector2I wGoal = st.Get("goal_cell").AsVector2I();
+                        Check(wOk && wHead == wGoal, $"演示关黄金路线重放通关: L{levelId} ({witnessPath})");
+                        st.Call("start");
+                    }
+                }
                 Godot.Collections.Dictionary solved = st.Call("solve_astar", 6_000_000, "").AsGodotDictionary();
                 string status = solved["status"].AsString();
                 string route = solved["route"].AsString();
                 int steps = solved["steps"].AsInt32();
-                if (isLevel09)
+                if (path.Contains("Level_10_TriggeredBloomPair"))
                 {
-                    // Level_09 演示关目前未配食物且 L=3 < 距离 8，允许确定态 UNSOLVABLE；但不得出现 MODEL_ERROR / UNKNOWN。
                     Godot.Collections.Array p0 = st.Call("get_triggered_preview_cells", 0).AsGodotArray();
-                    Godot.Collections.Array p1 = st.Call("get_triggered_preview_cells", 1).AsGodotArray();
-                    Check(p0.Count > 0 && p1.Count > 0, $"演示关 A1 预览格就绪: {path}");
-                    Check(status == "SOLVABLE" || status == "UNSOLVABLE",
-                        $"演示关 A* 返回确定态: {path} status={status}");
+                    Check(p0.Count > 0, $"演示关 A1 预览格就绪: {path}");
                 }
-                else
-                {
-                    Check(status == "SOLVABLE" && route.Length == steps && steps > 0,
-                        $"演示关 A* 可解: {path} status={status} steps={steps}");
-                }
+                Check(status == "SOLVABLE" && route.Length == steps && steps > 0,
+                    $"演示关 A* 可解: {path} status={status} steps={steps}");
                 if (status == "SOLVABLE")
                 {
                     st.Call("start");

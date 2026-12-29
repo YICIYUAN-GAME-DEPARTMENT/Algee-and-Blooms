@@ -13,6 +13,7 @@ extends RefCounted
 const RULE_STATE_SCRIPT := "res://Scripts/Algorithms/RuleState.cs"
 const EXACT_SOLVER_SCRIPT := "res://Scripts/Algorithms/Search/ExactBfsSolver.cs"
 const COUNTERFACTUAL_SCRIPT := "res://Scripts/Algorithms/Audit/CounterfactualRunner.cs"
+const ROUTE_TIMELINE_SCRIPT := "res://Scripts/Algorithms/Search/RouteTimeline.cs"
 
 
 ## 一次有效行动中的规则事件；kind 决定读取哪个载荷（cell / added_mech_cells / message）。
@@ -62,6 +63,7 @@ var finished := false
 var _core: RefCounted = null
 var _solver: RefCounted = null
 var _audit_runner: RefCounted = null
+var _timeline_builder: RefCounted = null
 
 
 func _ensure_core() -> void:
@@ -329,7 +331,23 @@ func solve_astar(max_states: int, incumbent_route: String = "") -> Dictionary:
 	return _solver.call("SolveAStar", _core, max_states, incumbent_route)
 
 
-## 反事实审计：shield_off / short_trunc_only / gate_shift
+## 从当前运行态（残局）出发求剩余最优解；返回 SearchReport 字段
+func solve_astar_from_current(max_states: int) -> Dictionary:
+	_ensure_core()
+	if _solver == null:
+		_solver = load(EXACT_SOLVER_SCRIPT).new()
+	return _solver.call("SolveAStarFromCurrent", _core, max_states)
+
+
+## 无副作用重放路线并生成逐帧时间线（供 3D 提示与 2D 编辑器回放）
+func build_route_timeline(route: String) -> Dictionary:
+	_ensure_core()
+	if _timeline_builder == null:
+		_timeline_builder = load(ROUTE_TIMELINE_SCRIPT).new()
+	return _timeline_builder.call("Build", _core, route)
+
+
+## 反事实审计：shield_off / no_cut / short_trunc_only / gate_shift
 func run_counterfactual(kind: String, max_states: int, param: int = 0,
 		incumbent_route: String = "") -> Dictionary:
 	_ensure_core()
@@ -338,6 +356,8 @@ func run_counterfactual(kind: String, max_states: int, param: int = 0,
 	match kind:
 		"shield_off":
 			return _audit_runner.call("RunShieldOff", _core, max_states, incumbent_route)
+		"no_cut":
+			return _audit_runner.call("RunNoCut", _core, max_states, incumbent_route)
 		"short_trunc_only":
 			return _audit_runner.call("RunShortTruncOnly", _core, max_states, param, incumbent_route)
 		"gate_shift":
@@ -345,6 +365,26 @@ func run_counterfactual(kind: String, max_states: int, param: int = 0,
 		_:
 			push_error("LevelState: 未知反事实 %s" % kind)
 			return {}
+
+
+## 意图反例检验（无步数差上限）：CHEESE_FOUND / PROVEN_NECESSARY / UNKNOWN / MODEL_ERROR
+func check_intent(intent_name: String, max_states: int) -> Dictionary:
+	_ensure_core()
+	if _audit_runner == null:
+		_audit_runner = load(COUNTERFACTUAL_SCRIPT).new()
+	return _audit_runner.call("RunIntentCheck", _core, intent_name, max_states)
+
+
+## 返回当前关卡适用的意图监视器名称列表
+func list_applicable_intents() -> Array[String]:
+	_ensure_core()
+	if _audit_runner == null:
+		_audit_runner = load(COUNTERFACTUAL_SCRIPT).new()
+	var raw: Array = _audit_runner.call("ListApplicableIntents", _core)
+	var out: Array[String] = []
+	for item in raw:
+		out.append(str(item))
+	return out
 
 
 func _sync_from_core() -> void:

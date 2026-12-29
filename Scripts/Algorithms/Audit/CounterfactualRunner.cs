@@ -21,6 +21,17 @@ public partial class CounterfactualRunner : RefCounted
         return Wrap(new ExactBfsSolver().SolveAStarReport(state, budget, options), "shield_off", 0);
     }
 
+    public Godot.Collections.Dictionary RunNoCut(RuleState state, int budget, string incumbentRoute)
+    {
+        var options = new SearchOptions
+        {
+            MaxCutCells = 0,
+            IncumbentRoute = incumbentRoute ?? "",
+            IgnoreTrace = true,
+        };
+        return Wrap(new ExactBfsSolver().SolveAStarReport(state, budget, options), "no_cut", 0);
+    }
+
     public Godot.Collections.Dictionary RunShortTruncOnly(
         RuleState state, int budget, int maxCutCells, string incumbentRoute)
     {
@@ -31,6 +42,30 @@ public partial class CounterfactualRunner : RefCounted
         };
         return Wrap(new ExactBfsSolver().SolveAStarReport(state, budget, options),
             "short_trunc_only", Math.Max(1, maxCutCells));
+    }
+
+    public Godot.Collections.Dictionary RunIntentCheck(RuleState state, string intentName, int budget)
+    {
+        if (!IntentMonitorKernel.TryParse(intentName, out IntentKind kind))
+        {
+            return new IntentCheckReport
+            {
+                Status = IntentCheckReport.Unknown,
+                IntentName = intentName ?? "",
+                Reason = $"未知意图：{intentName}",
+            }.ToDictionary();
+        }
+        return new ExactBfsSolver().CheckIntent(state, kind, budget).ToDictionary();
+    }
+
+    public Godot.Collections.Array ListApplicableIntents(RuleState state)
+    {
+        var arr = new Godot.Collections.Array();
+        foreach (string name in IntentMonitorKernel.ListApplicableNames(state))
+        {
+            arr.Add(name);
+        }
+        return arr;
     }
 
     public Godot.Collections.Dictionary RunGateShift(
