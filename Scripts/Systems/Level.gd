@@ -39,6 +39,7 @@ extends Node2D
 
 ## 编辑器试玩注入（非空时完全走纯内存 LevelSpec，不写存档/遥测、不改全局 GameManager）
 var playtest_spec: LevelSpecAdapter = null
+signal playtest_restart_requested()
 
 var state: LevelState = LevelState.new()
 var input_locked := false
@@ -559,6 +560,7 @@ func _input(event: InputEvent) -> void:
 			vp.set_input_as_handled()
 			return
 		if playtest_spec != null:
+			playtest_restart_requested.emit()
 			vp.set_input_as_handled()
 			return
 		_telemetry.finalize("restart", state.steps, _overlay.hint_used_count())
