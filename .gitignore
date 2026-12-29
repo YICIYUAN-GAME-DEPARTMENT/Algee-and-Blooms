@@ -45,6 +45,7 @@ __pycache__/
 Scripts/Generated/
 *.pdb
 data/telemetry/
+data/export_from_web/
 packaging/*.zip
 
 # ── Logs / temp / generated reports ──────────────────────────
@@ -52,7 +53,6 @@ packaging/*.zip
 logs/
 tmp/
 data/ratings/
-data/telemetry/
 tests/fixtures/acceptance/
 tests/fixtures/analysis/
 tests/fixtures/bench/abstract_*.json

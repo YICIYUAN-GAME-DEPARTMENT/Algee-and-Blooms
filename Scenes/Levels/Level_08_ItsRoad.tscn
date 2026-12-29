@@ -1,0 +1,54 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://Scripts/Systems/Level.gd" id="1_3rnx3"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorGround.tres" id="2_fiktl"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorObstacle.tres" id="3_vkht8"]
+[ext_resource type="TileSet" path="res://Art/Editor/EditorWilting.tres" id="4_qbkl0"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/PlayerSpawn.tscn" id="5_0yrqt"]
+[ext_resource type="Script" path="res://Scripts/Entities/PlayerSpawn.gd" id="6_8bfsv"]
+[ext_resource type="PackedScene" path="res://Scenes/Entities/Goal.tscn" id="7_5bgqw"]
+[ext_resource type="Script" path="res://Scripts/Entities/Goal.gd" id="8_3a2da"]
+[ext_resource type="PackedScene" path="res://Scenes/UI/LevelHUD.tscn" id="9_4vrq8"]
+[ext_resource type="Script" path="res://Scripts/UI/LevelHUD.gd" id="10_lgnfd"]
+
+[node name="Level" type="Node2D" unique_id=729370269]
+script = ExtResource("1_3rnx3")
+level_id = 8
+level_name = "这里能走？"
+map_size = Vector2i(10, 10)
+act_id = 2
+decor_seed_code = "LEVEL_08"
+initial_max_len_override = 8
+
+[node name="World" type="Node2D" parent="." unique_id=1840263697]
+
+[node name="Ground" type="TileMapLayer" parent="World" unique_id=774937227]
+tile_map_data = PackedByteArray("AAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAAIAAIAAAAAAAAAAAAJAAIAAAAAAAAAAAAAAAMAAAAAAAAAAAABAAMAAAAAAAAAAAACAAMAAAAAAAAAAAADAAMAAAAAAAAAAAAGAAMAAAAAAAAAAAAHAAMAAAAAAAAAAAAIAAMAAAAAAAAAAAAJAAMAAAAAAAAAAAAAAAQAAAAAAAAAAAABAAQAAAAAAAAAAAACAAQAAAAAAAAAAAADAAQAAAAAAAAAAAAEAAQAAAAAAAAAAAAFAAQAAAAAAAAAAAAGAAQAAAAAAAAAAAAHAAQAAAAAAAAAAAAIAAQAAAAAAAAAAAAJAAQAAAAAAAAAAAABAAUAAAAAAAAAAAACAAUAAAAAAAAAAAADAAUAAAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAAAAAAAAAAIAAUAAAAAAAAAAAAFAAMAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAYAAAAAAAAAAAABAAYAAAAAAAAAAAACAAYAAAAAAAAAAAD+/wQAAAAAAAAAAAD//wUAAAAAAAAAAAD//wQAAAAAAAAAAAAJAAUAAAAAAAAAAAAHAAYAAAAAAAAAAAAIAAYAAAAAAAAAAAAKAAQAAAAAAAAAAAAKAAMAAAAAAAAAAAAHAAIAAAAAAAAAAAAAAAIAAAAAAAAAAAD//wMAAAAAAAAAAAADAAIAAAAAAAAAAAAEAAIAAAAAAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAAAAAAAAAAEAAMAAAAAAAAAAAADAAYAAAAAAAAAAAAEAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAA=")
+tile_set = ExtResource("2_fiktl")
+
+[node name="Obstacles" type="TileMapLayer" parent="World" unique_id=1538995106]
+tile_map_data = PackedByteArray("AAADAAIAAAAAAAAAAAAEAAIAAAAAAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAAAAAAAAAAEAAMAAAAAAAAAAAADAAYAAAAAAAAAAAAEAAUAAAAAAAAAAAAFAAUAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAAEAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAA=")
+tile_set = ExtResource("3_vkht8")
+
+[node name="WiltingBlooms" type="TileMapLayer" parent="World" unique_id=1135789449]
+tile_map_data = PackedByteArray("AAAEAAQAAAAAAAAAAAAFAAQAAAAAAAAAAAAFAAMAAAAAAAAAAAADAAMAAAAAAAAAAAADAAQAAAAAAAAAAAADAAUAAAAAAAAAAAACAAQAAAAAAAAAAAAGAAQAAAAAAAAAAAAGAAUAAAAAAAAAAAAGAAMAAAAAAAAAAAAHAAQAAAAAAAAAAAA=")
+tile_set = ExtResource("4_qbkl0")
+
+[node name="EntityRoot" type="Node2D" parent="World" unique_id=1176866675]
+
+[node name="PlayerSpawn" type="Node2D" parent="World/EntityRoot" unique_id=1658100739 instance=ExtResource("5_0yrqt")]
+z_index = 2
+position = Vector2(144, 432)
+script = ExtResource("6_8bfsv")
+cell = Vector2i(1, 4)
+
+[node name="Goal" type="Node2D" parent="World/EntityRoot" unique_id=1654257061 instance=ExtResource("7_5bgqw")]
+z_index = 2
+position = Vector2(816, 432)
+script = ExtResource("8_3a2da")
+cell = Vector2i(8, 4)
+
+[node name="LevelHUD" type="CanvasLayer" parent="." unique_id=1149394797 instance=ExtResource("9_4vrq8")]
+process_mode = 3
+layer = 10
+script = ExtResource("10_lgnfd")
