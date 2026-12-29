@@ -980,32 +980,38 @@ text = "保存路径："
 
 [node name="SaveConflictDialog" type="AcceptDialog" parent="."]
 title = "关卡编号或文件名冲突"
-size = Vector2i(580, 420)
+size = Vector2i(720, 440)
+min_size = Vector2i(580, 360)
+max_size = Vector2i(920, 600)
+wrap_controls = false
 
 [node name="SaveConflictVBox" type="VBoxContainer" parent="SaveConflictDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 572.0
-offset_bottom = 371.0
+offset_right = 712.0
+offset_bottom = 391.0
 theme_override_constants/separation = 8
 
 [node name="SaveConflictSummaryLabel" type="Label" parent="SaveConflictDialog/SaveConflictVBox"]
+custom_minimum_size = Vector2(640, 0)
 layout_mode = 2
-autowrap_mode = 2
 text = "目标编号已被占用，请选择处理方式："
+autowrap_mode = 3
 
 [node name="SaveConflictPreviewText" type="TextEdit" parent="SaveConflictDialog/SaveConflictVBox"]
-custom_minimum_size = Vector2(0, 210)
+custom_minimum_size = Vector2(0, 200)
 layout_mode = 2
 size_flags_vertical = 3
 editable = false
+wrap_mode = 1
 
 [node name="SaveConflictWarnLabel" type="Label" parent="SaveConflictDialog/SaveConflictVBox"]
 visible = false
+custom_minimum_size = Vector2(640, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
-autowrap_mode = 2
 text = "⚠ 回归测试提醒"
+autowrap_mode = 3
 
 [node name="SaveConflictBtnRow" type="HBoxContainer" parent="SaveConflictDialog/SaveConflictVBox"]
 layout_mode = 2
@@ -1030,14 +1036,17 @@ text = "取消"
 
 [node name="ConflictWizardDialog" type="ConfirmationDialog" parent="."]
 title = "关卡文件冲突修复向导"
-size = Vector2i(660, 500)
+size = Vector2i(760, 480)
+min_size = Vector2i(620, 400)
+max_size = Vector2i(920, 620)
+wrap_controls = false
 ok_button_text = "确认执行修复"
 
 [node name="WizardVBox" type="VBoxContainer" parent="ConflictWizardDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 652.0
-offset_bottom = 451.0
+offset_right = 752.0
+offset_bottom = 431.0
 theme_override_constants/separation = 8
 
 [node name="RowMismatch" type="HBoxContainer" parent="ConflictWizardDialog/WizardVBox"]
@@ -1070,17 +1079,19 @@ theme_override_colors/font_color = Color(0.67, 0.85, 0.9, 1)
 text = "变更预览（确认前不会修改磁盘）："
 
 [node name="WizardPreviewText" type="TextEdit" parent="ConflictWizardDialog/WizardVBox"]
-custom_minimum_size = Vector2(0, 240)
+custom_minimum_size = Vector2(0, 220)
 layout_mode = 2
 size_flags_vertical = 3
 editable = false
+wrap_mode = 1
 
 [node name="WizardWarnLabel" type="Label" parent="ConflictWizardDialog/WizardVBox"]
 visible = false
+custom_minimum_size = Vector2(680, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.78, 0.36, 1)
-autowrap_mode = 2
 text = "⚠ 回归测试提醒"
+autowrap_mode = 3
 
 [node name="CloseConfirmDialog" type="ConfirmationDialog" parent="."]
 title = "关闭当前关卡"

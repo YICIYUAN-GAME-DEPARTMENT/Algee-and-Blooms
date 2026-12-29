@@ -130,7 +130,7 @@ func run_catalog_audit() -> Dictionary:
 func open_conflict_wizard() -> void:
 	_last_scan = EditorLevelCatalogOps.scan_levels()
 	_refresh_wizard_preview()
-	_wizard_dialog.popup_centered()
+	_wizard_dialog.popup_centered(Vector2i(760, 480))
 
 
 func present_save_conflict(chk: Dictionary, old_path: String, old_id: int, target_id: int, target_slug: String) -> void:
@@ -161,7 +161,7 @@ func present_save_conflict(chk: Dictionary, old_path: String, old_id: int, targe
 	_sc_warn_lbl.visible = not tests.is_empty()
 	if not tests.is_empty():
 		_sc_warn_lbl.text = "⚠ 回归测试提醒：顺延或改名将影响受测关卡文件（%s）。" % ", ".join(tests)
-	_save_conflict_dialog.popup_centered()
+	_save_conflict_dialog.popup_centered(Vector2i(720, 440))
 
 
 func _on_conflict_item_activated(idx: int) -> void:
