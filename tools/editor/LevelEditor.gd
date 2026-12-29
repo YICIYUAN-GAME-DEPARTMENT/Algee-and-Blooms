@@ -20,6 +20,8 @@ var _preview_stage: LevelStage3D = null
 var _playtest_level: Node = null
 
 var _conflicts := EditorConflictController.new()
+var _intent_audit := EditorIntentController.new()
+var _route_playback := EditorRoutePlaybackController.new()
 
 @onready var _bg: ColorRect = $Bg
 @onready var _main_vbox: VBoxContainer = $MainVBox
@@ -33,6 +35,7 @@ var _conflicts := EditorConflictController.new()
 @onready var _btn_fit: Button = $MainVBox/TopBar/BtnFit
 @onready var _btn_3d: Button = $MainVBox/TopBar/BtnPreview3D
 @onready var _btn_solve: Button = $MainVBox/TopBar/BtnSolve
+@onready var _btn_intent_audit: Button = $MainVBox/TopBar/BtnIntentAudit
 @onready var _btn_playtest: Button = $MainVBox/TopBar/BtnPlaytest
 @onready var _btn_conflicts: Button = $MainVBox/TopBar/BtnConflicts
 
@@ -101,9 +104,15 @@ func _ready() -> void:
 	_populate_options()
 	_wire_signals()
 	_bind_conflict_controller()
+	_bind_intent_controller()
+	_route_playback.bind($MainVBox/BodyHBox/CenterStage/RoutePlaybackBar, _canvas)
 	_set_workspace_active(false)
 	_conflicts.run_catalog_audit()
 	_update_header()
+
+
+func _process(delta: float) -> void:
+	_route_playback.update(delta)
 
 
 func _bind_conflict_controller() -> void:
@@ -154,6 +163,28 @@ func _bind_conflict_controller() -> void:
 	})
 
 
+func _bind_intent_controller() -> void:
+	var ibox := $IntentAuditDialog/IntentAuditVBox
+	_intent_audit.bind({
+		"dialog": $IntentAuditDialog,
+		"summary_lbl": ibox.get_node("IntentSummaryLabel"),
+		"list": ibox.get_node("IntentResultList"),
+		"detail_lbl": ibox.get_node("IntentDetailLabel"),
+		"btn_draw": ibox.get_node("IntentBtnRow/BtnDrawSelectedRoute"),
+		"btn_clear": ibox.get_node("IntentBtnRow/BtnClearRoute"),
+		"btn_rerun": ibox.get_node("IntentBtnRow/BtnRerunIntent"),
+	}, {
+		"commit_inputs": _commit_inspector_spinboxes,
+		"get_doc": func(): return _doc,
+		"is_has_doc": func(): return _has_doc,
+		"show_route": func(route: String, is_cheese: bool):
+			if not route.is_empty() and _btn_3d.button_pressed:
+				_btn_3d.button_pressed = false; _on_toggle_3d_preview()
+			_route_playback.show_route(_doc.to_level_spec(GameManager.balance) if _has_doc else null, route, is_cheese),
+		"set_status": _set_status,
+	})
+
+
 func _populate_options() -> void:
 	for opt: OptionButton in [_opt_theme, _opt_meta_theme]:
 		opt.clear()
@@ -180,6 +211,7 @@ func _wire_signals() -> void:
 	_btn_fit.pressed.connect(func(): if _has_doc: _canvas.fit_view())
 	_btn_3d.pressed.connect(_on_toggle_3d_preview)
 	_btn_solve.pressed.connect(_on_solve_pressed)
+	_btn_intent_audit.pressed.connect(func(): _intent_audit.run_audit())
 	_btn_playtest.pressed.connect(_on_playtest_pressed)
 	_btn_back.pressed.connect(_close_playtest)
 
@@ -251,7 +283,7 @@ func _set_workspace_active(active: bool) -> void:
 		_btn_3d.set_pressed_no_signal(false)
 		_preview_root.visible = false
 		_canvas.visible = false
-	for btn: Button in [_btn_save, _btn_save_as, _btn_close, _btn_undo, _btn_redo, _btn_fit, _btn_3d, _btn_solve, _btn_playtest]:
+	for btn: Button in [_btn_save, _btn_save_as, _btn_close, _btn_undo, _btn_redo, _btn_fit, _btn_3d, _btn_solve, _btn_intent_audit, _btn_playtest]:
 		btn.disabled = not active
 	for tb: Button in _tool_buttons:
 		tb.disabled = not active
@@ -717,12 +749,12 @@ func _on_solve_pressed() -> void:
 	var status := str(res.get("status", "UNKNOWN"))
 	if status == "SOLVABLE":
 		var route := str(res.get("route", ""))
-		_canvas.set_solver_route(route)
+		_route_playback.show_route(spec, route, false)
 		if _btn_3d.button_pressed:
 			_btn_3d.button_pressed = false; _on_toggle_3d_preview()
 		_set_status("可解！最优 %d 步 · 状态 %d · %d ms（路线已画在蓝图上）" % [route.length(), int(res.get("states", 0)), dt])
 	else:
-		_canvas.set_solver_route("")
+		_route_playback.clear_route()
 		_set_status("求解结果：%s · %s · %d ms" % [status, str(res.get("reason", "")), dt])
 
 

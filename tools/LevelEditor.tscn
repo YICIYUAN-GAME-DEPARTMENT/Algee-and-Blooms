@@ -7,28 +7,28 @@
 [ext_resource type="TileSet" uid="uid://edobstacbp001" path="res://Art/Editor/EditorObstacle.tres" id="5_obs"]
 [ext_resource type="TileSet" uid="uid://edwiltngbp001" path="res://Art/Editor/EditorWilting.tres" id="6_wilt"]
 [ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Select.svg" id="7_ico_select"]
-[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Ground.svg" id="8_ico_ground"]
-[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Obstacle.svg" id="9_ico_obs"]
-[ext_resource type="Texture2D" path="res://Art/Editor/TILE_Ed_Wilting.svg" id="10_ico_wilt"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Spawn.svg" id="11_ico_spawn"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Goal.svg" id="12_ico_goal"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Food.svg" id="13_ico_food"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Mech.svg" id="14_ico_mech"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_A1.svg" id="15_ico_a1"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Key.svg" id="16_ico_key"]
-[ext_resource type="Texture2D" path="res://Art/Editor/ICON_Ed_Door.svg" id="17_ico_door"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_TileFloor.svg" id="8_ico_ground"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_TileObstacle.svg" id="9_ico_obs"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_WiltingIntact.svg" id="10_ico_wilt"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_Charlie.svg" id="11_ico_spawn"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_GoalBlueFlower.svg" id="12_ico_goal"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_PetalFood.svg" id="13_ico_food"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_PinkCore.svg" id="14_ico_mech"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_A1Pad.svg" id="15_ico_a1"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_FigPod.svg" id="16_ico_key"]
+[ext_resource type="Texture2D" path="res://Art/UI/MapGlyphs/GLYPH_FigMotherClosed.svg" id="17_ico_door"]
 
 [sub_resource type="StyleBoxFlat" id="StyleWelcomeCard"]
 content_margin_left = 20.0
 content_margin_top = 16.0
 content_margin_right = 20.0
 content_margin_bottom = 16.0
-bg_color = Color(0.145, 0.169, 0.2, 0.96)
+bg_color = Color(0.106, 0.137, 0.129, 0.96)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.353, 0.655, 0.761, 0.35)
+border_color = Color(0.271, 0.847, 0.910, 0.28)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -129,6 +129,10 @@ text = "3D 预览"
 layout_mode = 2
 text = "一键求解"
 
+[node name="BtnIntentAudit" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "意图体检"
+
 [node name="BtnPlaytest" type="Button" parent="MainVBox/TopBar"]
 layout_mode = 2
 text = "试玩本关"
@@ -199,7 +203,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "4 凋谢花 B"
+text = "4 绒冠花 B"
 icon = ExtResource("10_ico_wilt")
 alignment = 0
 expand_icon = true
@@ -208,7 +212,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "5 出生点 S"
+text = "5 查理 S"
 icon = ExtResource("11_ico_spawn")
 alignment = 0
 expand_icon = true
@@ -217,7 +221,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "6 终点 E"
+text = "6 蓝花 E"
 icon = ExtResource("12_ico_goal")
 alignment = 0
 expand_icon = true
@@ -244,7 +248,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "9 触发对 A1"
+text = "9 菌丝对 A1"
 icon = ExtResource("15_ico_a1")
 alignment = 0
 expand_icon = true
@@ -253,7 +257,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "0 钥匙 K"
+text = "0 花粉小果"
 icon = ExtResource("16_ico_key")
 alignment = 0
 expand_icon = true
@@ -262,7 +266,7 @@ expand_icon = true
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 toggle_mode = true
-text = "- 门 D"
+text = "- 无花果母囊"
 icon = ExtResource("17_ico_door")
 alignment = 0
 expand_icon = true
@@ -407,7 +411,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.118, 0.141, 0.169, 1)
+color = Color(0.173, 0.196, 0.180, 1)
 
 [node name="BlueprintCam" type="Camera2D" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
 position = Vector2(480, 336)
@@ -445,6 +449,76 @@ own_world_3d = true
 handle_input_locally = false
 size = Vector2i(778, 646)
 render_target_update_mode = 4
+
+[node name="RoutePlaybackBar" type="PanelContainer" parent="MainVBox/BodyHBox/CenterStage"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -310.0
+offset_top = -54.0
+offset_right = 310.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="PlaybackRow" type="HBoxContainer" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="BtnStepStart" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(34, 28)
+layout_mode = 2
+tooltip_text = "跳到起点"
+text = "|◀"
+
+[node name="BtnStepPrev" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(34, 28)
+layout_mode = 2
+tooltip_text = "上一步"
+text = "◀"
+
+[node name="BtnPlayPause" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(38, 28)
+layout_mode = 2
+tooltip_text = "播放/暂停"
+text = "▶"
+
+[node name="BtnStepNext" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(34, 28)
+layout_mode = 2
+tooltip_text = "下一步"
+text = "▶"
+
+[node name="BtnStepEnd" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(34, 28)
+layout_mode = 2
+tooltip_text = "跳到终点"
+text = "▶|"
+
+[node name="RouteSlider" type="HSlider" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 1.0
+
+[node name="RouteStepLabel" type="Label" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(118, 0)
+layout_mode = 2
+text = "全览 (0 步)"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BtnClearRoute" type="Button" parent="MainVBox/BodyHBox/CenterStage/RoutePlaybackBar/PlaybackRow"]
+custom_minimum_size = Vector2(56, 28)
+layout_mode = 2
+text = "清除"
 
 [node name="RightPanel" type="PanelContainer" parent="MainVBox/BodyHBox"]
 custom_minimum_size = Vector2(316, 0)
@@ -1098,3 +1172,52 @@ title = "关闭当前关卡"
 size = Vector2i(360, 140)
 dialog_text = "当前关卡有未保存的修改，确定返回欢迎工作台吗？"
 ok_button_text = "丢弃并返回"
+
+[node name="IntentAuditDialog" type="AcceptDialog" parent="."]
+title = "意图与逃课体检"
+size = Vector2i(760, 460)
+min_size = Vector2i(620, 380)
+ok_button_text = "关闭"
+
+[node name="IntentAuditVBox" type="VBoxContainer" parent="IntentAuditDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 752.0
+offset_bottom = 411.0
+theme_override_constants/separation = 8
+
+[node name="IntentSummaryLabel" type="Label" parent="IntentAuditDialog/IntentAuditVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.85, 0.9, 1)
+text = "尚未运行体检"
+autowrap_mode = 3
+
+[node name="IntentResultList" type="ItemList" parent="IntentAuditDialog/IntentAuditVBox"]
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="IntentDetailLabel" type="Label" parent="IntentAuditDialog/IntentAuditVBox"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.86, 0.80, 1)
+text = ""
+autowrap_mode = 3
+
+[node name="IntentBtnRow" type="HBoxContainer" parent="IntentAuditDialog/IntentAuditVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnDrawSelectedRoute" type="Button" parent="IntentAuditDialog/IntentAuditVBox/IntentBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "在蓝图高亮所选路线"
+
+[node name="BtnClearRoute" type="Button" parent="IntentAuditDialog/IntentAuditVBox/IntentBtnRow"]
+layout_mode = 2
+text = "清除路线"
+
+[node name="BtnRerunIntent" type="Button" parent="IntentAuditDialog/IntentAuditVBox/IntentBtnRow"]
+layout_mode = 2
+text = "重新体检"

@@ -41,6 +41,9 @@ var has_selected_cell := false
 var selected_cell := Vector2i.ZERO
 var selected: Dictionary = {}
 var solver_route := ""
+var solver_route_is_cheese := false
+var route_timeline: Dictionary = {}
+var route_playback_step := -1
 var active_key_id := 0
 
 var _panning := false
@@ -114,78 +117,17 @@ func refresh_selection() -> void:
 func sync_world() -> void:
 	if _ground == null or _obstacles == null or _wilting == null or _entity_root == null:
 		return
+	# 隐藏旧版调试 TileMap/实体节点，统一由 BotanicalMapRenderer 在 RouteLayer 上用世界观生态图元绘制
+	_ground.visible = false
+	_obstacles.visible = false
+	_wilting.visible = false
+	_entity_root.visible = false
 	_ground.clear()
 	_obstacles.clear()
 	_wilting.clear()
 	for ch: Node in _entity_root.get_children():
 		_entity_root.remove_child(ch)
 		ch.queue_free()
-	if doc == null:
-		_sync_overlay()
-		return
-
-	for k: Variant in doc.ground.keys():
-		_ground.set_cell(k as Vector2i, 0, Vector2i.ZERO)
-	for k: Variant in doc.obstacles.keys():
-		_obstacles.set_cell(k as Vector2i, 0, Vector2i.ZERO)
-	for k: Variant in doc.wilting.keys():
-		_wilting.set_cell(k as Vector2i, 0, Vector2i.ZERO)
-
-	if doc.has_spawn:
-		var sp := SPAWN_SCENE.instantiate() as PlayerSpawn
-		sp.cell = doc.spawn_cell
-		sp.position = GridMetrics.cell_center(doc.spawn_cell)
-		sp.z_index = 3
-		_entity_root.add_child(sp)
-	if doc.has_goal:
-		var gl := GOAL_SCENE.instantiate() as Goal
-		gl.cell = doc.goal_cell
-		gl.position = GridMetrics.cell_center(doc.goal_cell)
-		gl.z_index = 3
-		_entity_root.add_child(gl)
-	for fc: Vector2i in doc.foods:
-		var fn := FOOD_SCENE.instantiate() as Food
-		fn.cell = fc
-		fn.position = GridMetrics.cell_center(fc)
-		fn.z_index = 3
-		_entity_root.add_child(fn)
-	for md: Dictionary in doc.mechanisms:
-		var mn := MECH_SCENE.instantiate() as Mechanism
-		mn.blueprint_preview = true
-		mn.cell = md["cell"]
-		mn.initial_level = int(md.get("initial_level", 0))
-		mn.position = GridMetrics.cell_center(md["cell"])
-		mn.z_index = 3
-		_entity_root.add_child(mn)
-		mn.queue_redraw()
-	for td: Dictionary in doc.triggered_blooms:
-		var tn := A1_SCENE.instantiate() as TriggeredBloomPair
-		tn.blueprint_preview = true
-		tn.pad_cell = td["pad_cell"]
-		tn.target_cell = td["target_cell"]
-		tn.bloom_level = int(td.get("bloom_level", 1))
-		tn.pair_color = td.get("pair_color", Color(0.95, 0.56, 0.32))
-		_entity_root.add_child(tn)
-		tn.queue_redraw()
-	for kd: Dictionary in doc.keys:
-		var kn := KEY_SCENE.instantiate() as KeyEntity
-		kn.cell = kd["cell"]
-		kn.key_id = int(kd.get("key_id", 0))
-		kn.custom_color = kd.get("custom_color", Color(0, 0, 0, 0))
-		kn.position = GridMetrics.cell_center(kd["cell"])
-		kn.z_index = 3
-		_entity_root.add_child(kn)
-	for dd: Dictionary in doc.doors:
-		var dn := DOOR_SCENE.instantiate() as DoorEntity
-		dn.blueprint_preview = true
-		dn.cell = dd["cell"]
-		dn.key_id = int(dd.get("key_id", 0))
-		dn.required_count = int(dd.get("required_count", 1))
-		dn.custom_color = dd.get("custom_color", Color(0, 0, 0, 0))
-		dn.position = GridMetrics.cell_center(dd["cell"])
-		dn.z_index = 3
-		_entity_root.add_child(dn)
-		dn.queue_redraw()
 	_sync_overlay()
 
 
@@ -205,8 +147,16 @@ func fit_view() -> void:
 	_sync_overlay()
 
 
-func set_solver_route(route: String) -> void:
+func set_solver_route(route: String, is_cheese: bool = false, timeline: Dictionary = {}, playback_step: int = -1) -> void:
 	solver_route = route
+	solver_route_is_cheese = is_cheese and not route.is_empty()
+	route_timeline = {} if route.is_empty() else timeline
+	route_playback_step = -1 if route.is_empty() else playback_step
+	_sync_overlay()
+
+
+func set_playback_step(step_idx: int) -> void:
+	route_playback_step = step_idx
 	_sync_overlay()
 
 
@@ -218,7 +168,11 @@ func _sync_overlay() -> void:
 	if _overlay == null:
 		return
 	_overlay.cam = _cam
+	_overlay.board_snapshot = BotanicalMapRenderer.build_editor_snapshot(doc) if doc != null else {}
 	_overlay.solver_route = solver_route
+	_overlay.solver_route_is_cheese = solver_route_is_cheese
+	_overlay.timeline = route_timeline
+	_overlay.playback_step = route_playback_step
 	_overlay.has_spawn = (doc != null and doc.has_spawn)
 	_overlay.spawn_cell = doc.spawn_cell if doc != null else Vector2i.ZERO
 	_overlay.hover_cell = _hover_cell
