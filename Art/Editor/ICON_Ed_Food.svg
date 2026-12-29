@@ -5,5 +5,5 @@
     <ellipse cx="64" cy="54" rx="14" ry="18" transform="rotate(40 64 54)"/>
   </g>
   <rect x="26" y="58" width="44" height="24" rx="8" fill="#28302E"/>
-  <text x="48" y="76" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#B8F4FA">+L</text>
+  <path d="M35 70 H45 M40 65 V75 M52 64 V76 H61" fill="none" stroke="#B8F4FA" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

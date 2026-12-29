@@ -4,5 +4,5 @@
   </g>
   <circle cx="48" cy="48" r="18" fill="#28302E"/>
   <circle cx="48" cy="48" r="14" fill="#D95536"/>
-  <text x="48" y="55" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="bold" fill="#FFFDF5">E</text>
+  <path d="M54 39 H42 V57 H54 M42 48 H52" fill="none" stroke="#FFFDF5" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

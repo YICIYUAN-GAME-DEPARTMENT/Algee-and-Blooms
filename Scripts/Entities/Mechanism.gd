@@ -35,6 +35,7 @@ const TEX_PIP_STAR5: Texture2D = preload("res://Art/Sprites/MechCore/PIP_DewStar
 const TEX_PIP_WAKE: Texture2D = preload("res://Art/Sprites/MechCore/PIP_DewWake.svg")
 const FLORA_SWAY_SHADER: Shader = preload("res://Resources/Shaders/FloraSway.gdshader")
 
+var blueprint_preview := false
 var _on_obstacle := false
 var _variant_idx := 0
 var _base_core_pos := Vector2.ZERO
@@ -101,7 +102,10 @@ func set_wake_urgency(urgent: bool, reduced_motion: bool) -> void:
 
 
 func _apply_core_visual() -> void:
-	if _core == null:
+	if _core == null or blueprint_preview:
+		if blueprint_preview:
+			z_index = 2
+			queue_redraw()
 		return
 	if _is_claimed:
 		_core.texture = TEX_ACTIVE_VARIANTS[_variant_idx]
@@ -121,7 +125,10 @@ func _apply_core_visual() -> void:
 func set_current_level(level: int) -> void:
 	var prev_level := _current_level
 	_current_level = level
-	if _core == null:
+	if _core == null or blueprint_preview:
+		if blueprint_preview:
+			z_index = 2
+			queue_redraw()
 		return
 	if level >= 0:
 		_core.modulate = Color.WHITE
@@ -261,7 +268,7 @@ func _sync_wake_fx() -> void:
 
 
 func _draw() -> void:
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() and not blueprint_preview:
 		return
 	var font := ThemeDB.fallback_font
 	if font == null:

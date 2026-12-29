@@ -21,7 +21,7 @@ extends CellEntity
 @export_range(0, 999999) var required_count: int = 1:
 	set(v):
 		required_count = maxi(v, 0)
-		if Engine.is_editor_hint():
+		if Engine.is_editor_hint() or blueprint_preview:
 			_resolved_required = required_count
 		queue_redraw()
 
@@ -31,6 +31,7 @@ extends CellEntity
 		custom_color = v
 		queue_redraw()
 
+var blueprint_preview := false
 var _collected: int = 0
 var _resolved_required: int = 1
 var _unlocked: bool = false
@@ -44,7 +45,7 @@ func _ready() -> void:
 	super._ready()
 	_resolved_required = maxi(required_count, 1)
 	# 编辑器里 Ground/Obstacles 默认 z_index=0，抬到 1 避免被底图盖住
-	z_index = 1 if Engine.is_editor_hint() else 0
+	z_index = 2 if (Engine.is_editor_hint() or blueprint_preview) else 0
 	queue_redraw()
 
 
@@ -116,7 +117,7 @@ func _draw() -> void:
 
 	# 数量/进度角标（多钥匙门或 ALL 模式必显；单钥匙门仅在 key_id > 0 时显示组号）
 	var badge := ""
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or blueprint_preview:
 		if required_count == 0:
 			badge = "ALL"
 		elif required_count > 1:

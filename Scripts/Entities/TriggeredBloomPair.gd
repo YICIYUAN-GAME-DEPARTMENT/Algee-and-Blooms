@@ -34,6 +34,7 @@ extends Node2D
 		_sync_children_to_cells()
 		queue_redraw()
 
+var blueprint_preview := false
 var _triggered := false
 var _runtime_preview_cells: Array[Vector2i] = []
 var _last_root_pos := Vector2.ZERO
@@ -44,7 +45,7 @@ var _last_target_pos := Vector2(-999999, -999999)
 func _ready() -> void:
 	# 编辑器里 Ground/Obstacles/Bg 默认 z_index=0，抬到 1 避免被底图盖住；
 	# 运行时 LevelActorView 会把地板与障碍降到 -1，这里切回 -1 让它贴地并在玩家/绽放花下方。
-	z_index = 1 if Engine.is_editor_hint() else -1
+	z_index = 2 if (Engine.is_editor_hint() or blueprint_preview) else -1
 	_sync_children_to_cells()
 	_last_root_pos = position
 	if Engine.is_editor_hint():

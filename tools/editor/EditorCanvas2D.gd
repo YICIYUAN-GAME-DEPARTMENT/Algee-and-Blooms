@@ -1,12 +1,13 @@
 class_name EditorCanvas2D
-extends Control
+extends SubViewportContainer
 ## ============================================================================
-## EditorCanvas2D — 可视化关卡编辑器 2D 蓝图画布（涂格/拖拽/范围与解路线叠加）
+## EditorCanvas2D — 蓝图预览视口控制器（单一资产源：真实 TileMapLayer + 真预制体）
 ## ----------------------------------------------------------------------------
-## 操作：
-##   · 左键/拖动：涂画地板/障碍/凋谢花 B，点放实体，或在「选择/拖拽」模式下拖动实体换格；
-##   · 右键：擦除格子或删除光标处实体；
-##   · 滚轮缩放，中键（或 Space + 左键）平移画布。
+## 职责：
+##   · 直接把 EditorLevelDoc 同步到场景树中的 Ground/Obstacles/WiltingBlooms
+##     与 EntityRoot（复用 Scenes/Entities/*.tscn 真预制体，与 Godot 编辑器 100% 一致）；
+##   · 驱动 BlueprintCam 缩放/平移，将鼠标事件映射至逻辑格坐标处理涂格与实体拖拽；
+##   · 仅把辅助线（参考网格、求解路线、选中框、悬停框）交给 RouteLayer 绘制。
 ## ============================================================================
 
 signal selection_changed(sel: Dictionary)
@@ -26,23 +27,20 @@ enum ToolMode {
 	DOOR = 10,
 }
 
-const CELL_PX := 56.0
-const BG_COL := Color("#1E242B")
-const GRID_COL := Color(1.0, 1.0, 1.0, 0.06)
-const GROUND_COL := Color("#DDE2DC")
-const GROUND_LINE := Color("#9AA69E")
-const OBS_COL := Color("#3D4650")
-const OBS_HATCH := Color("#55616E")
-const WILT_COL := Color("#F5E6D0")
+const SPAWN_SCENE := preload("res://Scenes/Entities/PlayerSpawn.tscn")
+const GOAL_SCENE := preload("res://Scenes/Entities/Goal.tscn")
+const FOOD_SCENE := preload("res://Scenes/Entities/Food.tscn")
+const MECH_SCENE := preload("res://Scenes/Entities/Mechanism.tscn")
+const A1_SCENE := preload("res://Scenes/Entities/TriggeredBloomPair.tscn")
+const KEY_SCENE := preload("res://Scenes/Entities/Key.tscn")
+const DOOR_SCENE := preload("res://Scenes/Entities/Door.tscn")
 
 var doc: EditorLevelDoc = null
 var tool_mode: ToolMode = ToolMode.GROUND
-var selected: Dictionary = {} # {type: String, index: int, part: String}
+var selected: Dictionary = {}
 var solver_route := ""
 var active_key_id := 0
 
-var _pan := Vector2(180.0, 110.0)
-var _zoom := 1.0
 var _panning := false
 var _painting := false
 var _paint_erase := false
@@ -53,62 +51,176 @@ var _hover_cell := Vector2i(-9999, -9999)
 var _pending_a1_pad := Vector2i(-9999, -9999)
 var _space_held := false
 
+@onready var _vp: SubViewport = $BlueprintViewport
+@onready var _cam: Camera2D = $BlueprintViewport/BlueprintCam
+@onready var _ground: TileMapLayer = $BlueprintViewport/PreviewWorld/Ground
+@onready var _obstacles: TileMapLayer = $BlueprintViewport/PreviewWorld/Obstacles
+@onready var _wilting: TileMapLayer = $BlueprintViewport/PreviewWorld/WiltingBlooms
+@onready var _entity_root: Node2D = $BlueprintViewport/PreviewWorld/EntityRoot
+@onready var _overlay: EditorOverlayDraw = $BlueprintViewport/RouteLayer
+
 
 func _ready() -> void:
-	clip_contents = true
-	focus_mode = Control.FOCUS_CLICK
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	if _overlay != null:
+		_overlay.cam = _cam
+		_overlay.queue_redraw()
 
 
 func set_doc(d: EditorLevelDoc) -> void:
 	doc = d
 	selected = {}
 	_pending_a1_pad = Vector2i(-9999, -9999)
+	sync_world()
 	fit_view()
-	queue_redraw()
+
+
+func sync_world() -> void:
+	if _ground == null or _obstacles == null or _wilting == null or _entity_root == null:
+		return
+	_ground.clear()
+	_obstacles.clear()
+	_wilting.clear()
+	for ch: Node in _entity_root.get_children():
+		_entity_root.remove_child(ch)
+		ch.queue_free()
+	if doc == null:
+		_sync_overlay()
+		return
+
+	for k: Variant in doc.ground.keys():
+		_ground.set_cell(k as Vector2i, 0, Vector2i.ZERO)
+	for k: Variant in doc.obstacles.keys():
+		_obstacles.set_cell(k as Vector2i, 0, Vector2i.ZERO)
+	for k: Variant in doc.wilting.keys():
+		_wilting.set_cell(k as Vector2i, 0, Vector2i.ZERO)
+
+	if doc.has_spawn:
+		var sp := SPAWN_SCENE.instantiate() as PlayerSpawn
+		sp.cell = doc.spawn_cell
+		sp.position = GridMetrics.cell_center(doc.spawn_cell)
+		sp.z_index = 3
+		_entity_root.add_child(sp)
+	if doc.has_goal:
+		var gl := GOAL_SCENE.instantiate() as Goal
+		gl.cell = doc.goal_cell
+		gl.position = GridMetrics.cell_center(doc.goal_cell)
+		gl.z_index = 3
+		_entity_root.add_child(gl)
+	for fc: Vector2i in doc.foods:
+		var fn := FOOD_SCENE.instantiate() as Food
+		fn.cell = fc
+		fn.position = GridMetrics.cell_center(fc)
+		fn.z_index = 3
+		_entity_root.add_child(fn)
+	for md: Dictionary in doc.mechanisms:
+		var mn := MECH_SCENE.instantiate() as Mechanism
+		mn.blueprint_preview = true
+		mn.cell = md["cell"]
+		mn.initial_level = int(md.get("initial_level", 0))
+		mn.position = GridMetrics.cell_center(md["cell"])
+		mn.z_index = 3
+		_entity_root.add_child(mn)
+		mn.queue_redraw()
+	for td: Dictionary in doc.triggered_blooms:
+		var tn := A1_SCENE.instantiate() as TriggeredBloomPair
+		tn.blueprint_preview = true
+		tn.pad_cell = td["pad_cell"]
+		tn.target_cell = td["target_cell"]
+		tn.bloom_level = int(td.get("bloom_level", 1))
+		tn.pair_color = td.get("pair_color", Color(0.95, 0.56, 0.32))
+		_entity_root.add_child(tn)
+		tn.queue_redraw()
+	for kd: Dictionary in doc.keys:
+		var kn := KEY_SCENE.instantiate() as KeyEntity
+		kn.cell = kd["cell"]
+		kn.key_id = int(kd.get("key_id", 0))
+		kn.custom_color = kd.get("custom_color", Color(0, 0, 0, 0))
+		kn.position = GridMetrics.cell_center(kd["cell"])
+		kn.z_index = 3
+		_entity_root.add_child(kn)
+	for dd: Dictionary in doc.doors:
+		var dn := DOOR_SCENE.instantiate() as DoorEntity
+		dn.blueprint_preview = true
+		dn.cell = dd["cell"]
+		dn.key_id = int(dd.get("key_id", 0))
+		dn.required_count = int(dd.get("required_count", 1))
+		dn.custom_color = dd.get("custom_color", Color(0, 0, 0, 0))
+		dn.position = GridMetrics.cell_center(dd["cell"])
+		dn.z_index = 3
+		_entity_root.add_child(dn)
+		dn.queue_redraw()
+	_sync_overlay()
 
 
 func fit_view() -> void:
-	if doc == null:
+	if doc == null or _cam == null:
 		return
 	var b := doc.compute_bounds()
 	var origin: Vector2i = b[0]
 	var sz: Vector2i = b[1]
-	var avail := size if size.x > 100.0 else Vector2(860.0, 620.0)
-	var zx := (avail.x - 110.0) / maxf(float(sz.x) * CELL_PX, 1.0)
-	var zy := (avail.y - 110.0) / maxf(float(sz.y) * CELL_PX, 1.0)
-	_zoom = clampf(minf(zx, zy), 0.35, 1.65)
-	var center_cell := Vector2(origin) + Vector2(sz) * 0.5
-	_pan = avail * 0.5 - center_cell * CELL_PX * _zoom
-	queue_redraw()
-
-
-func clear_selection() -> void:
-	selected = {}
-	selection_changed.emit(selected)
-	queue_redraw()
+	var cell_px := float(GridMetrics.CELL_PX)
+	var avail := size if size.x > 100.0 else Vector2(800.0, 640.0)
+	var zx := (avail.x - 110.0) / maxf(float(sz.x) * cell_px, 1.0)
+	var zy := (avail.y - 110.0) / maxf(float(sz.y) * cell_px, 1.0)
+	var z := clampf(minf(zx, zy), 0.22, 1.25)
+	_cam.zoom = Vector2(z, z)
+	_cam.position = (Vector2(origin) + Vector2(sz) * 0.5) * cell_px
+	_sync_overlay()
 
 
 func set_solver_route(route: String) -> void:
 	solver_route = route
-	queue_redraw()
+	_sync_overlay()
 
 
-func _screen_to_cell(pos: Vector2) -> Vector2i:
-	var local := (pos - _pan) / (CELL_PX * _zoom)
-	return Vector2i(int(floor(local.x)), int(floor(local.y)))
+func queue_redraw_view() -> void:
+	sync_world()
 
 
-func _cell_rect(c: Vector2i) -> Rect2:
-	return Rect2(_pan + Vector2(c) * CELL_PX * _zoom, Vector2.ONE * CELL_PX * _zoom)
+func _sync_overlay() -> void:
+	if _overlay == null:
+		return
+	_overlay.cam = _cam
+	_overlay.solver_route = solver_route
+	_overlay.has_spawn = (doc != null and doc.has_spawn)
+	_overlay.spawn_cell = doc.spawn_cell if doc != null else Vector2i.ZERO
+	_overlay.hover_cell = _hover_cell
+	_overlay.pending_a1_pad = _pending_a1_pad
+	var sel_cells: Array[Vector2i] = []
+	if doc != null and not selected.is_empty():
+		var t := str(selected["type"])
+		var idx := int(selected["index"])
+		match t:
+			"spawn":
+				if doc.has_spawn: sel_cells.append(doc.spawn_cell)
+			"goal":
+				if doc.has_goal: sel_cells.append(doc.goal_cell)
+			"food":
+				if idx < doc.foods.size(): sel_cells.append(doc.foods[idx])
+			"mech":
+				if idx < doc.mechanisms.size(): sel_cells.append(doc.mechanisms[idx]["cell"])
+			"a1":
+				if idx < doc.triggered_blooms.size():
+					sel_cells.append(doc.triggered_blooms[idx]["pad_cell"])
+					sel_cells.append(doc.triggered_blooms[idx]["target_cell"])
+			"key":
+				if idx < doc.keys.size(): sel_cells.append(doc.keys[idx]["cell"])
+			"door":
+				if idx < doc.doors.size(): sel_cells.append(doc.doors[idx]["cell"])
+	_overlay.selected_cells = sel_cells
+	_overlay.queue_redraw()
 
 
-func _cell_center(c: Vector2i) -> Vector2:
-	return _pan + (Vector2(c) + Vector2(0.5, 0.5)) * CELL_PX * _zoom
+func _screen_to_cell(local_pos: Vector2) -> Vector2i:
+	var vp_size := Vector2(_vp.size) if _vp != null and _vp.size.x > 0 else size
+	var scale_ratio := Vector2(vp_size.x / maxf(size.x, 1.0), vp_size.y / maxf(size.y, 1.0))
+	var vp_pos := local_pos * scale_ratio
+	var world_pos := _cam.position + (vp_pos - vp_size * 0.5) / maxf(_cam.zoom.x, 0.05)
+	return GridMetrics.pos_to_cell(world_pos)
 
 
 func _gui_input(event: InputEvent) -> void:
-	if doc == null:
+	if doc == null or _cam == null:
 		return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
@@ -130,24 +242,21 @@ func _gui_input(event: InputEvent) -> void:
 				grab_focus()
 				_on_left_press(cell)
 			else:
-				_painting = false
-				_dragging_ent = false
-				_drag_undo_pushed = false
+				_painting = false; _dragging_ent = false; _drag_undo_pushed = false
 				_last_paint_cell = Vector2i(-9999, -9999)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if mb.pressed:
 				_on_right_press(cell)
 			else:
-				_painting = false
-				_paint_erase = false
+				_painting = false; _paint_erase = false
 				_last_paint_cell = Vector2i(-9999, -9999)
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _panning:
-			_pan += mm.relative
-			queue_redraw()
+			_cam.position -= mm.relative / maxf(_cam.zoom.x, 0.05)
+			_sync_overlay()
 			return
 		var cell := _screen_to_cell(mm.position)
 		if cell != _hover_cell:
@@ -156,97 +265,85 @@ func _gui_input(event: InputEvent) -> void:
 				_apply_brush(cell, _paint_erase)
 			elif _dragging_ent:
 				_drag_selected_to(cell)
-			queue_redraw()
+			else:
+				_sync_overlay()
 
 
-func _zoom_at(anchor: Vector2, factor: float) -> void:
-	var new_zoom := clampf(_zoom * factor, 0.35, 2.2)
-	var before := (anchor - _pan) / _zoom
-	_zoom = new_zoom
-	_pan = anchor - before * _zoom
-	queue_redraw()
+func _zoom_at(local_pos: Vector2, factor: float) -> void:
+	var vp_size := Vector2(_vp.size) if _vp != null and _vp.size.x > 0 else size
+	var vp_pos := local_pos * Vector2(vp_size.x / maxf(size.x, 1.0), vp_size.y / maxf(size.y, 1.0))
+	var before := _cam.position + (vp_pos - vp_size * 0.5) / maxf(_cam.zoom.x, 0.05)
+	var new_z := clampf(_cam.zoom.x * factor, 0.22, 1.8)
+	_cam.zoom = Vector2(new_z, new_z)
+	_cam.position = before - (vp_pos - vp_size * 0.5) / new_z
+	_sync_overlay()
 
 
 func _on_left_press(cell: Vector2i) -> void:
 	_last_paint_cell = cell
 	match tool_mode:
 		ToolMode.SELECT:
-			var hit := _hit_entity(cell)
-			selected = hit
+			selected = _hit_entity(cell)
 			selection_changed.emit(selected)
-			if not hit.is_empty():
-				_dragging_ent = true
-				_drag_undo_pushed = false
-			queue_redraw()
+			if not selected.is_empty():
+				_dragging_ent = true; _drag_undo_pushed = false
+			_sync_overlay()
 		ToolMode.GROUND, ToolMode.OBSTACLE, ToolMode.WILTING:
-			doc.push_undo()
-			_painting = true
-			_paint_erase = false
+			doc.push_undo(); _painting = true; _paint_erase = false
 			_apply_brush(cell, false)
 		ToolMode.SPAWN:
-			doc.push_undo()
-			doc.has_spawn = true; doc.spawn_cell = cell; doc.ground[cell] = true
+			doc.push_undo(); doc.has_spawn = true; doc.spawn_cell = cell; doc.ground[cell] = true
 			selected = {"type": "spawn", "index": 0}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 		ToolMode.GOAL:
-			doc.push_undo()
-			doc.has_goal = true; doc.goal_cell = cell; doc.ground[cell] = true
+			doc.push_undo(); doc.has_goal = true; doc.goal_cell = cell; doc.ground[cell] = true
 			selected = {"type": "goal", "index": 0}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 		ToolMode.FOOD:
 			doc.push_undo()
-			if not doc.foods.has(cell):
-				doc.foods.append(cell)
+			if not doc.foods.has(cell): doc.foods.append(cell)
 			doc.ground[cell] = true
 			selected = {"type": "food", "index": doc.foods.find(cell)}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 		ToolMode.MECH:
 			doc.push_undo()
 			doc.mechanisms.append({"cell": cell, "initial_level": 0})
 			doc.ground[cell] = true
 			selected = {"type": "mech", "index": doc.mechanisms.size() - 1}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 		ToolMode.A1_PAIR:
 			if _pending_a1_pad.x == -9999:
-				_pending_a1_pad = cell
-				queue_redraw()
+				_pending_a1_pad = cell; _sync_overlay()
 			else:
 				doc.push_undo()
 				var palette := [Color(0.95, 0.56, 0.32), Color(0.72, 0.54, 0.96), Color(0.56, 0.88, 0.42)]
 				doc.triggered_blooms.append({
-					"pad_cell": _pending_a1_pad,
-					"target_cell": cell,
-					"bloom_level": 1,
+					"pad_cell": _pending_a1_pad, "target_cell": cell, "bloom_level": 1,
 					"pair_color": palette[doc.triggered_blooms.size() % palette.size()],
 				})
-				doc.ground[_pending_a1_pad] = true
-				doc.ground[cell] = true
+				doc.ground[_pending_a1_pad] = true; doc.ground[cell] = true
 				_pending_a1_pad = Vector2i(-9999, -9999)
 				selected = {"type": "a1", "index": doc.triggered_blooms.size() - 1}
-				selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+				_notify_change(true)
 		ToolMode.KEY:
 			doc.push_undo()
 			doc.keys.append({"cell": cell, "key_id": active_key_id, "custom_color": Color(0, 0, 0, 0)})
 			doc.ground[cell] = true
 			selected = {"type": "key", "index": doc.keys.size() - 1}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 		ToolMode.DOOR:
 			doc.push_undo()
 			doc.doors.append({"cell": cell, "key_id": active_key_id, "required_count": 1, "custom_color": Color(0, 0, 0, 0)})
 			doc.ground[cell] = true
 			selected = {"type": "door", "index": doc.doors.size() - 1}
-			selection_changed.emit(selected); doc_modified.emit(); queue_redraw()
+			_notify_change(true)
 
 
 func _on_right_press(cell: Vector2i) -> void:
 	if _pending_a1_pad.x != -9999:
-		_pending_a1_pad = Vector2i(-9999, -9999)
-		queue_redraw()
-		return
+		_pending_a1_pad = Vector2i(-9999, -9999); _sync_overlay(); return
 	if tool_mode in [ToolMode.GROUND, ToolMode.OBSTACLE, ToolMode.WILTING]:
-		doc.push_undo()
-		_painting = true
-		_paint_erase = true
+		doc.push_undo(); _painting = true; _paint_erase = true
 		_apply_brush(cell, true)
 		return
 	var hit := _hit_entity(cell)
@@ -258,25 +355,22 @@ func delete_entity(hit: Dictionary) -> void:
 	if doc == null or hit.is_empty():
 		return
 	doc.push_undo()
-	var t := str(hit.get("type", ""))
 	var idx := int(hit.get("index", 0))
-	match t:
+	match str(hit.get("type", "")):
 		"spawn": doc.has_spawn = false
 		"goal": doc.has_goal = false
 		"food":
-			if idx >= 0 and idx < doc.foods.size(): doc.foods.remove_at(idx)
+			if idx < doc.foods.size(): doc.foods.remove_at(idx)
 		"mech":
-			if idx >= 0 and idx < doc.mechanisms.size(): doc.mechanisms.remove_at(idx)
+			if idx < doc.mechanisms.size(): doc.mechanisms.remove_at(idx)
 		"a1":
-			if idx >= 0 and idx < doc.triggered_blooms.size(): doc.triggered_blooms.remove_at(idx)
+			if idx < doc.triggered_blooms.size(): doc.triggered_blooms.remove_at(idx)
 		"key":
-			if idx >= 0 and idx < doc.keys.size(): doc.keys.remove_at(idx)
+			if idx < doc.keys.size(): doc.keys.remove_at(idx)
 		"door":
-			if idx >= 0 and idx < doc.doors.size(): doc.doors.remove_at(idx)
+			if idx < doc.doors.size(): doc.doors.remove_at(idx)
 	selected = {}
-	selection_changed.emit(selected)
-	doc_modified.emit()
-	queue_redraw()
+	_notify_change(true)
 
 
 func _apply_brush(cell: Vector2i, erase: bool) -> void:
@@ -284,36 +378,33 @@ func _apply_brush(cell: Vector2i, erase: bool) -> void:
 	match tool_mode:
 		ToolMode.GROUND:
 			if erase:
-				doc.ground.erase(cell)
-				doc.obstacles.erase(cell)
-				doc.wilting.erase(cell)
+				doc.ground.erase(cell); doc.obstacles.erase(cell); doc.wilting.erase(cell)
+				_ground.erase_cell(cell); _obstacles.erase_cell(cell); _wilting.erase_cell(cell)
 			else:
-				doc.ground[cell] = true
+				doc.ground[cell] = true; _ground.set_cell(cell, 0, Vector2i.ZERO)
 		ToolMode.OBSTACLE:
 			if erase:
-				doc.obstacles.erase(cell)
+				doc.obstacles.erase(cell); _obstacles.erase_cell(cell)
 			else:
-				doc.ground[cell] = true
-				doc.obstacles[cell] = true
+				doc.ground[cell] = true; doc.obstacles[cell] = true
+				_ground.set_cell(cell, 0, Vector2i.ZERO); _obstacles.set_cell(cell, 0, Vector2i.ZERO)
 		ToolMode.WILTING:
 			if erase:
-				doc.wilting.erase(cell)
+				doc.wilting.erase(cell); _wilting.erase_cell(cell)
 			else:
-				doc.ground[cell] = true
-				doc.wilting[cell] = true
+				doc.ground[cell] = true; doc.wilting[cell] = true
+				_ground.set_cell(cell, 0, Vector2i.ZERO); _wilting.set_cell(cell, 0, Vector2i.ZERO)
 	doc_modified.emit()
-	queue_redraw()
+	_sync_overlay()
 
 
 func _drag_selected_to(cell: Vector2i) -> void:
 	if selected.is_empty():
 		return
 	if not _drag_undo_pushed:
-		doc.push_undo()
-		_drag_undo_pushed = true
-	var t := str(selected["type"])
+		doc.push_undo(); _drag_undo_pushed = true
 	var idx := int(selected["index"])
-	match t:
+	match str(selected["type"]):
 		"spawn": doc.spawn_cell = cell
 		"goal": doc.goal_cell = cell
 		"food":
@@ -322,16 +413,19 @@ func _drag_selected_to(cell: Vector2i) -> void:
 			if idx < doc.mechanisms.size(): doc.mechanisms[idx]["cell"] = cell
 		"a1":
 			if idx < doc.triggered_blooms.size():
-				if str(selected.get("part", "target")) == "pad":
-					doc.triggered_blooms[idx]["pad_cell"] = cell
-				else:
-					doc.triggered_blooms[idx]["target_cell"] = cell
+				doc.triggered_blooms[idx]["pad_cell" if str(selected.get("part", "target")) == "pad" else "target_cell"] = cell
 		"key":
 			if idx < doc.keys.size(): doc.keys[idx]["cell"] = cell
 		"door":
 			if idx < doc.doors.size(): doc.doors[idx]["cell"] = cell
 	doc.ground[cell] = true
-	selection_changed.emit(selected)
+	_notify_change(true)
+
+
+func _notify_change(emit_sel: bool) -> void:
+	sync_world()
+	if emit_sel:
+		selection_changed.emit(selected)
 	doc_modified.emit()
 
 
@@ -341,148 +435,14 @@ func _hit_entity(cell: Vector2i) -> Dictionary:
 	if doc.has_goal and doc.goal_cell == cell:
 		return {"type": "goal", "index": 0}
 	for i in range(doc.doors.size()):
-		if doc.doors[i]["cell"] == cell:
-			return {"type": "door", "index": i}
+		if doc.doors[i]["cell"] == cell: return {"type": "door", "index": i}
 	for i in range(doc.keys.size()):
-		if doc.keys[i]["cell"] == cell:
-			return {"type": "key", "index": i}
+		if doc.keys[i]["cell"] == cell: return {"type": "key", "index": i}
 	for i in range(doc.triggered_blooms.size()):
-		if doc.triggered_blooms[i]["pad_cell"] == cell:
-			return {"type": "a1", "index": i, "part": "pad"}
-		if doc.triggered_blooms[i]["target_cell"] == cell:
-			return {"type": "a1", "index": i, "part": "target"}
+		if doc.triggered_blooms[i]["pad_cell"] == cell: return {"type": "a1", "index": i, "part": "pad"}
+		if doc.triggered_blooms[i]["target_cell"] == cell: return {"type": "a1", "index": i, "part": "target"}
 	for i in range(doc.mechanisms.size()):
-		if doc.mechanisms[i]["cell"] == cell:
-			return {"type": "mech", "index": i}
+		if doc.mechanisms[i]["cell"] == cell: return {"type": "mech", "index": i}
 	for i in range(doc.foods.size()):
-		if doc.foods[i] == cell:
-			return {"type": "food", "index": i}
+		if doc.foods[i] == cell: return {"type": "food", "index": i}
 	return {}
-
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG_COL, true)
-	if doc == null:
-		return
-	var step := CELL_PX * _zoom
-	# Background reference grid
-	var min_x := int(floor(-_pan.x / step)) - 1
-	var max_x := int(ceil((size.x - _pan.x) / step)) + 1
-	var min_y := int(floor(-_pan.y / step)) - 1
-	var max_y := int(ceil((size.y - _pan.y) / step)) + 1
-	for x in range(min_x, max_x + 1):
-		var px := _pan.x + float(x) * step
-		draw_line(Vector2(px, 0.0), Vector2(px, size.y), GRID_COL, 1.0)
-	for y in range(min_y, max_y + 1):
-		var py := _pan.y + float(y) * step
-		draw_line(Vector2(0.0, py), Vector2(size.x, py), GRID_COL, 1.0)
-
-	# 1. Ground, Obstacles, Wilting tiles
-	for k: Variant in doc.ground.keys():
-		var r := _cell_rect(k as Vector2i)
-		draw_rect(r, GROUND_COL, true)
-		draw_rect(r, GROUND_LINE, false, 1.2)
-	for k: Variant in doc.obstacles.keys():
-		var r := _cell_rect(k as Vector2i)
-		draw_rect(r, OBS_COL, true)
-		draw_line(r.position + Vector2(3, r.size.y - 3), r.end - Vector2(3, 3) - Vector2(0, r.size.y - 6), OBS_HATCH, 2.0)
-		draw_line(r.position + Vector2(r.size.x * 0.45, 3), r.position + Vector2(3, r.size.y * 0.45), OBS_HATCH, 2.0)
-		draw_line(r.end - Vector2(r.size.x * 0.45, 3), r.end - Vector2(3, r.size.y * 0.45), OBS_HATCH, 2.0)
-		draw_rect(r, Color("#232A31"), false, 2.0)
-	var font := ThemeDB.fallback_font
-	for k: Variant in doc.wilting.keys():
-		var r := _cell_rect(k as Vector2i).grow(-2.5 * _zoom)
-		draw_rect(r, WILT_COL, true)
-		draw_rect(r, Color("#8D7B5E"), false, 2.0)
-		if font != null:
-			draw_string(font, r.position + Vector2(0, r.size.y * 0.68), "B", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(clampf(18.0 * _zoom, 10.0, 24.0)), Color("#5A4E3B"))
-
-	# 2. A1 links & previews
-	for i in range(doc.triggered_blooms.size()):
-		var tb: Dictionary = doc.triggered_blooms[i]
-		var pc: Color = tb.get("pair_color", Color(0.95, 0.56, 0.32))
-		var p_pos := _cell_center(tb["pad_cell"])
-		var t_pos := _cell_center(tb["target_cell"])
-		draw_dashed_line(p_pos, t_pos, Color(pc.r, pc.g, pc.b, 0.85), 2.5, 8.0)
-		if not selected.is_empty() and str(selected["type"]) == "a1" and int(selected["index"]) == i:
-			var lv := int(tb.get("bloom_level", 1))
-			for dy in range(-lv, lv + 1):
-				for dx in range(-lv, lv + 1):
-					if absi(dx) + absi(dy) <= lv:
-						var mr := _cell_rect((tb["target_cell"] as Vector2i) + Vector2i(dx, dy)).grow(-2)
-						draw_rect(mr, Color(pc.r, pc.g, pc.b, 0.16), true)
-		draw_circle(p_pos, step * 0.28, Color("#28302E"))
-		draw_circle(p_pos, step * 0.22, pc)
-		draw_circle(t_pos, step * 0.34, Color("#28302E"))
-		draw_circle(t_pos, step * 0.27, pc)
-		if font != null:
-			draw_string(font, t_pos + Vector2(-step * 0.3, 5), "A%d" % int(tb.get("bloom_level", 1)), HORIZONTAL_ALIGNMENT_CENTER, step * 0.6, int(clampf(13.0 * _zoom, 9.0, 18.0)), Color.WHITE)
-
-	# 2.5 Optimal solver route overlay (drawn under S/E/+L icons so text stays razor-sharp)
-	if not solver_route.is_empty() and doc.has_spawn:
-		var pts := PackedVector2Array()
-		var cur := doc.spawn_cell
-		pts.append(_cell_center(cur))
-		for i in range(solver_route.length()):
-			match solver_route.substr(i, 1):
-				"A": cur += Vector2i.LEFT
-				"D": cur += Vector2i.RIGHT
-				"W": cur += Vector2i.UP
-				"S": cur += Vector2i.DOWN
-			pts.append(_cell_center(cur))
-		if pts.size() >= 2:
-			draw_polyline(pts, Color(0.08, 0.22, 0.26, 0.80), 7.0 * _zoom, true)
-			draw_polyline(pts, Color(0.27, 0.85, 0.91, 0.95), 3.6 * _zoom, true)
-
-	# 3. Entities
-	var fs := int(clampf(18.0 * _zoom, 10.0, 26.0))
-	for fc: Vector2i in doc.foods:
-		var cp := _cell_center(fc)
-		draw_circle(cp, step * 0.26, Color("#28302E"))
-		draw_circle(cp, step * 0.21, Color("#45D8E8"))
-		if font != null:
-			draw_string(font, cp + Vector2(-step * 0.3, fs * 0.35), "+L", HORIZONTAL_ALIGNMENT_CENTER, step * 0.6, int(fs * 0.72), Color("#1A2220"))
-	for i in range(doc.mechanisms.size()):
-		var md: Dictionary = doc.mechanisms[i]
-		var mc: Vector2i = md["cell"]
-		var cp := _cell_center(mc)
-		var lv := int(md.get("initial_level", 0))
-		var poly := PackedVector2Array([cp + Vector2(0, -step * 0.36), cp + Vector2(step * 0.36, 0), cp + Vector2(0, step * 0.36), cp + Vector2(-step * 0.36, 0)])
-		draw_colored_polygon(poly, Color("#F0928E") if lv >= 0 else Color("#5F8DC7"))
-		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]]), Color("#28302E"), 2.5)
-		if font != null:
-			draw_string(font, cp + Vector2(-step * 0.35, fs * 0.34), str(lv), HORIZONTAL_ALIGNMENT_CENTER, step * 0.7, int(fs * 0.85), Color("#1D2220"))
-	for kd: Dictionary in doc.keys:
-		var col: Color = kd["custom_color"] if (kd["custom_color"] as Color).a > 0.0 else KeyEntity.color_for_key_id(int(kd["key_id"]))
-		var cp := _cell_center(kd["cell"])
-		draw_circle(cp, step * 0.27, Color("#28302E"))
-		draw_circle(cp, step * 0.21, col)
-		if font != null:
-			draw_string(font, cp + Vector2(-step * 0.3, fs * 0.34), "K%d" % int(kd["key_id"]), HORIZONTAL_ALIGNMENT_CENTER, step * 0.6, int(fs * 0.68), Color("#141818"))
-	for dd: Dictionary in doc.doors:
-		var col: Color = dd["custom_color"] if (dd["custom_color"] as Color).a > 0.0 else KeyEntity.color_for_key_id(int(dd["key_id"]))
-		var r := _cell_rect(dd["cell"]).grow(-4.0 * _zoom)
-		draw_rect(r, col.darkened(0.45), true)
-		draw_rect(r, col, false, 3.0)
-		if font != null:
-			var rq := int(dd["required_count"])
-			var lb := "D%d:%s" % [int(dd["key_id"]), "ALL" if rq == 0 else str(rq)]
-			draw_string(font, r.position + Vector2(0, r.size.y * 0.65), lb, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(clampf(11.0 * _zoom, 8.0, 15.0)), Color.WHITE)
-	if doc.has_spawn:
-		var r := _cell_rect(doc.spawn_cell).grow(-5.0 * _zoom)
-		draw_rect(r, Color("#28302E"), true)
-		draw_rect(r, Color("#45D8E8"), false, 3.0)
-		if font != null:
-			draw_string(font, r.position + Vector2(0, r.size.y * 0.72), "S", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, Color("#45D8E8"))
-	if doc.has_goal:
-		var cp := _cell_center(doc.goal_cell)
-		draw_circle(cp, step * 0.36, Color("#45D8E8"))
-		draw_circle(cp, step * 0.22, Color("#D95536"))
-		if font != null:
-			draw_string(font, cp + Vector2(-step * 0.3, fs * 0.34), "E", HORIZONTAL_ALIGNMENT_CENTER, step * 0.6, fs, Color.WHITE)
-
-	# 5. Pending A1 preview & hover cursor
-	if _pending_a1_pad.x != -9999:
-		draw_dashed_line(_cell_center(_pending_a1_pad), _cell_center(_hover_cell), Color("#F29E5F"), 2.5, 6.0)
-	if _hover_cell.x != -9999:
-		draw_rect(_cell_rect(_hover_cell), Color("#F29E5F"), false, 2.0)

@@ -1,6 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://tools/editor/LevelEditor.gd" id="1_editor"]
+[ext_resource type="Script" path="res://tools/editor/EditorCanvas2D.gd" id="2_canvas"]
+[ext_resource type="Script" path="res://tools/editor/EditorOverlayDraw.gd" id="3_overlay"]
+[ext_resource type="TileSet" uid="uid://edgroundbp001" path="res://Art/Editor/EditorGround.tres" id="4_ground"]
+[ext_resource type="TileSet" uid="uid://edobstacbp001" path="res://Art/Editor/EditorObstacle.tres" id="5_obs"]
+[ext_resource type="TileSet" uid="uid://edwiltngbp001" path="res://Art/Editor/EditorWilting.tres" id="6_wilt"]
 
 [node name="LevelEditor" type="Control"]
 layout_mode = 3
@@ -10,3 +15,778 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_editor")
+
+[node name="Bg" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.094, 0.114, 0.137, 1)
+
+[node name="MainVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 4
+
+[node name="TopBar" type="HBoxContainer" parent="MainVBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnNew" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "新建"
+
+[node name="BtnOpen" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "打开"
+
+[node name="BtnSave" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "保存"
+
+[node name="BtnSaveAs" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "另存为"
+
+[node name="Sep1" type="VSeparator" parent="MainVBox/TopBar"]
+layout_mode = 2
+
+[node name="BtnUndo" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "撤销"
+
+[node name="BtnRedo" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "重做"
+
+[node name="BtnFit" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "居中"
+
+[node name="Sep2" type="VSeparator" parent="MainVBox/TopBar"]
+layout_mode = 2
+
+[node name="BtnPreview3D" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+toggle_mode = true
+text = "3D 预览"
+
+[node name="BtnSolve" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "一键求解"
+
+[node name="BtnPlaytest" type="Button" parent="MainVBox/TopBar"]
+layout_mode = 2
+text = "试玩本关"
+
+[node name="Sep3" type="VSeparator" parent="MainVBox/TopBar"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="MainVBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.918, 0.894, 0.839, 1)
+text = "  关卡编辑器"
+
+[node name="BodyHBox" type="HBoxContainer" parent="MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="LeftPanel" type="PanelContainer" parent="MainVBox/BodyHBox"]
+custom_minimum_size = Vector2(154, 0)
+layout_mode = 2
+
+[node name="ToolVBox" type="VBoxContainer" parent="MainVBox/BodyHBox/LeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ToolHeader" type="Label" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+text = "画笔与实体"
+horizontal_alignment = 1
+
+[node name="BtnTool0" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "1 选择 / 拖拽"
+alignment = 0
+
+[node name="BtnTool1" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "2 地板"
+alignment = 0
+
+[node name="BtnTool2" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "3 障碍"
+alignment = 0
+
+[node name="BtnTool3" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "4 凋谢花 B"
+alignment = 0
+
+[node name="BtnTool4" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "5 出生点 S"
+alignment = 0
+
+[node name="BtnTool5" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "6 终点 E"
+alignment = 0
+
+[node name="BtnTool6" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "7 花瓣 +L"
+alignment = 0
+
+[node name="BtnTool7" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "8 粉花核心"
+alignment = 0
+
+[node name="BtnTool8" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "9 触发对 A1"
+alignment = 0
+
+[node name="BtnTool9" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "0 钥匙 K"
+alignment = 0
+
+[node name="BtnTool10" type="Button" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+toggle_mode = true
+text = "- 门 D"
+alignment = 0
+
+[node name="SepKey" type="HSeparator" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+
+[node name="KeyIdLabel" type="Label" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+text = "当前 Key ID:"
+
+[node name="SpinKeyId" type="SpinBox" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+max_value = 99.0
+
+[node name="ShortcutTip" type="Label" parent="MainVBox/BodyHBox/LeftPanel/ToolVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.604, 0.651, 0.678, 1)
+theme_override_font_sizes/font_size = 12
+text = "左键涂/放/拖
+右键擦/删
+中键/空格平移
+滚轮缩放"
+
+[node name="CenterStage" type="Control" parent="MainVBox/BodyHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="BlueprintViewportContainer" type="SubViewportContainer" parent="MainVBox/BodyHBox/CenterStage"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 1
+stretch = true
+script = ExtResource("2_canvas")
+
+[node name="BlueprintViewport" type="SubViewport" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer"]
+handle_input_locally = false
+size = Vector2i(798, 646)
+render_target_update_mode = 4
+
+[node name="BgLayer" type="CanvasLayer" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
+layer = -10
+
+[node name="CanvasBg" type="ColorRect" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport/BgLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.118, 0.141, 0.169, 1)
+
+[node name="BlueprintCam" type="Camera2D" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
+position = Vector2(480, 336)
+zoom = Vector2(0.55, 0.55)
+
+[node name="PreviewWorld" type="Node2D" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
+
+[node name="Ground" type="TileMapLayer" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport/PreviewWorld"]
+tile_set = ExtResource("4_ground")
+
+[node name="Obstacles" type="TileMapLayer" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport/PreviewWorld"]
+tile_set = ExtResource("5_obs")
+
+[node name="WiltingBlooms" type="TileMapLayer" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport/PreviewWorld"]
+tile_set = ExtResource("6_wilt")
+
+[node name="EntityRoot" type="Node2D" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport/PreviewWorld"]
+
+[node name="RouteLayer" type="Node2D" parent="MainVBox/BodyHBox/CenterStage/BlueprintViewportContainer/BlueprintViewport"]
+z_index = 1
+script = ExtResource("3_overlay")
+
+[node name="Preview3DContainer" type="SubViewportContainer" parent="MainVBox/BodyHBox/CenterStage"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="Preview3DViewport" type="SubViewport" parent="MainVBox/BodyHBox/CenterStage/Preview3DContainer"]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(798, 646)
+render_target_update_mode = 4
+
+[node name="RightPanel" type="PanelContainer" parent="MainVBox/BodyHBox"]
+custom_minimum_size = Vector2(316, 0)
+layout_mode = 2
+
+[node name="InspectorScroll" type="ScrollContainer" parent="MainVBox/BodyHBox/RightPanel"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="InspectorVBox" type="VBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="EntityHeader" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+text = "── 选中实体属性 ──"
+horizontal_alignment = 1
+
+[node name="EntityEmptyLabel" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.557, 0.604, 0.627, 1)
+text = "未选中实体（按 1 选择/拖拽）"
+
+[node name="EntityInfoLabel" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.863, 0.89, 0.902, 1)
+
+[node name="MechPropsBox" type="VBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+
+[node name="RowInitLevel" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/MechPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/MechPropsBox/RowInitLevel"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "initial_level (-10..4)"
+
+[node name="SpinMechInitLevel" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/MechPropsBox/RowInitLevel"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = -10.0
+max_value = 4.0
+
+[node name="A1PropsBox" type="VBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+
+[node name="RowA1Level" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox/RowA1Level"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "bloom_level (0..4)"
+
+[node name="SpinA1Level" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox/RowA1Level"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 4.0
+
+[node name="RowA1Color" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox/RowA1Color"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "pair_color"
+
+[node name="ColorA1" type="ColorPickerButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/A1PropsBox/RowA1Color"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.95, 0.56, 0.32, 1)
+edit_alpha = false
+
+[node name="KeyPropsBox" type="VBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+
+[node name="RowKeyId" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox/RowKeyId"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "key_id"
+
+[node name="SpinEntKeyId" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox/RowKeyId"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 999.0
+
+[node name="RowKeyColor" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox/RowKeyColor"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "custom_color"
+
+[node name="ColorKey" type="ColorPickerButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/KeyPropsBox/RowKeyColor"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0, 0, 0, 0)
+
+[node name="DoorPropsBox" type="VBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+
+[node name="RowDoorKeyId" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorKeyId"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "key_id"
+
+[node name="SpinDoorKeyId" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorKeyId"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 999.0
+
+[node name="RowDoorReq" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorReq"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "required (0=ALL)"
+
+[node name="SpinDoorReq" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorReq"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 999.0
+value = 1.0
+
+[node name="RowDoorColor" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorColor"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "custom_color"
+
+[node name="ColorDoor" type="ColorPickerButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/DoorPropsBox/RowDoorColor"]
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0, 0, 0, 0)
+
+[node name="BtnDeleteEntity" type="Button" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+visible = false
+layout_mode = 2
+text = "删除此实体"
+
+[node name="SepLevel" type="HSeparator" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="LevelHeader" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+text = "── 关卡检查器（全字段） ──"
+horizontal_alignment = 1
+
+[node name="RowLevelId" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowLevelId"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "关卡编号 level_id"
+
+[node name="SpinLevelId" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowLevelId"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 999.0
+value = 1.0
+
+[node name="RowLevelName" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowLevelName"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "关卡名 level_name"
+
+[node name="LineLevelName" type="LineEdit" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowLevelName"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowFileSlug" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowFileSlug"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "文件名后缀"
+
+[node name="LineFileSlug" type="LineEdit" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowFileSlug"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowMapW" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMapW"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "默认宽 map_size.x"
+
+[node name="SpinMapW" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMapW"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 64.0
+value = 10.0
+
+[node name="RowMapH" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMapH"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "默认高 map_size.y"
+
+[node name="SpinMapH" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMapH"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 64.0
+value = 7.0
+
+[node name="RowActId" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowActId"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "幕次 act_id (1-4)"
+
+[node name="SpinActId" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowActId"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 4.0
+value = 1.0
+
+[node name="RowSceneTheme" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowSceneTheme"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "子场景 scene_theme"
+
+[node name="OptSceneTheme" type="OptionButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowSceneTheme"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowNodeRole" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowNodeRole"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "节点角色 node_role"
+
+[node name="OptNodeRole" type="OptionButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowNodeRole"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowPrereq" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowPrereq"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "前置关 ID(逗号分隔)"
+
+[node name="LinePrereq" type="LineEdit" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowPrereq"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowDecorSeed" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowDecorSeed"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "装饰种子 decor_seed"
+
+[node name="LineDecorSeed" type="LineEdit" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowDecorSeed"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SepOverride" type="HSeparator" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="OverrideHeader" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+text = "本关数值覆盖 (0=全局默认)"
+horizontal_alignment = 1
+
+[node name="RowInitLen" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowInitLen"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "初始身长 L"
+
+[node name="SpinInitLen" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowInitLen"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 200.0
+
+[node name="RowFoodGain" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowFoodGain"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "花瓣增身 ΔL"
+
+[node name="SpinFoodGain" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowFoodGain"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 50.0
+
+[node name="RowMechCap" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMechCap"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "机关最高阶"
+
+[node name="SpinMechCap" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowMechCap"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 4.0
+
+[node name="RowGrowthIv" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowGrowthIv"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "生长步数间隔"
+
+[node name="SpinGrowthIv" type="SpinBox" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowGrowthIv"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 99.0
+
+[node name="SepStory" type="HSeparator" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="StoryHeader" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+text = "剧情脚本（留空=不播）"
+horizontal_alignment = 1
+
+[node name="RowStoryStart" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryStart"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "开场 story_start"
+
+[node name="OptStoryStart" type="OptionButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryStart"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowStoryWin" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryWin"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "胜利 story_win"
+
+[node name="OptStoryWin" type="OptionButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryWin"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowStoryFail" type="HBoxContainer" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryFail"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+text = "失败 story_fail"
+
+[node name="OptStoryFail" type="OptionButton" parent="MainVBox/BodyHBox/RightPanel/InspectorScroll/InspectorVBox/RowStoryFail"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatusLabel" type="Label" parent="MainVBox"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.788, 0.831, 0.847, 1)
+text = "  就绪"
+
+[node name="PlaytestLayer" type="CanvasLayer" parent="."]
+layer = 30
+visible = false
+
+[node name="BtnBackFromPlaytest" type="Button" parent="PlaytestLayer"]
+offset_left = 20.0
+offset_top = 74.0
+offset_right = 178.0
+offset_bottom = 110.0
+text = "返回编辑器 (Esc)"
+
+[node name="OpenLevelDialog" type="AcceptDialog" parent="."]
+title = "打开现有手工关卡"
+size = Vector2i(420, 380)
+
+[node name="OpenLevelList" type="ItemList" parent="OpenLevelDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 412.0
+offset_bottom = 331.0
+
+[node name="MetaDialog" type="ConfirmationDialog" parent="."]
+title = "关卡信息与保存路径"
+size = Vector2i(440, 340)
+
+[node name="MetaVBox" type="VBoxContainer" parent="MetaDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 432.0
+offset_bottom = 291.0
+theme_override_constants/separation = 6
+
+[node name="RowMetaId" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaId"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "关卡编号（推荐下一关）"
+
+[node name="SpinMetaId" type="SpinBox" parent="MetaDialog/MetaVBox/RowMetaId"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 999.0
+value = 1.0
+
+[node name="RowMetaName" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaName"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "关卡显示名"
+
+[node name="LineMetaName" type="LineEdit" parent="MetaDialog/MetaVBox/RowMetaName"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowMetaSlug" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaSlug"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "英文文件名后缀"
+
+[node name="LineMetaSlug" type="LineEdit" parent="MetaDialog/MetaVBox/RowMetaSlug"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowMetaAct" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaAct"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "所属幕次 act_id (1-4)"
+
+[node name="SpinMetaAct" type="SpinBox" parent="MetaDialog/MetaVBox/RowMetaAct"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 4.0
+value = 1.0
+
+[node name="RowMetaTheme" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaTheme"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "子场景 scene_theme"
+
+[node name="OptMetaTheme" type="OptionButton" parent="MetaDialog/MetaVBox/RowMetaTheme"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RowMetaRole" type="HBoxContainer" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="MetaDialog/MetaVBox/RowMetaRole"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "节点角色 node_role"
+
+[node name="OptMetaRole" type="OptionButton" parent="MetaDialog/MetaVBox/RowMetaRole"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MetaPreviewLabel" type="Label" parent="MetaDialog/MetaVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.271, 0.847, 0.91, 1)
+text = "保存路径："
