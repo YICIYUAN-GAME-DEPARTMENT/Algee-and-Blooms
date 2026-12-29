@@ -53,6 +53,13 @@ public static partial class FlowerEvolutionGenerator
     {
         var walkable = BuildWalkableSet(spec);
         var mechSet = new HashSet<Cell>(spec.MechCenters);
+        foreach (Cell b in spec.WiltingCells) mechSet.Add(b);
+        foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms)
+        {
+            if (tb != null) mechSet.Add(tb.Trigger);
+        }
+        foreach (KeySpec k in spec.Keys) mechSet.Add(k.Cell);
+        foreach (DoorSpec d in spec.Doors) mechSet.Add(d.Cell);
         var foodSet = new HashSet<Cell>(spec.Foods);
 
         int op = rng.NextInt(100);
@@ -183,6 +190,13 @@ public static partial class FlowerEvolutionGenerator
         {
             protectedCells.Add(mc);
         }
+        foreach (Cell b in spec.WiltingCells) protectedCells.Add(b);
+        foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms)
+        {
+            if (tb != null) protectedCells.Add(tb.Trigger);
+        }
+        foreach (KeySpec k in spec.Keys) protectedCells.Add(k.Cell);
+        foreach (DoorSpec d in spec.Doors) protectedCells.Add(d.Cell);
 
         bool tryAdd = walkable.Count > MinWalkableCells && rng.NextInt(100) < 52;
         if (tryAdd)
@@ -302,6 +316,13 @@ public static partial class FlowerEvolutionGenerator
         {
             blocked.Add(mc);
         }
+        foreach (Cell b in spec.WiltingCells) blocked.Add(b);
+        foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms)
+        {
+            if (tb != null) blocked.Add(tb.Trigger);
+        }
+        foreach (KeySpec k in spec.Keys) blocked.Add(k.Cell);
+        foreach (DoorSpec d in spec.Doors) blocked.Add(d.Cell);
 
         bool moveSpawn = rng.NextInt(2) == 0;
         Cell origin = moveSpawn ? spec.Spawn : spec.Goal;

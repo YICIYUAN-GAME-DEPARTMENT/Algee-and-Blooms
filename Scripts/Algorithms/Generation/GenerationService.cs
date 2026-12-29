@@ -29,8 +29,8 @@ namespace Growth.Algorithms.Generation;
 /// </remarks>
 public partial class GenerationService : RefCounted
 {
-    // v30：反刷分演化（4 路贪心代理 + 紧参数上限 + 14 关真机校准分）；旧缓存失效。
-    public const int GeneratorVersion = 30;
+    // v32：接入 Act 3 机关 A1（踩踏绽放）、Act 4 机关 C（钥匙门）与 Act 0 自由随机递进混搭；旧缓存失效。
+    public const int GeneratorVersion = 32;
     private const string DefaultCacheDir = "user://generated";
 
     /// <summary>GDScript 侧读取生成器版本（BuildInfo / 遥测）。</summary>
@@ -49,6 +49,7 @@ public partial class GenerationService : RefCounted
     private string _tier = "normal";
     private string _budgetTier = "background";
     private int _levelIndex;
+    private int _actId = 1;
     private ObstacleModel _obstacleModel = ObstacleModel.PoissonCluster;
     private GeneratorModel _generatorModel = GeneratorModel.RouteFirst;
     private GeneratorModel _effectiveModel = GeneratorModel.RouteFirst;
@@ -149,6 +150,13 @@ public partial class GenerationService : RefCounted
         _levelIndex = index;
     }
 
+    /// <summary>设置当前章节号（0=自由随机全混搭，1=基础花，2..4=对应幕次递增混搭）。</summary>
+    public int SetActId(int actId)
+    {
+        _actId = Math.Clamp(actId, 0, 4);
+        return _actId;
+    }
+
     /// <summary>
     /// 显式开启 / 关闭后置重型诊断（评分 v3 交互特征 + V6 证书）。
     /// 只影响诊断字段（features 的 ix_* / certificate / solution_analysis / v6_* 指标），
@@ -205,16 +213,17 @@ public partial class GenerationService : RefCounted
         return (effective, sourceKey);
     }
 
-    private string CacheTierFor(string tier, GeneratorModel effectiveModel, string source)
+    private string CacheTierFor(string tier, GeneratorModel effectiveModel, string source, int actId = 1)
     {
         string safeTier = string.IsNullOrEmpty(tier) ? "normal" : tier;
         string suffix = string.IsNullOrEmpty(source) ? "" : "-" + source;
-        return safeTier + "-" + ModelKey() + "-" + GenKeyFor(effectiveModel) + suffix;
+        string actSuffix = actId == 1 ? "" : "-act" + actId;
+        return safeTier + "-" + ModelKey() + "-" + GenKeyFor(effectiveModel) + suffix + actSuffix;
     }
 
     private string CacheTier()
     {
-        return CacheTierFor(_tier, _effectiveModel, _source);
+        return CacheTierFor(_tier, _effectiveModel, _source, _actId);
     }
 
     public bool Done()

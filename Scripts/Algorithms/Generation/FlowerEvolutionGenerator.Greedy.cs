@@ -58,11 +58,15 @@ public static partial class FlowerEvolutionGenerator
         Array.Fill(branchNextIdx, -1);
 
         bool avoidFlowers = policy == GreedyPolicy.AvoidFlowers;
+        bool lowTurnNoCut = policy == GreedyPolicy.LowTurnNoCut;
+        bool lowTurnOuter = policy == GreedyPolicy.LowTurnOuter;
         int nextG = state.GrowthCount + 1;
+        Cell head = trail[k - 1];
+        Cell prevDir = k >= 2 ? head - trail[k - 2] : Cell.Zero;
 
         revCost[targetIdx] = 0;
         revSteps[targetIdx] = 0;
-        if (avoidFlowers)
+        if (avoidFlowers || lowTurnOuter)
         {
             var pq = new PriorityQueue<int, int>();
             pq.Enqueue(targetIdx, 0);
@@ -92,16 +96,37 @@ public static partial class FlowerEvolutionGenerator
                     }
                     int edgeW = 1;
                     Cell nc = new(nx + ox, ny + oy);
-                    if (!nc.Equals(spec.Spawn) && !nc.Equals(spec.Goal)
+                    if (avoidFlowers
+                        && !nc.Equals(spec.Spawn) && !nc.Equals(spec.Goal)
                         && state.CoverSteps.TryGetValue(nc, out int cs) && cs <= nextG)
                     {
                         edgeW = 4;
+                    }
+                    else if (lowTurnOuter && !prevDir.Equals(Cell.Zero) && trailIdxArr[ni] != k - 1)
+                    {
+                        // 对靠近内侧格加小代价，偏向延续外围平滑长走廊
+                        if (nx == 0 || nx == w - 1 || ny == 0 || ny == h - 1)
+                        {
+                            edgeW = 1;
+                        }
+                        else
+                        {
+                            edgeW = 2;
+                        }
                     }
                     int nCost = curCost + edgeW;
                     int nSteps = curSteps + 1;
                     int tb = trailIdxArr[ni];
                     if (tb >= 0)
                     {
+                        if (lowTurnOuter && tb == k - 1 && !prevDir.Equals(Cell.Zero))
+                        {
+                            Cell firstStep = new(cx + ox - head.X, cy + oy - head.Y);
+                            if (!firstStep.Equals(prevDir))
+                            {
+                                nCost += 2;
+                            }
+                        }
                         if (nCost < branchCost[tb])
                         {
                             branchCost[tb] = nCost;
@@ -165,10 +190,44 @@ public static partial class FlowerEvolutionGenerator
             }
         }
 
+        // LowTurnNoCut：只允许从头部前进且优先延续当前朝向（最小转弯，禁止截断）
+        if (lowTurnNoCut)
+        {
+            int bestNoCutCost = int.MaxValue;
+            Cell bestNoCutDir = Cell.Zero;
+            for (int d = 0; d < 4; d++)
+            {
+                Cell dir = Dirs4[d];
+                Cell nc = head + dir;
+                int nx = nc.X - ox;
+                int ny = nc.Y - oy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h)
+                {
+                    continue;
+                }
+                int ni = ny * w + nx;
+                if (blockedArr[ni] || trailIdxArr[ni] >= 0 || revSteps[ni] < 0)
+                {
+                    continue;
+                }
+                if (k + 1 + revSteps[ni] > maxLen)
+                {
+                    continue;
+                }
+                int turnPenalty = (!prevDir.Equals(Cell.Zero) && !dir.Equals(prevDir)) ? 3 : 0;
+                int total = revSteps[ni] + turnPenalty;
+                if (total < bestNoCutCost)
+                {
+                    bestNoCutCost = total;
+                    bestNoCutDir = dir;
+                }
+            }
+            return bestNoCutDir;
+        }
+
         // 在所有满足身长上限 (b + 1) + branchSteps[b] <= maxLen 的分支点里选总代价最小者
         int bestTotal = int.MaxValue;
         Cell bestDir = Cell.Zero;
-        Cell head = trail[k - 1];
 
         for (int b = k - 1; b >= 0; b--)
         {
@@ -199,7 +258,8 @@ public static partial class FlowerEvolutionGenerator
                     }
                 }
                 int retractSteps = 1 + (cutIdx - b);
-                int total = retractSteps + branchCost[b];
+                int cutPenalty = lowTurnOuter ? 6 : 0;
+                int total = retractSteps + branchCost[b] + cutPenalty;
                 if (total < bestTotal)
                 {
                     bestTotal = total;
@@ -208,7 +268,7 @@ public static partial class FlowerEvolutionGenerator
             }
         }
 
-        if (!bestDir.Equals(Cell.Zero))
+        if (!bestDir.Equals(Cell.Zero) || lowTurnNoCut)
         {
             return bestDir;
         }

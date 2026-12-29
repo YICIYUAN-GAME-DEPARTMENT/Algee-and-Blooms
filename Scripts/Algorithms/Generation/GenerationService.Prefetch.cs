@@ -18,8 +18,9 @@ public partial class GenerationService : RefCounted
     public bool Prefetch(long seed, string tier, int levelIndex)
     {
         string safeTier = string.IsNullOrEmpty(tier) ? "normal" : tier;
+        int actId = _actId;
         (GeneratorModel effectiveModel, string source) = ResolveModel(seed, levelIndex, safeTier);
-        string cacheTier = CacheTierFor(safeTier, effectiveModel, source);
+        string cacheTier = CacheTierFor(safeTier, effectiveModel, source, actId);
         if (_cache != null && _cache.TryGet(seed, cacheTier, GeneratorVersion, out _))
         {
             return true;
@@ -58,7 +59,7 @@ public partial class GenerationService : RefCounted
             _prefetchError = "";
             _prefetchAdopted = false;
             _prefetchWorker = new System.Threading.Thread(() => RunPrefetchWorker(
-                seed, safeTier, levelIndex, cacheTier, obstacleModel, effectiveModel,
+                seed, safeTier, levelIndex, actId, cacheTier, obstacleModel, effectiveModel,
                 source, obstacleModelKey, generatorModelKey, cache, token, diagnostics))
             {
                 IsBackground = true,
@@ -144,6 +145,7 @@ public partial class GenerationService : RefCounted
         long seed,
         string tier,
         int levelIndex,
+        int actId,
         string cacheTier,
         ObstacleModel obstacleModel,
         GeneratorModel effectiveModel,
@@ -169,6 +171,7 @@ public partial class GenerationService : RefCounted
                 GeneratorModel = effectiveModel,
                 GenerationSource = source,
                 LevelIndex = levelIndex,
+                ActId = actId,
                 Candidates = effectiveModel switch
                 {
                     GeneratorModel.TemplateField => 4,

@@ -17,6 +17,7 @@ public enum EvolutionBudgetMode
 
 public sealed class FlowerEvolutionOptions
 {
+    public int ActId = 1;
     public EvolutionBudgetMode Mode = EvolutionBudgetMode.Fast;
     public int Restarts = 0;            // 0 = use Mode default
     public int MutationsPerRestart = 0; // 0 = use Mode default
@@ -45,10 +46,43 @@ public sealed class FlowerEvolutionMetrics
     public int TightMechs;             // flowers where initial_level+1 flips to UNSOLVABLE
     public int DeadFoods;
     public int GreedyPassedCount;      // 0..4: how many naive human-proxy policies won
+    public bool GreedyEvaluated = true;
+    public int LowTurnProbePassed;     // 0..2: read-only low-turn/no-cut diagnostic probes
+    public bool NoCutHardRequired;     // MaxCutCells=0 -> UNSOLVABLE
+    public bool ShortCutHardRequired;  // MaxCutCells=1 -> UNSOLVABLE
+    public string NoCutStatus = "";
+    public int NoCutCounterexampleSteps = -1;
+    public string NoCutCounterexampleRoute = "";
+    public string NoShieldStatus = "";
+    public int NoShieldCounterexampleSteps = -1;
+    public string NoShieldCounterexampleRoute = "";
     public bool FirstFoodNonNearest;   // optimal route eats a strictly farther food from Spawn first
     public int MinInitialMechLevel;    // minimum initial_level across mechanisms (0 if none)
     public int UrgentMechs;            // count of mechanisms with initial_level >= -2
     public int InitialBodyBudget;      // InitialMaxLen + FoodLenGain (0 if unspecified)
+    public int WiltingCount;
+    public int WiltingBlocks;
+    public int WiltingStepped;
+    public int WiltingPreservedThenStepped;
+    public bool WiltingNecessary;
+    public bool WiltingHardRequired;
+    public bool WiltingPreserveProven;
+    public int TriggeredCount;
+    public int ActiveTriggeredCount;
+    public int TriggeredActivated;
+    public int TriggeredBloomCells;
+    public int TriggeredBodyHole;
+    public bool TriggeredNecessary;
+    public bool A1BodyHoleProven;
+    public bool A1PrecollectProven;
+    public int DoorCount;
+    public int KeyCount;
+    public int DoorsUnlocked;
+    public int DoorsCrossed;
+    public int KeysCollected;
+    public bool DoorNecessary;
+    public bool LockedDoorBlockProven;
+    public bool DelayedUnlockProven;
     public double Fitness;
     public int Evaluations;
     public int AcceptedMutations;
@@ -136,6 +170,10 @@ public static partial class FlowerEvolutionGenerator
         public HashSet<Cell> Visited = new();
         public Dictionary<Cell, int> FirstStep = new();
         public HashSet<int> ActiveMechIndices = new();
+        public HashSet<Cell> ActiveWiltingCells = new();
+        public HashSet<int> ActiveTriggeredIndices = new();
+        public HashSet<Cell> CollectedKeyCells = new();
+        public HashSet<Cell> CrossedDoorCells = new();
         public List<Cell> UneatenFoods = new();
         public bool HasFirstFood;
         public Cell FirstFoodCell;
@@ -166,6 +204,111 @@ public static partial class FlowerEvolutionGenerator
             _ => new TierProfile(
                 "normal", 12, 28, 14, 22, 1, 2, 1, 4, 1, 6),
         };
+    }
+
+    private readonly struct MechanicLoadout
+    {
+        public static readonly MechanicLoadout None = default;
+
+        public readonly bool UseB;
+        public readonly bool UseA1;
+        public readonly bool UseC;
+
+        public int NewCount => (UseB ? 1 : 0) + (UseA1 ? 1 : 0) + (UseC ? 1 : 0);
+        public bool IsCombo => NewCount >= 2;
+
+        public MechanicLoadout(bool useB, bool useA1, bool useC)
+        {
+            UseB = useB;
+            UseA1 = useA1;
+            UseC = useC;
+        }
+    }
+
+    /// <summary>
+    /// 按 (actId, tier, rng) 在 restart 循环前一次性确定性采样本关机制组合。
+    /// 同一 (seed, tier, actId) 所有 restart 共享同一 loadout，确保按难度软范围递进混搭且公平竞争。
+    /// </summary>
+    private static MechanicLoadout ResolveMechanicLoadout(int actId, string tier, DeterministicRng rng)
+    {
+        string t = (tier ?? "normal").ToLowerInvariant();
+        if (actId == 1)
+        {
+            return MechanicLoadout.None;
+        }
+        if (actId == 2)
+        {
+            return new MechanicLoadout(useB: true, useA1: false, useC: false);
+        }
+        if (actId == 3)
+        {
+            int r = rng.NextInt(100);
+            return t switch
+            {
+                "easy" => r < 70 ? new(false, true, false) : r < 85 ? new(true, false, false) : new(true, true, false),
+                "normal" => r < 50 ? new(false, true, false) : r < 60 ? new(true, false, false) : new(true, true, false),
+                "hard" => r < 30 ? new(false, true, false) : r < 35 ? new(true, false, false) : new(true, true, false),
+                _ => r < 20 ? new(false, true, false) : new(true, true, false),
+            };
+        }
+        if (actId == 4)
+        {
+            int r = rng.NextInt(100);
+            if (t == "easy")
+            {
+                if (r < 55) return new(false, false, true);
+                if (r < 65) return new(false, true, false);
+                if (r < 75) return new(true, false, false);
+                return rng.NextInt(2) == 0 ? new(true, false, true) : new(false, true, true);
+            }
+            if (t == "normal")
+            {
+                if (r < 30) return new(false, false, true);
+                if (r < 38) return new(false, true, false);
+                if (r < 45) return new(true, false, false);
+                if (r < 90) return rng.NextInt(2) == 0 ? new(true, false, true) : new(false, true, true);
+                return new(true, true, true);
+            }
+            if (t == "hard")
+            {
+                if (r < 20) return new(false, false, true);
+                if (r < 70)
+                {
+                    int p = rng.NextInt(100);
+                    return p < 40 ? new(true, false, true) : p < 80 ? new(false, true, true) : new(true, true, false);
+                }
+                return new(true, true, true);
+            }
+            if (r < 15) return new(false, false, true);
+            if (r < 55)
+            {
+                int p = rng.NextInt(100);
+                return p < 40 ? new(true, false, true) : p < 80 ? new(false, true, true) : new(true, true, false);
+            }
+            return new(true, true, true);
+        }
+
+        // actId == 0：自由随机全混搭（机制池 {B, A1, C} 均匀无章节偏向，4 档软范围递进）
+        int roll = rng.NextInt(100);
+        int count = t switch
+        {
+            "easy" => roll < 15 ? 0 : roll < 75 ? 1 : 2,
+            "normal" => roll < 8 ? 0 : roll < 50 ? 1 : roll < 88 ? 2 : 3,
+            "hard" => roll < 5 ? 0 : roll < 30 ? 1 : roll < 75 ? 2 : 3,
+            _ => roll < 5 ? 0 : roll < 20 ? 1 : roll < 55 ? 2 : 3,
+        };
+        if (count == 0) return MechanicLoadout.None;
+        if (count == 3) return new(true, true, true);
+        var pool = new[] { 0, 1, 2 };
+        rng.Shuffle(pool);
+        bool b = false, a1 = false, c = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (pool[i] == 0) b = true;
+            else if (pool[i] == 1) a1 = true;
+            else c = true;
+        }
+        return new(b, a1, c);
     }
 
     private static (int Restarts, int Mutations, double MaxWallMs) ResolveBudget(
@@ -201,7 +344,8 @@ public static partial class FlowerEvolutionGenerator
         var solver = new ExactBfsSolver { RequiredFoodIndex = -1 };
 
         ulong baseSeed = MixSeed(seed, profile.Name);
-        var masterRng = new DeterministicRng(baseSeed);
+        var masterRng = new DeterministicRng(baseSeed ^ ((ulong)(options.ActId + 1) * 0xD6E8FEB86659FD93UL));
+        MechanicLoadout loadout = ResolveMechanicLoadout(options.ActId, profile.Name, masterRng);
 
         CompactTopologyKind[] topoOrder = BuildTopologyOrder(profile.Name, masterRng);
 
@@ -237,10 +381,23 @@ public static partial class FlowerEvolutionGenerator
 
             LevelSpec startSpec = CompactTopologyBuilder.ToSpec(
                 skeleton, seed, profile.Name, $"Evo_{profile.Name}_{topologyTag}_{r}");
+            // 骨架初始化顺序：C（门+钥匙）→ B（凋谢花，避开门/钥匙）→ A1（踩踏绽放，避开 B/门/钥匙，可瞄准食物/钥匙）
+            if (loadout.UseC)
+            {
+                PlaceInitialKeyDoors(startSpec, profile, restartRng, loadout.IsCombo);
+            }
+            if (loadout.UseB)
+            {
+                PlaceInitialWiltingCells(startSpec, profile, restartRng, loadout.IsCombo);
+            }
+            if (loadout.UseA1)
+            {
+                PlaceInitialTriggeredBlooms(startSpec, profile, restartRng, loadout.IsCombo);
+            }
             SanitizeSpec(startSpec, profile);
 
             EvalCandidate current = EnsureSolvableStart(
-                startSpec, topologyTag, profile, options, state, solver,
+                startSpec, topologyTag, profile, options, loadout, state, solver,
                 cancelled, ref totalEvaluations);
             if (current == null || !current.Solvable)
             {
@@ -258,7 +415,7 @@ public static partial class FlowerEvolutionGenerator
                     break;
                 }
 
-                LevelSpec mutated = Mutate(current, profile, restartRng);
+                LevelSpec mutated = Mutate(current, profile, restartRng, loadout);
                 if (mutated == null)
                 {
                     continue;
@@ -266,7 +423,7 @@ public static partial class FlowerEvolutionGenerator
 
                 bool allowCounterfactuals = !WallExpired() && !IsCancelled();
                 EvalCandidate eval = EvaluateCandidate(
-                    mutated, topologyTag, profile, options, state, solver,
+                    mutated, topologyTag, profile, options, loadout, state, solver,
                     allowCounterfactuals, cancelled, ref totalEvaluations);
 
                 if (!eval.Solvable)
@@ -362,16 +519,16 @@ public static partial class FlowerEvolutionGenerator
             };
         }
 
-        // 后处理简约剪枝：移除无作用花丛与多余死食物（未取消且有余量时）
+        // 后处理简约剪枝：移除无作用花丛、多余死食物与无作用新机关（未取消且有余量时）
         if (!IsCancelled() && sw.Elapsed.TotalMilliseconds < maxWallMs + 1200.0)
         {
             winner = PruneWinner(
-                winner, profile, options, state, solver, cancelled, ref totalEvaluations);
+                winner, profile, options, loadout, state, solver, cancelled, ref totalEvaluations);
         }
 
         // 最终权威求解与路线重放验证
         FlowerEvolutionResult finalResult = FinalizeWinner(
-            winner, seed, profile, options, state, solver, cancelled,
+            winner, seed, profile, options, loadout, state, solver, cancelled,
             totalEvaluations, totalAccepted, sw);
         return finalResult;
     }
@@ -401,7 +558,10 @@ public static partial class FlowerEvolutionGenerator
         spec.GenerationSource = "evolution";
         spec.ParamSignature =
             $"{evo.Metrics.Topology}|L0={spec.InitialMaxLen}|G={spec.FoodLenGain}" +
-            $"|I={spec.GrowthInterval}|cap={spec.MechanismCap}|K={spec.MechCenters.Count}";
+            $"|I={spec.GrowthInterval}|cap={spec.MechanismCap}|K={spec.MechCenters.Count}" +
+            (spec.WiltingCells.Count > 0 ? $"|B={spec.WiltingCells.Count}" : "") +
+            (spec.TriggeredBlooms.Count > 0 ? $"|A1={spec.TriggeredBlooms.Count}" : "") +
+            (spec.Doors.Count > 0 ? $"|C={spec.Doors.Count}/{spec.Keys.Count}" : "");
 
         var tags = new List<string> { "body_flower" };
         if (!string.IsNullOrEmpty(evo.Metrics.Topology))
@@ -432,6 +592,50 @@ public static partial class FlowerEvolutionGenerator
         {
             tags.Add("order_trap");
         }
+        if (spec.WiltingCells.Count > 0)
+        {
+            tags.Add("wilting_bloom");
+            if (evo.Metrics.WiltingNecessary || evo.Metrics.WiltingHardRequired)
+            {
+                tags.Add("wilting_required");
+            }
+            if (evo.Metrics.WiltingPreserveProven)
+            {
+                tags.Add("wilting_preserve");
+            }
+        }
+        if (spec.TriggeredBlooms.Count > 0)
+        {
+            tags.Add("triggered_bloom");
+            if (evo.Metrics.TriggeredNecessary)
+            {
+                tags.Add("triggered_required");
+            }
+            if (evo.Metrics.A1BodyHoleProven)
+            {
+                tags.Add("a1_body_hole");
+            }
+            if (evo.Metrics.A1PrecollectProven)
+            {
+                tags.Add("a1_precollect");
+            }
+        }
+        if (spec.Doors.Count > 0)
+        {
+            tags.Add("key_door");
+            if (evo.Metrics.DoorNecessary)
+            {
+                tags.Add("door_required");
+            }
+            if (evo.Metrics.LockedDoorBlockProven)
+            {
+                tags.Add("door_block_proven");
+            }
+            if (evo.Metrics.DelayedUnlockProven)
+            {
+                tags.Add("delayed_unlock");
+            }
+        }
         spec.Tags = tags;
         spec.TagEvidence = new Dictionary<string, string>
         {
@@ -442,6 +646,21 @@ public static partial class FlowerEvolutionGenerator
             ["greedy"] = $"passed={evo.Metrics.GreedyPassedCount}/4,non_near_food={evo.Metrics.FirstFoodNonNearest}",
             ["core_hash"] = evo.Metrics.CoreHash,
         };
+        if (spec.WiltingCells.Count > 0)
+        {
+            spec.TagEvidence["wilting"] =
+                $"count={spec.WiltingCells.Count},blocks={evo.Metrics.WiltingBlocks},stepped={evo.Metrics.WiltingStepped},pres={evo.Metrics.WiltingPreservedThenStepped},nec={evo.Metrics.WiltingNecessary},hard={evo.Metrics.WiltingHardRequired},proven={evo.Metrics.WiltingPreserveProven}";
+        }
+        if (spec.TriggeredBlooms.Count > 0)
+        {
+            spec.TagEvidence["triggered"] =
+                $"count={spec.TriggeredBlooms.Count},act={evo.Metrics.TriggeredActivated},cells={evo.Metrics.TriggeredBloomCells},hole={evo.Metrics.TriggeredBodyHole},nec={evo.Metrics.TriggeredNecessary},holeP={evo.Metrics.A1BodyHoleProven},preP={evo.Metrics.A1PrecollectProven}";
+        }
+        if (spec.Doors.Count > 0)
+        {
+            spec.TagEvidence["key_door"] =
+                $"doors={spec.Doors.Count},keys={spec.Keys.Count},crossed={evo.Metrics.DoorsCrossed},keysCol={evo.Metrics.KeysCollected},nec={evo.Metrics.DoorNecessary},blkP={evo.Metrics.LockedDoorBlockProven},delP={evo.Metrics.DelayedUnlockProven}";
+        }
 
         int difficultyScore = ComputeAbsoluteScore(evo.Metrics);
         int qualityScore = ComputeQualityScore(evo.Metrics);
@@ -463,6 +682,33 @@ public static partial class FlowerEvolutionGenerator
             ["evo_fitness"] = Math.Round(evo.Metrics.Fitness, 2),
             ["evo_evals"] = evo.Metrics.Evaluations,
         };
+        if (spec.WiltingCells.Count > 0)
+        {
+            metrics["evo_wilting_count"] = spec.WiltingCells.Count;
+            metrics["evo_wilting_blocks"] = evo.Metrics.WiltingBlocks;
+            metrics["evo_wilting_necessary"] = evo.Metrics.WiltingNecessary ? 1.0 : 0.0;
+            metrics["evo_wilting_hard"] = evo.Metrics.WiltingHardRequired ? 1.0 : 0.0;
+            metrics["evo_wilting_preserve_proven"] = evo.Metrics.WiltingPreserveProven ? 1.0 : 0.0;
+        }
+        if (spec.TriggeredBlooms.Count > 0)
+        {
+            metrics["evo_triggered_count"] = spec.TriggeredBlooms.Count;
+            metrics["evo_triggered_activated"] = evo.Metrics.TriggeredActivated;
+            metrics["evo_triggered_body_hole"] = evo.Metrics.TriggeredBodyHole;
+            metrics["evo_triggered_necessary"] = evo.Metrics.TriggeredNecessary ? 1.0 : 0.0;
+            metrics["evo_a1_hole_proven"] = evo.Metrics.A1BodyHoleProven ? 1.0 : 0.0;
+            metrics["evo_a1_precollect_proven"] = evo.Metrics.A1PrecollectProven ? 1.0 : 0.0;
+        }
+        if (spec.Doors.Count > 0)
+        {
+            metrics["evo_door_count"] = spec.Doors.Count;
+            metrics["evo_key_count"] = spec.Keys.Count;
+            metrics["evo_doors_crossed"] = evo.Metrics.DoorsCrossed;
+            metrics["evo_keys_collected"] = evo.Metrics.KeysCollected;
+            metrics["evo_door_necessary"] = evo.Metrics.DoorNecessary ? 1.0 : 0.0;
+            metrics["evo_door_block_proven"] = evo.Metrics.LockedDoorBlockProven ? 1.0 : 0.0;
+            metrics["evo_delayed_unlock_proven"] = evo.Metrics.DelayedUnlockProven ? 1.0 : 0.0;
+        }
 
         var score = new LevelScore
         {
@@ -519,6 +765,7 @@ public static partial class FlowerEvolutionGenerator
 
         var opts = new FlowerEvolutionOptions
         {
+            ActId = Math.Clamp(cfg.ActId, 0, 4),
             Mode = mode,
         };
 

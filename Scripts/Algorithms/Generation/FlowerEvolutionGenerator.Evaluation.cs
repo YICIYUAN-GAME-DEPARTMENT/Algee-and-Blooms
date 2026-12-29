@@ -18,13 +18,14 @@ public static partial class FlowerEvolutionGenerator
         string topologyTag,
         TierProfile profile,
         FlowerEvolutionOptions options,
+        MechanicLoadout loadout,
         RuleState state,
         ExactBfsSolver solver,
         Func<bool> cancelled,
         ref int evalCounter)
     {
         LevelSpec working = CloneSpec(startSpec);
-        for (int relax = 0; relax < 6; relax++)
+        for (int relax = 0; relax < 8; relax++)
         {
             if (cancelled != null && cancelled())
             {
@@ -32,7 +33,7 @@ public static partial class FlowerEvolutionGenerator
             }
             SanitizeSpec(working, profile);
             EvalCandidate eval = EvaluateCandidate(
-                working, topologyTag, profile, options, state, solver,
+                working, topologyTag, profile, options, loadout, state, solver,
                 runCounterfactuals: relax == 0, cancelled, ref evalCounter);
             if (eval.Solvable)
             {
@@ -41,11 +42,18 @@ public static partial class FlowerEvolutionGenerator
 
             if (relax == 0)
             {
-                // 先放宽花丛初始阶段到下限 -3，不急于放大初始身长
+                // 先放宽花丛初始阶段到下限 -3 与 A1 绽放半径，不急于放大身长或删机关
                 for (int i = 0; i < working.MechInitialLevels.Count; i++)
                 {
                     working.MechInitialLevels[i] = Math.Max(
                         MinMechInitialLevel, working.MechInitialLevels[i] - 1);
+                }
+                for (int i = 0; i < working.TriggeredBlooms.Count; i++)
+                {
+                    if (working.TriggeredBlooms[i].Level > 0)
+                    {
+                        working.TriggeredBlooms[i].Level--;
+                    }
                 }
                 working.InitialMaxLen = Math.Min(profile.MaxInitialLen, working.InitialMaxLen + 1);
             }
@@ -55,19 +63,46 @@ public static partial class FlowerEvolutionGenerator
                 {
                     working.MechInitialLevels[i] = MinMechInitialLevel;
                 }
+                for (int i = 0; i < working.Doors.Count; i++)
+                {
+                    if (working.Doors[i].RequiredCount > 1)
+                    {
+                        working.Doors[i].RequiredCount--;
+                    }
+                }
                 working.FoodLenGain = Math.Min(5, working.FoodLenGain + 1);
                 working.InitialMaxLen = Math.Min(profile.MaxInitialLen, working.InitialMaxLen + 1);
             }
-            else if (relax == 2 && working.MechCenters.Count > 1)
+            else if (relax == 2)
             {
-                int last = working.MechCenters.Count - 1;
-                working.MechCenters.RemoveAt(last);
-                working.MechInitialLevels.RemoveAt(last);
+                if (working.MechCenters.Count > 1)
+                {
+                    int last = working.MechCenters.Count - 1;
+                    working.MechCenters.RemoveAt(last);
+                    working.MechInitialLevels.RemoveAt(last);
+                }
+                if (working.TriggeredBlooms.Count > 1)
+                {
+                    working.TriggeredBlooms.RemoveAt(working.TriggeredBlooms.Count - 1);
+                }
+                if (working.Doors.Count > 1)
+                {
+                    working.Doors.RemoveAt(working.Doors.Count - 1);
+                }
             }
             else if (relax == 3)
             {
                 working.InitialMaxLen = Math.Min(profile.MaxInitialLen + 2, working.InitialMaxLen + 2);
                 working.FoodLenGain = Math.Min(5, working.FoodLenGain + 1);
+            }
+            else if (relax == 4 && working.TriggeredBlooms.Count > 0)
+            {
+                working.TriggeredBlooms.Clear();
+            }
+            else if (relax == 5 && working.Doors.Count > 0)
+            {
+                working.Doors.Clear();
+                working.Keys.Clear();
             }
             else
             {
@@ -87,6 +122,7 @@ public static partial class FlowerEvolutionGenerator
         string topologyTag,
         TierProfile profile,
         FlowerEvolutionOptions options,
+        MechanicLoadout loadout,
         RuleState state,
         ExactBfsSolver solver,
         bool runCounterfactuals,
@@ -163,7 +199,7 @@ public static partial class FlowerEvolutionGenerator
             result.Metrics.ActiveMechs = trace.ActiveMechIndices.Count;
         }
 
-        result.Metrics.Fitness = ComputeFitness(spec, result.Metrics, trace.FoodsEaten, profile);
+        result.Metrics.Fitness = ComputeFitness(spec, result.Metrics, trace.FoodsEaten, profile, loadout);
         return result;
     }
 
@@ -196,6 +232,41 @@ public static partial class FlowerEvolutionGenerator
         int shieldCellTurns = 0;
         int shieldPulses = 0;
         int nearMissPulses = 0;
+        int wiltingBlocks = 0;
+        int wiltingStepped = 0;
+        int wiltingPreservedThenStepped = 0;
+        bool hasWilting = spec.WiltingCells.Count > 0;
+        var wiltedNow = hasWilting ? new HashSet<Cell>() : null;
+        var bBlockedBefore = hasWilting ? new HashSet<Cell>() : null;
+        if (hasWilting)
+        {
+            for (int wi = 0; wi < spec.WiltingCells.Count; wi++)
+            {
+                Cell bc = spec.WiltingCells[wi];
+                if (RuleKernel.IsShieldedAfterGrowth(state.CoverSteps, bc, 0))
+                {
+                    bBlockedBefore.Add(bc);
+                    wiltingBlocks++;
+                    trace.ActiveWiltingCells.Add(bc);
+                }
+            }
+        }
+
+        int triggeredActivated = 0;
+        int triggeredBloomCells = 0;
+        int triggeredBodyHole = 0;
+        bool hasTriggered = spec.TriggeredBlooms.Count > 0;
+        int keysCollected = 0;
+        int doorsUnlocked = 0;
+        bool hasDoors = spec.Doors.Count > 0;
+        var doorCells = hasDoors ? new HashSet<Cell>() : null;
+        if (hasDoors)
+        {
+            for (int di = 0; di < spec.Doors.Count; di++)
+            {
+                doorCells.Add(spec.Doors[di].Cell);
+            }
+        }
 
         for (int i = 0; i < route.Length; i++)
         {
@@ -216,6 +287,68 @@ public static partial class FlowerEvolutionGenerator
             }
 
             int step = i + 1;
+            if (hasWilting || hasTriggered || hasDoors)
+            {
+                for (int ei = 0; ei < outcome.Events.Count; ei++)
+                {
+                    RuleEvent rev = outcome.Events[ei];
+                    if (hasWilting && rev.Kind == RuleEventKind.Wilted && wiltedNow.Add(rev.Cell))
+                    {
+                        wiltingStepped++;
+                        trace.ActiveWiltingCells.Add(rev.Cell);
+                        if (bBlockedBefore.Contains(rev.Cell))
+                        {
+                            wiltingPreservedThenStepped++;
+                        }
+                    }
+                    else if (hasTriggered && rev.Kind == RuleEventKind.TriggeredBloom)
+                    {
+                        triggeredActivated++;
+                        int addedCount = rev.AddedMechCells != null ? rev.AddedMechCells.Count : 0;
+                        triggeredBloomCells += addedCount;
+                        for (int ti = 0; ti < state.TriggeredSpecs.Count; ti++)
+                        {
+                            if (state.TriggeredSpecs[ti].Trigger.Equals(rev.Cell))
+                            {
+                                trace.ActiveTriggeredIndices.Add(ti);
+                                if (ti < state.TriggeredTargets.Count)
+                                {
+                                    List<Cell> targets = state.TriggeredTargets[ti];
+                                    for (int tcIdx = 0; tcIdx < targets.Count; tcIdx++)
+                                    {
+                                        Cell tc = targets[tcIdx];
+                                        if (!state.TriggeredMechCells.Contains(tc))
+                                        {
+                                            IReadOnlyList<Cell> curTrail = state.Trail;
+                                            for (int tr = 0; tr < curTrail.Count; tr++)
+                                            {
+                                                if (curTrail[tr].Equals(tc))
+                                                {
+                                                    triggeredBodyHole++;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else if (hasDoors && rev.Kind == RuleEventKind.KeyCollected)
+                    {
+                        keysCollected++;
+                        trace.CollectedKeyCells.Add(rev.Cell);
+                        if (rev.AddedMechCells != null)
+                        {
+                            doorsUnlocked += rev.AddedMechCells.Count;
+                        }
+                    }
+                }
+            }
+            if (hasDoors && doorCells.Contains(state.Head))
+            {
+                trace.CrossedDoorCells.Add(state.Head);
+            }
             if (outcome.AteFood && !trace.HasFirstFood)
             {
                 trace.HasFirstFood = true;
@@ -251,6 +384,19 @@ public static partial class FlowerEvolutionGenerator
             if (outcome.Grew)
             {
                 int g = state.GrowthCount;
+                if (hasWilting)
+                {
+                    for (int wi = 0; wi < spec.WiltingCells.Count; wi++)
+                    {
+                        Cell bc = spec.WiltingCells[wi];
+                        if (!wiltedNow.Contains(bc) && RuleKernel.IsShieldedAfterGrowth(state.CoverSteps, bc, g))
+                        {
+                            wiltingBlocks++;
+                            bBlockedBefore.Add(bc);
+                            trace.ActiveWiltingCells.Add(bc);
+                        }
+                    }
+                }
                 IReadOnlyCollection<Cell> shielded = state.ShieldedCells;
                 if (shielded.Count > 0)
                 {
@@ -312,6 +458,20 @@ public static partial class FlowerEvolutionGenerator
         metrics.ShieldPulses = shieldPulses;
         metrics.NearMissPulses = nearMissPulses;
         metrics.DeadFoods = Math.Max(0, spec.Foods.Count - trace.FoodsEaten);
+        metrics.WiltingCount = spec.WiltingCells.Count;
+        metrics.WiltingBlocks = wiltingBlocks;
+        metrics.WiltingStepped = wiltingStepped;
+        metrics.WiltingPreservedThenStepped = wiltingPreservedThenStepped;
+        metrics.TriggeredCount = spec.TriggeredBlooms.Count;
+        metrics.ActiveTriggeredCount = trace.ActiveTriggeredIndices.Count;
+        metrics.TriggeredActivated = triggeredActivated;
+        metrics.TriggeredBloomCells = triggeredBloomCells;
+        metrics.TriggeredBodyHole = triggeredBodyHole;
+        metrics.DoorCount = spec.Doors.Count;
+        metrics.KeyCount = spec.Keys.Count;
+        metrics.DoorsUnlocked = doorsUnlocked;
+        metrics.DoorsCrossed = trace.CrossedDoorCells.Count;
+        metrics.KeysCollected = keysCollected;
         return trace;
     }
 
@@ -366,6 +526,7 @@ public static partial class FlowerEvolutionGenerator
                 Cancelled = cancelled,
             };
             SearchReport noShield = solver.SolveAStarReport(state, cfBudget, cfOpts);
+            metrics.NoShieldStatus = noShield.Status;
             if (noShield.Status == "UNSOLVABLE")
             {
                 metrics.ShieldHardRequired = true;
@@ -374,6 +535,8 @@ public static partial class FlowerEvolutionGenerator
             else if (noShield.Status == "SOLVABLE")
             {
                 metrics.ShieldNecessary = noShield.Steps >= fullSteps + 2;
+                metrics.NoShieldCounterexampleSteps = noShield.Steps;
+                metrics.NoShieldCounterexampleRoute = noShield.Route ?? "";
             }
             else if (noShield.LowerBound >= fullSteps + 2)
             {
@@ -395,6 +558,13 @@ public static partial class FlowerEvolutionGenerator
                 Cancelled = cancelled,
             };
             SearchReport noCut = solver.SolveAStarReport(state, cfBudget, cfOpts);
+            metrics.NoCutStatus = noCut.Status;
+            metrics.NoCutHardRequired = noCut.Status == "UNSOLVABLE";
+            if (noCut.Status == "SOLVABLE")
+            {
+                metrics.NoCutCounterexampleSteps = noCut.Steps;
+                metrics.NoCutCounterexampleRoute = noCut.Route ?? "";
+            }
             metrics.NoCutBlocked = noCut.Status == "UNSOLVABLE"
                 || (noCut.Status == "SOLVABLE" && noCut.Steps >= fullSteps + 2)
                 || (noCut.Status == "UNKNOWN" && noCut.LowerBound >= fullSteps + 2);
@@ -416,6 +586,7 @@ public static partial class FlowerEvolutionGenerator
                 Cancelled = cancelled,
             };
             SearchReport shortCut = solver.SolveAStarReport(state, cfBudget, cfOpts);
+            metrics.ShortCutHardRequired = shortCut.Status == "UNSOLVABLE";
             metrics.ShortCutBlocked = shortCut.Status == "UNSOLVABLE"
                 || (shortCut.Status == "SOLVABLE" && shortCut.Steps >= fullSteps + 2)
                 || (shortCut.Status == "UNKNOWN" && shortCut.LowerBound >= fullSteps + 2);
@@ -494,5 +665,15 @@ public static partial class FlowerEvolutionGenerator
 
         metrics.TightMechs = tightMechs;
         metrics.ActiveMechs = trace.ActiveMechIndices.Count;
+
+        // CF-B / CF-A1 / CF-C: 新机关反事实（仅在存在对应机关时求解，多机关混搭时收敛单次预算保 3s）
+        int newMechCfBudget = (spec.WiltingCells.Count > 0 ? 1 : 0)
+            + (spec.TriggeredBlooms.Count > 0 ? 1 : 0)
+            + (spec.Doors.Count > 0 ? 1 : 0) >= 2
+            ? Math.Min(cfBudget, 35_000)
+            : cfBudget;
+        RunWiltingCounterfactual(spec, fullSteps, newMechCfBudget, state, solver, metrics, cancelled);
+        RunTriggeredCounterfactual(spec, fullRoute, fullSteps, newMechCfBudget, state, solver, metrics, cancelled);
+        RunKeyDoorCounterfactual(spec, fullRoute, fullSteps, newMechCfBudget, state, solver, metrics, cancelled);
     }
 }

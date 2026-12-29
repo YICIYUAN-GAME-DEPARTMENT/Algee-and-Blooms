@@ -70,6 +70,7 @@ func _start_flow() -> void:
 	var apply_floor := bool(ctx.get("apply_floor", false))
 	var base_seed := int(ctx.get("seed", 0))
 	service.call("SetLevelIndex", int(ctx.get("index", 0)))
+	service.call("SetActId", int(ctx.get("act_id", 1)))
 	service.call("SetObstacleModel", str(ctx.get("obstacle_model", "poisson")))
 	service.call("SetGeneratorModel", str(ctx.get("generator_model", "evolution")))
 

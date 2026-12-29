@@ -38,6 +38,8 @@ public sealed class GeneratorConfig
     public string GenerationSource { get; set; } = "";
     /// <summary>当前关卡序号（Portfolio 用 hash(seed, index) 选择引擎）。</summary>
     public int LevelIndex { get; set; }
+    /// <summary>章节号（1=基础花，2+=含机关 B 凋谢花丛）。</summary>
+    public int ActId { get; set; } = 1;
     /// <summary>是否对最终 Top-K 候选执行设计公平门（G3）。</summary>
     public bool EnableFairnessGate { get; set; } = true;
     /// <summary>

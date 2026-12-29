@@ -154,6 +154,95 @@ public static partial class FlowerEvolutionGenerator
         {
             return false;
         }
+        if (spec.WiltingCells.Count > 0)
+        {
+            if (spec.WiltingCells.Count > 63)
+            {
+                return false;
+            }
+            var bSeen = new HashSet<Cell>();
+            for (int i = 0; i < spec.WiltingCells.Count; i++)
+            {
+                Cell b = spec.WiltingCells[i];
+                if (!floorSet.Contains(b) || obstacleSet.Contains(b)
+                    || b.Equals(spec.Spawn) || b.Equals(spec.Goal)
+                    || foodSet.Contains(b) || !bSeen.Add(b))
+                {
+                    return false;
+                }
+            }
+        }
+        if (spec.TriggeredBlooms != null && spec.TriggeredBlooms.Count > 0)
+        {
+            if (spec.TriggeredBlooms.Count > 31)
+            {
+                return false;
+            }
+            var trigSeen = new HashSet<Cell>();
+            var walkableForA1 = BuildWalkableSet(spec);
+            int totalA1Cells = 0;
+            for (int i = 0; i < spec.TriggeredBlooms.Count; i++)
+            {
+                TriggeredBloomSpec tb = spec.TriggeredBlooms[i];
+                if (tb == null
+                    || !floorSet.Contains(tb.Trigger) || obstacleSet.Contains(tb.Trigger)
+                    || tb.Trigger.Equals(spec.Spawn) || tb.Trigger.Equals(spec.Goal)
+                    || foodSet.Contains(tb.Trigger) || !trigSeen.Add(tb.Trigger))
+                {
+                    return false;
+                }
+                if (!floorSet.Contains(tb.Center) || obstacleSet.Contains(tb.Center)
+                    || tb.Center.Equals(spec.Spawn) || tb.Center.Equals(spec.Goal))
+                {
+                    return false;
+                }
+                totalA1Cells += CountTriggeredCells(walkableForA1, spec.Spawn, spec.Goal, tb.Center, tb.Level);
+            }
+            if (totalA1Cells > 63)
+            {
+                return false;
+            }
+        }
+        if ((spec.Keys != null && spec.Keys.Count > 0) || (spec.Doors != null && spec.Doors.Count > 0))
+        {
+            var cdUsed = new HashSet<Cell>();
+            var kCounts = new Dictionary<int, int>();
+            if (spec.Keys != null)
+            {
+                for (int i = 0; i < spec.Keys.Count; i++)
+                {
+                    KeySpec k = spec.Keys[i];
+                    if (k == null || !floorSet.Contains(k.Cell) || obstacleSet.Contains(k.Cell)
+                        || k.Cell.Equals(spec.Spawn) || k.Cell.Equals(spec.Goal)
+                        || foodSet.Contains(k.Cell) || mechSet.Contains(k.Cell)
+                        || !cdUsed.Add(k.Cell))
+                    {
+                        return false;
+                    }
+                    int kid = Math.Max(0, k.KeyId);
+                    kCounts[kid] = kCounts.TryGetValue(kid, out int kc) ? kc + 1 : 1;
+                }
+            }
+            if (spec.Doors != null)
+            {
+                for (int i = 0; i < spec.Doors.Count; i++)
+                {
+                    DoorSpec d = spec.Doors[i];
+                    if (d == null || !floorSet.Contains(d.Cell) || obstacleSet.Contains(d.Cell)
+                        || d.Cell.Equals(spec.Spawn) || d.Cell.Equals(spec.Goal)
+                        || foodSet.Contains(d.Cell) || mechSet.Contains(d.Cell)
+                        || !cdUsed.Add(d.Cell))
+                    {
+                        return false;
+                    }
+                    int did = Math.Max(0, d.KeyId);
+                    if (!kCounts.TryGetValue(did, out int avail) || avail <= 0 || d.RequiredCount > avail)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
         return CountCoverCells(spec) <= MaxCoverCells;
     }
 
@@ -186,6 +275,18 @@ public static partial class FlowerEvolutionGenerator
             int last = spec.MechCenters.Count - 1;
             spec.MechCenters.RemoveAt(last);
             spec.MechInitialLevels.RemoveAt(last);
+        }
+        if (spec.Doors.Count > 0 || spec.Keys.Count > 0)
+        {
+            SanitizeKeyDoorSpecs(spec);
+        }
+        if (spec.WiltingCells.Count > 0)
+        {
+            SanitizeWiltingCells(spec);
+        }
+        if (spec.TriggeredBlooms.Count > 0)
+        {
+            SanitizeTriggeredBlooms(spec);
         }
     }
 

@@ -12,7 +12,7 @@ namespace Growth.Algorithms.Generation;
 public static partial class FlowerEvolutionGenerator
 {
     private static double ComputeFitness(
-        LevelSpec spec, FlowerEvolutionMetrics m, int foodsEaten, TierProfile p)
+        LevelSpec spec, FlowerEvolutionMetrics m, int foodsEaten, TierProfile p, MechanicLoadout loadout = default)
     {
         double score = 0.0;
 
@@ -207,6 +207,9 @@ public static partial class FlowerEvolutionGenerator
             score += p.Name is "hard" or "expert" ? 28.0 : 14.0;
         }
 
+        score += ComputeWiltingFitness(spec, m, p, loadout.UseB);
+        score += ComputeTriggeredFitness(spec, m, p, loadout.UseA1);
+        score += ComputeKeyDoorFitness(spec, m, p, loadout.UseC);
         return score;
     }
 
@@ -245,6 +248,7 @@ public static partial class FlowerEvolutionGenerator
         EvalCandidate best,
         TierProfile profile,
         FlowerEvolutionOptions options,
+        MechanicLoadout loadout,
         RuleState state,
         ExactBfsSolver solver,
         Func<bool> cancelled,
@@ -273,7 +277,7 @@ public static partial class FlowerEvolutionGenerator
             }
 
             EvalCandidate eval = EvaluateCandidate(
-                prunedSpec, current.Metrics.Topology, profile, options, state, solver,
+                prunedSpec, current.Metrics.Topology, profile, options, loadout, state, solver,
                 runCounterfactuals: true, cancelled, ref evalCounter);
             if (eval.Solvable
                 && (!current.InBand || eval.InBand)
@@ -313,7 +317,7 @@ public static partial class FlowerEvolutionGenerator
                 continue;
             }
             EvalCandidate eval = EvaluateCandidate(
-                prunedSpec, current.Metrics.Topology, profile, options, state, solver,
+                prunedSpec, current.Metrics.Topology, profile, options, loadout, state, solver,
                 runCounterfactuals: true, cancelled, ref evalCounter);
             if (eval.Solvable
                 && (!current.InBand || eval.InBand)
@@ -321,6 +325,23 @@ public static partial class FlowerEvolutionGenerator
             {
                 current = eval;
             }
+        }
+
+        // 3. 移除无作用的多余新机关（B / A1 / C，各自至少保留 1 个）
+        if (loadout.UseB && current.Spec.WiltingCells.Count > 1)
+        {
+            current = PruneDeadWiltingCells(
+                current, profile, options, loadout, state, solver, cancelled, ref evalCounter);
+        }
+        if (loadout.UseA1 && current.Spec.TriggeredBlooms.Count > 1)
+        {
+            current = PruneDeadTriggeredBlooms(
+                current, profile, options, loadout, state, solver, cancelled, ref evalCounter);
+        }
+        if (loadout.UseC && current.Spec.Doors.Count > 1)
+        {
+            current = PruneDeadKeyDoors(
+                current, profile, options, loadout, state, solver, cancelled, ref evalCounter);
         }
 
         return current;
@@ -333,6 +354,7 @@ public static partial class FlowerEvolutionGenerator
         long seed,
         TierProfile profile,
         FlowerEvolutionOptions options,
+        MechanicLoadout loadout,
         RuleState state,
         ExactBfsSolver solver,
         Func<bool> cancelled,
@@ -389,9 +411,61 @@ public static partial class FlowerEvolutionGenerator
                         spec, finalRoute, finalSteps, profile, options, state, solver,
                         finalMetrics, trace, cancelled);
                     finalMetrics.Fitness = ComputeFitness(
-                        spec, finalMetrics, trace.FoodsEaten, profile);
+                        spec, finalMetrics, trace.FoodsEaten, profile, loadout);
                 }
             }
+        }
+
+        // 最终有界意图验证（仅在对应机关存在且正例触发时运行，避免无谓消耗）
+        if (spec.WiltingCells.Count > 0 && finalMetrics.WiltingPreservedThenStepped > 0
+            && (cancelled == null || !cancelled()))
+        {
+            state.EnableShield = true;
+            state.Setup(spec);
+            state.Start();
+            IntentCheckReport bRep = solver.CheckIntent(
+                state, IntentKind.MustWiltingPreserveThenStep, 45_000, cancelled: cancelled);
+            finalMetrics.WiltingPreserveProven = bRep.Status == IntentCheckReport.ProvenNecessary;
+        }
+        if (spec.TriggeredBlooms.Count > 0 && finalMetrics.TriggeredBodyHole > 0
+            && (cancelled == null || !cancelled()))
+        {
+            state.EnableShield = true;
+            state.Setup(spec);
+            state.Start();
+            IntentCheckReport a1HoleRep = solver.CheckIntent(
+                state, IntentKind.MustA1BodyHole, 45_000, cancelled: cancelled);
+            finalMetrics.A1BodyHoleProven = a1HoleRep.Status == IntentCheckReport.ProvenNecessary;
+        }
+        if (spec.TriggeredBlooms.Count > 0 && finalMetrics.TriggeredActivated > 0
+            && (cancelled == null || !cancelled()))
+        {
+            state.EnableShield = true;
+            state.Setup(spec);
+            state.Start();
+            IntentCheckReport a1PreRep = solver.CheckIntent(
+                state, IntentKind.MustA1Precollect, 45_000, cancelled: cancelled);
+            finalMetrics.A1PrecollectProven = a1PreRep.Status == IntentCheckReport.ProvenNecessary;
+        }
+        if (spec.Doors.Count > 0 && finalMetrics.DoorsCrossed > 0
+            && (cancelled == null || !cancelled()))
+        {
+            state.EnableShield = true;
+            state.Setup(spec);
+            state.Start();
+            IntentCheckReport blkRep = solver.CheckIntent(
+                state, IntentKind.MustLockedDoorBlock, 45_000, cancelled: cancelled);
+            finalMetrics.LockedDoorBlockProven = blkRep.Status == IntentCheckReport.ProvenNecessary;
+        }
+        if (spec.Doors.Count > 0 && finalMetrics.KeysCollected > 0
+            && (cancelled == null || !cancelled()))
+        {
+            state.EnableShield = true;
+            state.Setup(spec);
+            state.Start();
+            IntentCheckReport delRep = solver.CheckIntent(
+                state, IntentKind.MustDelayedUnlock, 45_000, cancelled: cancelled);
+            finalMetrics.DelayedUnlockProven = delRep.Status == IntentCheckReport.ProvenNecessary;
         }
 
         // 最终权威 RouteReplay.Verify 校验（杜绝任何未验证路线泄漏）

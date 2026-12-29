@@ -34,6 +34,11 @@ public partial class EvolutionTests : Node
         TestCompactTopologyBuilder();
         TestAbsoluteScoreAnchors();
         TestHumanCalibration14Levels();
+        TestGreedyStateKeyAndHardNoCut();
+        TestAct2WiltingEvolution();
+        TestAct3TriggeredEvolution();
+        TestAct4KeyDoorEvolution();
+        TestFreeRandomMixEvolution();
         TestFlowerEvolutionGenerator();
         TestPlanBPrefetchEndToEnd();
 

@@ -188,6 +188,13 @@ public static partial class FlowerEvolutionGenerator
                 forbidden.Add(spec.MechCenters[i]);
             }
         }
+        foreach (Cell b in spec.WiltingCells) forbidden.Add(b);
+        foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms)
+        {
+            if (tb != null) forbidden.Add(tb.Trigger);
+        }
+        foreach (KeySpec k in spec.Keys) forbidden.Add(k.Cell);
+        foreach (DoorSpec d in spec.Doors) forbidden.Add(d.Cell);
         return forbidden;
     }
 
@@ -241,10 +248,43 @@ public static partial class FlowerEvolutionGenerator
             TightMechs = m.TightMechs,
             DeadFoods = m.DeadFoods,
             GreedyPassedCount = m.GreedyPassedCount,
+            GreedyEvaluated = m.GreedyEvaluated,
+            LowTurnProbePassed = m.LowTurnProbePassed,
+            NoCutHardRequired = m.NoCutHardRequired,
+            ShortCutHardRequired = m.ShortCutHardRequired,
+            NoCutStatus = m.NoCutStatus,
+            NoCutCounterexampleSteps = m.NoCutCounterexampleSteps,
+            NoCutCounterexampleRoute = m.NoCutCounterexampleRoute,
+            NoShieldStatus = m.NoShieldStatus,
+            NoShieldCounterexampleSteps = m.NoShieldCounterexampleSteps,
+            NoShieldCounterexampleRoute = m.NoShieldCounterexampleRoute,
             FirstFoodNonNearest = m.FirstFoodNonNearest,
             MinInitialMechLevel = m.MinInitialMechLevel,
             UrgentMechs = m.UrgentMechs,
             InitialBodyBudget = m.InitialBodyBudget,
+            WiltingCount = m.WiltingCount,
+            WiltingBlocks = m.WiltingBlocks,
+            WiltingStepped = m.WiltingStepped,
+            WiltingPreservedThenStepped = m.WiltingPreservedThenStepped,
+            WiltingNecessary = m.WiltingNecessary,
+            WiltingHardRequired = m.WiltingHardRequired,
+            WiltingPreserveProven = m.WiltingPreserveProven,
+            TriggeredCount = m.TriggeredCount,
+            ActiveTriggeredCount = m.ActiveTriggeredCount,
+            TriggeredActivated = m.TriggeredActivated,
+            TriggeredBloomCells = m.TriggeredBloomCells,
+            TriggeredBodyHole = m.TriggeredBodyHole,
+            TriggeredNecessary = m.TriggeredNecessary,
+            A1BodyHoleProven = m.A1BodyHoleProven,
+            A1PrecollectProven = m.A1PrecollectProven,
+            DoorCount = m.DoorCount,
+            KeyCount = m.KeyCount,
+            DoorsUnlocked = m.DoorsUnlocked,
+            DoorsCrossed = m.DoorsCrossed,
+            KeysCollected = m.KeysCollected,
+            DoorNecessary = m.DoorNecessary,
+            LockedDoorBlockProven = m.LockedDoorBlockProven,
+            DelayedUnlockProven = m.DelayedUnlockProven,
             Fitness = m.Fitness,
             Evaluations = m.Evaluations,
             AcceptedMutations = m.AcceptedMutations,
@@ -267,6 +307,58 @@ public static partial class FlowerEvolutionGenerator
         AppendSortedCells(sb, "|F:", spec.Floor);
         AppendSortedCells(sb, "|O:", spec.Obstacles);
         AppendSortedCells(sb, "|D:", spec.Foods);
+        if (spec.WiltingCells.Count > 0)
+        {
+            AppendSortedCells(sb, "|B:", spec.WiltingCells);
+        }
+        if (spec.TriggeredBlooms.Count > 0)
+        {
+            var a1s = new List<(int TY, int TX, int CY, int CX, int Lv)>(spec.TriggeredBlooms.Count);
+            foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms)
+            {
+                if (tb != null)
+                {
+                    a1s.Add((tb.Trigger.Y, tb.Trigger.X, tb.Center.Y, tb.Center.X, tb.Level));
+                }
+            }
+            a1s.Sort();
+            sb.Append("|A1:");
+            for (int i = 0; i < a1s.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append(a1s[i].TX).Append(',').Append(a1s[i].TY)
+                    .Append('>').Append(a1s[i].CX).Append(',').Append(a1s[i].CY)
+                    .Append('@').Append(a1s[i].Lv);
+            }
+        }
+        if (spec.Doors.Count > 0 || spec.Keys.Count > 0)
+        {
+            var keys = new List<(int Id, int Y, int X)>(spec.Keys.Count);
+            foreach (KeySpec k in spec.Keys)
+            {
+                if (k != null) keys.Add((k.KeyId, k.Cell.Y, k.Cell.X));
+            }
+            keys.Sort();
+            var doors = new List<(int Id, int Req, int Y, int X)>(spec.Doors.Count);
+            foreach (DoorSpec d in spec.Doors)
+            {
+                if (d != null) doors.Add((d.KeyId, d.RequiredCount, d.Cell.Y, d.Cell.X));
+            }
+            doors.Sort();
+            sb.Append("|C:");
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append('K').Append(keys[i].Id).Append(':').Append(keys[i].X).Append(',').Append(keys[i].Y);
+            }
+            sb.Append('/');
+            for (int i = 0; i < doors.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append('D').Append(doors[i].Id).Append('x').Append(doors[i].Req)
+                    .Append(':').Append(doors[i].X).Append(',').Append(doors[i].Y);
+            }
+        }
 
         var mechs = new List<(int Y, int X, int Level)>(spec.MechCenters.Count);
         for (int i = 0; i < spec.MechCenters.Count; i++)

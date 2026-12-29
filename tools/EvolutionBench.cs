@@ -72,6 +72,7 @@ public partial class EvolutionBench : Node
         int restarts = GetInt(args, "restarts", 0);
         int mutations = GetInt(args, "mutations", 0);
         double maxWallMs = GetDouble(args, "wall-ms", 0);
+        int actId = Math.Clamp(GetInt(args, "act", 1), 0, 4);
 
         EvolutionBudgetMode budgetMode = modeRaw switch
         {
@@ -87,7 +88,7 @@ public partial class EvolutionBench : Node
             return;
         }
 
-        GD.Print($"=== EvolutionBench mode={budgetMode} seeds={seeds} (start={seedStart}) tiers={string.Join(",", tiers)} ===");
+        GD.Print($"=== EvolutionBench act={actId} mode={budgetMode} seeds={seeds} (start={seedStart}) tiers={string.Join(",", tiers)} ===");
 
         var tableLines = new List<string>
         {
@@ -131,6 +132,14 @@ public partial class EvolutionBench : Node
             double sumTightMechs = 0;
             double sumDeadFoods = 0;
             double sumFitness = 0;
+            double sumWilting = 0;
+            int bNecCount = 0;
+            int bHardCount = 0;
+            int bPresProvenCount = 0;
+            int hasB = 0, hasA1 = 0, hasC = 0;
+            int a1NecCount = 0, a1HoleP = 0, a1PreP = 0;
+            int cNecCount = 0, cBlkP = 0, cDelP = 0;
+            var comboCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
             SampleRecord bestForTier = null;
 
@@ -140,6 +149,7 @@ public partial class EvolutionBench : Node
                 totalRuns++;
                 var opts = new FlowerEvolutionOptions
                 {
+                    ActId = actId,
                     Mode = budgetMode,
                     Restarts = restarts,
                     MutationsPerRestart = mutations,
@@ -204,13 +214,39 @@ public partial class EvolutionBench : Node
                 sumTightMechs += m.TightMechs;
                 sumDeadFoods += m.DeadFoods;
                 sumFitness += m.Fitness;
+                sumWilting += m.WiltingCount;
+                if (m.WiltingNecessary) bNecCount++;
+                if (m.WiltingHardRequired) bHardCount++;
+                if (m.WiltingPreserveProven) bPresProvenCount++;
+                bool fB = res.Spec.WiltingCells.Count > 0;
+                bool fA1 = res.Spec.TriggeredBlooms.Count > 0;
+                bool fC = res.Spec.Doors.Count > 0;
+                if (fB) hasB++;
+                if (fA1) hasA1++;
+                if (fC) hasC++;
+                if (m.TriggeredNecessary) a1NecCount++;
+                if (m.A1BodyHoleProven) a1HoleP++;
+                if (m.A1PrecollectProven) a1PreP++;
+                if (m.DoorNecessary) cNecCount++;
+                if (m.LockedDoorBlockProven) cBlkP++;
+                if (m.DelayedUnlockProven) cDelP++;
+                string comboKey = (fB ? "B" : "") + (fA1 ? "A" : "") + (fC ? "C" : "");
+                if (comboKey.Length == 0) comboKey = "Base";
+                comboCounts[comboKey] = comboCounts.TryGetValue(comboKey, out int ckc) ? ckc + 1 : 1;
 
+                string mSuffix = "";
+                if (actId == 0 || actId >= 2)
+                {
+                    if (fB) mSuffix += $" B={m.WiltingCount}({m.WiltingBlocks}/{m.WiltingPreservedThenStepped}) bN={B(m.WiltingNecessary)} bP={B(m.WiltingPreserveProven)}";
+                    if (fA1) mSuffix += $" A1={m.TriggeredCount}(a={m.TriggeredActivated},h={m.TriggeredBodyHole}) aN={B(m.TriggeredNecessary)} hP={B(m.A1BodyHoleProven)} pP={B(m.A1PrecollectProven)}";
+                    if (fC) mSuffix += $" C={m.DoorCount}/{m.KeyCount}(x={m.DoorsCrossed},k={m.KeysCollected}) cN={B(m.DoorNecessary)} blkP={B(m.LockedDoorBlockProven)} dP={B(m.DelayedUnlockProven)}";
+                }
                 GD.Print($"  [{tier}] seed={seed} ok score={absScore}({sTier}) g={m.GreedyPassedCount} " +
                     $"nnF={B(m.FirstFoodNonNearest)} L0/G={res.Spec.InitialMaxLen}/{res.Spec.FoodLenGain} " +
                     $"steps={res.Steps} walk={m.WalkableCells} topo={topo} cuts={m.Cuts}(max={m.MaxCutLen}) " +
                     $"shT={m.ShieldCellTurns} shH={B(m.ShieldHardRequired)} noCut={B(m.NoCutBlocked)} " +
                     $"scBlk={B(m.ShortCutBlocked)} actM={m.ActiveMechs} tightM={m.TightMechs} " +
-                    $"urgM={m.UrgentMechs} deadF={m.DeadFoods} fit={m.Fitness:F1} {elapsedMs:F0}ms");
+                    $"urgM={m.UrgentMechs} deadF={m.DeadFoods}{mSuffix} fit={m.Fitness:F1} {elapsedMs:F0}ms");
 
                 if (verified && (bestForTier == null || m.Fitness > (bestForTier.Result.Metrics?.Fitness ?? double.MinValue)))
                 {
@@ -251,7 +287,16 @@ public partial class EvolutionBench : Node
                 new[] { "Easy", "Normal", "Hard", "Expert" }
                     .Where(k => scoreTierCounts.ContainsKey(k))
                     .Select(k => $"{k}={scoreTierCounts[k]}"));
-            topoLines.Add($"- **{tier}** topologies: {topoStr} | score_tiers: {stStr} | avg_walk={sumWalk / denom:F1} | deadF={sumDeadFoods / denom:F2}");
+            string mSummary = "";
+            if (actId == 0 || actId >= 2)
+            {
+                string combos = string.Join(",", comboCounts.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}:{kv.Value}"));
+                mSummary = $" | combos=[{combos}]" +
+                    (hasB > 0 ? $" B={hasB}/{ok}(nec={bNecCount},hard={bHardCount},pP={bPresProvenCount})" : "") +
+                    (hasA1 > 0 ? $" A1={hasA1}/{ok}(nec={a1NecCount},hP={a1HoleP},pP={a1PreP})" : "") +
+                    (hasC > 0 ? $" C={hasC}/{ok}(nec={cNecCount},blkP={cBlkP},dP={cDelP})" : "");
+            }
+            topoLines.Add($"- **{tier}** topologies: {topoStr} | score_tiers: {stStr} | avg_walk={sumWalk / denom:F1} | deadF={sumDeadFoods / denom:F2}{mSummary}");
         }
 
         GD.Print("");
@@ -357,8 +402,8 @@ public partial class EvolutionBench : Node
         List<RatedRecord> records = LoadHumanRatedRecords();
 
         GD.Print($"=== 14-Level Real Human Playtest Calibration ({records.Count} levels) ===");
-        GD.Print("| Seed | Tier | Topo | Tries | Human | Old | New_v30 | Err | Greedy | NonNearF | MaxCut | ShT | ShHard | ScBlk | L0/G | MinLv |");
-        GD.Print("|------|------|------|-------|-------|-----|---------|-----|--------|----------|--------|-----|--------|-------|------|-------|");
+        GD.Print("| Seed | Tier | Topo | Tries | Human | Old | New_v30 | Err | Greedy | LowTurn | NonNearF | MaxCut | ShT | ShHard | NoCutH | NoCutCheese | ScBlk | L0/G | MinLv |");
+        GD.Print("|------|------|------|-------|-------|-----|---------|-----|--------|---------|----------|--------|-----|--------|--------|-------------|-------|------|-------|");
 
         var humanVals = new List<double>();
         var oldVals = new List<double>();
@@ -374,9 +419,12 @@ public partial class EvolutionBench : Node
             oldVals.Add(rec.OldAlgoScore);
             newVals.Add(newScore);
 
+            string noCutCheese = m.NoCutBlocked && !m.NoCutHardRequired && m.NoCutCounterexampleSteps >= 0
+                ? m.NoCutCounterexampleSteps.ToString()
+                : (m.NoCutStatus == "UNKNOWN" ? "?" : "-");
             GD.Print($"| {rec.Seed} | {rec.Tier} | {rec.TemplateId} | {rec.Attempts} | {rec.HumanScore} | {rec.OldAlgoScore} | " +
-                $"{newScore} | {(err >= 0 ? "+" : "")}{err} | {m.GreedyPassedCount}/4 | {B(m.FirstFoodNonNearest)} | " +
-                $"{m.MaxCutLen} | {m.ShieldCellTurns} | {B(m.ShieldHardRequired)} | {B(m.ShortCutBlocked)} | " +
+                $"{newScore} | {(err >= 0 ? "+" : "")}{err} | {m.GreedyPassedCount}/4 | {m.LowTurnProbePassed}/2 | {B(m.FirstFoodNonNearest)} | " +
+                $"{m.MaxCutLen} | {m.ShieldCellTurns} | {B(m.ShieldHardRequired)} | {B(m.NoCutHardRequired)} | {noCutCheese} | {B(m.ShortCutBlocked)} | " +
                 $"{rec.Spec.InitialMaxLen}/{rec.Spec.FoodLenGain} | {m.MinInitialMechLevel} |");
         }
 
@@ -559,6 +607,13 @@ public partial class EvolutionBench : Node
         var floorSet = new HashSet<Cell>(spec.Floor);
         var obsSet = new HashSet<Cell>(spec.Obstacles);
         var foodSet = new HashSet<Cell>(spec.Foods);
+        var wiltSet = new HashSet<Cell>(spec.WiltingCells);
+        var trigSet = new HashSet<Cell>();
+        foreach (TriggeredBloomSpec tb in spec.TriggeredBlooms) { if (tb != null) trigSet.Add(tb.Trigger); }
+        var keySet = new HashSet<Cell>();
+        foreach (KeySpec k in spec.Keys) { if (k != null) keySet.Add(k.Cell); }
+        var doorSet = new HashSet<Cell>();
+        foreach (DoorSpec d in spec.Doors) { if (d != null) doorSet.Add(d.Cell); }
         var mechMap = new Dictionary<Cell, int>();
         for (int i = 0; i < spec.MechCenters.Count; i++)
         {
@@ -581,11 +636,14 @@ public partial class EvolutionBench : Node
             $"topo={m.Topology} size={maxX - minX + 1}x{maxY - minY + 1} walk={m.WalkableCells} " +
             $"L0={spec.InitialMaxLen} Gain={spec.FoodLenGain} Int={spec.GrowthInterval} Cap={spec.MechanismCap} " +
             $"Mechs=[{mechLevelsStr}]");
-        GD.Print($"  Stats: steps={rec.Result.Steps} staticDist={m.StaticDist} greedy={m.GreedyPassedCount}/4 " +
+        string noCutCheeseStr = m.NoCutBlocked && !m.NoCutHardRequired && m.NoCutCounterexampleSteps >= 0
+            ? $" noCutCheeseSteps={m.NoCutCounterexampleSteps}"
+            : "";
+        GD.Print($"  Stats: steps={rec.Result.Steps} staticDist={m.StaticDist} greedy={m.GreedyPassedCount}/4 lowTurn={m.LowTurnProbePassed}/2 " +
             $"nonNearF={m.FirstFoodNonNearest} cuts={m.Cuts}(max={m.MaxCutLen}) " +
             $"shTurns={m.ShieldCellTurns} shPulses={m.ShieldPulses} nearMiss={m.NearMissPulses} " +
             $"shNec={m.ShieldNecessary} shHard={m.ShieldHardRequired} " +
-            $"noCut={m.NoCutBlocked} scBlk={m.ShortCutBlocked} " +
+            $"noCut={m.NoCutBlocked} noCutHard={m.NoCutHardRequired}{noCutCheeseStr} scBlk={m.ShortCutBlocked} " +
             $"actM={m.ActiveMechs} tightM={m.TightMechs} urgM={m.UrgentMechs} deadF={m.DeadFoods} fit={m.Fitness:F1}");
         GD.Print($"  Route ({rec.Result.Steps}): {rec.Result.Route}");
         GD.Print("```");
@@ -618,6 +676,22 @@ public partial class EvolutionBench : Node
                 else if (foodSet.Contains(cell))
                 {
                     sb.Append('f');
+                }
+                else if (doorSet.Contains(cell))
+                {
+                    sb.Append('D');
+                }
+                else if (keySet.Contains(cell))
+                {
+                    sb.Append('K');
+                }
+                else if (trigSet.Contains(cell))
+                {
+                    sb.Append('T');
+                }
+                else if (wiltSet.Contains(cell))
+                {
+                    sb.Append('b');
                 }
                 else
                 {

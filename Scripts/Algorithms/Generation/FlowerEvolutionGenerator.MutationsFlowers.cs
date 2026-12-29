@@ -14,15 +14,44 @@ public static partial class FlowerEvolutionGenerator
     // ── 7 类身体-花丛定向变异算子 ──────────────────────────────────────
 
     private static LevelSpec Mutate(
-        EvalCandidate parent, TierProfile profile, DeterministicRng rng)
+        EvalCandidate parent, TierProfile profile, DeterministicRng rng, MechanicLoadout loadout)
     {
+        int newMechCount = loadout.NewCount;
+        int newMechChance = newMechCount switch
+        {
+            1 => 22,
+            2 => 30,
+            3 => 36,
+            _ => 0,
+        };
+
         for (int tries = 0; tries < 4; tries++)
         {
             LevelSpec child = CloneSpec(parent.Spec);
             int roll = rng.NextInt(100);
             bool changed;
 
-            if (roll < 24)
+            if (newMechCount > 0 && rng.NextInt(100) < newMechChance)
+            {
+                int slot = rng.NextInt(newMechCount);
+                int idx = 0;
+                changed = false;
+                if (loadout.UseB)
+                {
+                    if (idx == slot) changed = MutateWilting(child, parent, profile, rng, loadout.IsCombo);
+                    idx++;
+                }
+                if (loadout.UseA1)
+                {
+                    if (idx == slot) changed = MutateTriggered(child, parent, profile, rng, loadout.IsCombo);
+                    idx++;
+                }
+                if (loadout.UseC)
+                {
+                    if (idx == slot) changed = MutateKeyDoor(child, parent, profile, rng, loadout.IsCombo);
+                }
+            }
+            else if (roll < 24)
             {
                 changed = MutateFlowerNudgeAndPhaseAlign(child, parent, profile, rng);
             }
@@ -51,9 +80,24 @@ public static partial class FlowerEvolutionGenerator
                 changed = MutateEndpointShift(child, rng);
             }
 
-            if (changed && IsSpecValid(child))
+            if (changed)
             {
-                return child;
+                if (child.WiltingCells.Count > 0)
+                {
+                    SanitizeWiltingCells(child);
+                }
+                if (child.TriggeredBlooms.Count > 0)
+                {
+                    SanitizeTriggeredBlooms(child);
+                }
+                if (child.Doors.Count > 0 || child.Keys.Count > 0)
+                {
+                    SanitizeKeyDoorSpecs(child);
+                }
+                if (IsSpecValid(child))
+                {
+                    return child;
+                }
             }
         }
         return null;

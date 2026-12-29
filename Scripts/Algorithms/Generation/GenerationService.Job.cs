@@ -96,6 +96,7 @@ public partial class GenerationService : RefCounted
             GeneratorModel = _effectiveModel,
             GenerationSource = _source,
             LevelIndex = _levelIndex,
+            ActId = _actId,
             // 模板模式多给候选：后台生成不占主线程，用更多候选换质量（加载屏有小游戏等待）。
             // commitment / existence / evolution 每个候选内部已含完整搜索，服务层只取 1 个候选。
             Candidates = _effectiveModel switch

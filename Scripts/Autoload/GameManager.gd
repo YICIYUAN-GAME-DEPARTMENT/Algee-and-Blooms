@@ -246,6 +246,7 @@ func loading_context() -> Dictionary:
 		"seed": _loading_seed,
 		"tier": _loading_tier,
 		"index": generated_index,
+		"act_id": generated_act_id,
 		"apply_floor": _loading_apply_floor,
 		"retries": LOADING_RETRIES,
 		"obstacle_model": generated_obstacle_model,
@@ -368,6 +369,7 @@ func _prefetch_next_generated_level() -> void:
 	var next_tier := _tier_for_generated_index(next_index)
 	_generation.call("SetObstacleModel", generated_obstacle_model)
 	_generation.call("SetGeneratorModel", generated_generator_model)
+	_generation.call("SetActId", generated_act_id)
 	_generation.call("Prefetch", next_seed, next_tier, next_index)
 
 

@@ -68,7 +68,11 @@ public static partial class FlowerEvolutionGenerator
         RunCounterfactuals(
             spec, activeRoute, metrics.Steps, profile, auditOpts, state, solver,
             metrics, trace, cancelled: null);
-        metrics.Fitness = ComputeFitness(spec, metrics, trace.FoodsEaten, profile);
+        var auditLoadout = new MechanicLoadout(
+            useB: spec.WiltingCells.Count > 0,
+            useA1: spec.TriggeredBlooms.Count > 0,
+            useC: spec.Doors.Count > 0 || spec.Keys.Count > 0);
+        metrics.Fitness = ComputeFitness(spec, metrics, trace.FoodsEaten, profile, auditLoadout);
         metrics.CoreHash = ComputeCoreHash(spec);
         return metrics;
     }
@@ -110,7 +114,13 @@ public static partial class FlowerEvolutionGenerator
         metrics.FirstFoodNonNearest = ComputeFirstFoodNonNearest(spec, trace, state);
 
         // 3. 4 类直觉贪心人类代理（复用 RuleState，零 RefCounted 分配）
-        metrics.GreedyPassedCount = EvaluateGreedyProxies(spec, fullSteps, state);
+        metrics.GreedyPassedCount = EvaluateGreedyProxies(spec, fullSteps, state, out bool greedyEvaluated);
+        metrics.GreedyEvaluated = greedyEvaluated;
+
+        // 4. 2 类只读低转弯/不截断诊断探针（不计入 GreedyPassedCount，不影响绝对分公式）
+        metrics.LowTurnProbePassed = greedyEvaluated
+            ? EvaluateLowTurnProbes(spec, fullSteps, state)
+            : 0;
     }
 
     private static bool ComputeFirstFoodNonNearest(
@@ -151,17 +161,22 @@ public static partial class FlowerEvolutionGenerator
         NearestFood = 1,
         SpawnNearestFood = 2,
         AvoidFlowers = 3,
+        LowTurnNoCut = 4,
+        LowTurnOuter = 5,
     }
 
-    private static int EvaluateGreedyProxies(LevelSpec spec, int fullSteps, RuleState state)
+    private static int EvaluateGreedyProxies(
+        LevelSpec spec, int fullSteps, RuleState state, out bool evaluated)
     {
         int w = spec.Width;
         int h = spec.Height;
         if (w <= 0 || h <= 0 || w * h > 4096)
         {
+            evaluated = false;
             return 0;
         }
 
+        evaluated = true;
         int maxSteps = Math.Max(fullSteps + 12, 20);
         int passed = 0;
         for (int p = 0; p < 4; p++)
@@ -170,6 +185,21 @@ public static partial class FlowerEvolutionGenerator
             {
                 passed++;
             }
+        }
+        return passed;
+    }
+
+    private static int EvaluateLowTurnProbes(LevelSpec spec, int fullSteps, RuleState state)
+    {
+        int maxSteps = Math.Max(fullSteps + 24, 32);
+        int passed = 0;
+        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnNoCut, maxSteps))
+        {
+            passed++;
+        }
+        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnOuter, maxSteps))
+        {
+            passed++;
         }
         return passed;
     }
@@ -194,7 +224,9 @@ public static partial class FlowerEvolutionGenerator
         var distSpawn = new int[area];
         var distHead = new int[area];
         var bfsQueue = new int[area];
-        var seenStates = new HashSet<(int HeadIdx, int TrailLen, int FoodCount, int G)>();
+        var seenStates = new HashSet<string>(StringComparer.Ordinal);
+        var keySb = new StringBuilder(128);
+        var sortBuf = new List<int>(32);
 
         for (int step = 0; step < maxSteps; step++)
         {
@@ -208,12 +240,12 @@ public static partial class FlowerEvolutionGenerator
             }
 
             int headIdx = (state.Head.Y - oy) * w + (state.Head.X - ox);
-            if (!seenStates.Add((headIdx, state.Trail.Count, state.RemainingFoods.Count, state.GrowthCount)))
+            if (!seenStates.Add(BuildGreedyStateKey(state, ox, oy, w, keySb, sortBuf)))
             {
                 return false;
             }
 
-            // 标记当前不可走格（非地板 / 静态障碍 / 已生效机关格）
+            // 标记当前不可走格（非地板 / 静态障碍 / 已生效机关格 / 当前锁定门）
             Array.Fill(blockedArr, true);
             foreach (Cell fc in spec.Floor)
             {
@@ -237,6 +269,15 @@ public static partial class FlowerEvolutionGenerator
             {
                 int ix = mc.X - ox;
                 int iy = mc.Y - oy;
+                if ((uint)ix < (uint)w && (uint)iy < (uint)h)
+                {
+                    blockedArr[iy * w + ix] = true;
+                }
+            }
+            foreach (Cell dc in state.LockedDoorCells)
+            {
+                int ix = dc.X - ox;
+                int iy = dc.Y - oy;
                 if ((uint)ix < (uint)w && (uint)iy < (uint)h)
                 {
                     blockedArr[iy * w + ix] = true;
@@ -289,6 +330,75 @@ public static partial class FlowerEvolutionGenerator
             }
         }
         return state.Head.Equals(spec.Goal);
+    }
+
+    private static string BuildGreedyStateKey(
+        RuleState state, int ox, int oy, int w, StringBuilder sb, List<int> sortBuf)
+    {
+        sb.Clear();
+        sb.Append(state.GrowthCount)
+            .Append(':')
+            .Append(state.GetSteps() % Math.Max(1, state.GrowthInterval))
+            .Append(':')
+            .Append(state.GetMaxLen())
+            .Append(':')
+            .Append(state.GetTriggeredMask())
+            .Append("|T:");
+
+        IReadOnlyList<Cell> trail = state.Trail;
+        for (int i = 0; i < trail.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append((trail[i].Y - oy) * w + (trail[i].X - ox));
+        }
+
+        AppendSortedCellIndices(sb, "|F:", state.RemainingFoods, ox, oy, w, sortBuf);
+        AppendSortedCellIndices(sb, "|S:", state.ShieldedCells, ox, oy, w, sortBuf);
+        AppendSortedCellIndices(sb, "|W:", state.WiltedCells, ox, oy, w, sortBuf);
+        AppendSortedCellIndices(sb, "|D:", state.LockedDoorCells, ox, oy, w, sortBuf);
+        if (state.RemainingKeys.Count > 0)
+        {
+            AppendSortedCellIndices(sb, "|K:", state.RemainingKeys.Keys, ox, oy, w, sortBuf);
+        }
+        if (state.TriggeredIndices.Count > 31)
+        {
+            sortBuf.Clear();
+            foreach (int ti in state.TriggeredIndices) sortBuf.Add(ti);
+            sortBuf.Sort();
+            sb.Append("|A:");
+            for (int i = 0; i < sortBuf.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(sortBuf[i]);
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static void AppendSortedCellIndices(
+        StringBuilder sb, string prefix, IEnumerable<Cell> cells,
+        int ox, int oy, int w, List<int> sortBuf)
+    {
+        if (cells == null)
+        {
+            return;
+        }
+        sortBuf.Clear();
+        foreach (Cell c in cells)
+        {
+            sortBuf.Add((c.Y - oy) * w + (c.X - ox));
+        }
+        if (sortBuf.Count == 0)
+        {
+            return;
+        }
+        sortBuf.Sort();
+        sb.Append(prefix);
+        for (int i = 0; i < sortBuf.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append(sortBuf[i]);
+        }
     }
 
     private static bool SelectGreedyTarget(
@@ -356,11 +466,68 @@ public static partial class FlowerEvolutionGenerator
             }
         }
 
-        if (policy is GreedyPolicy.GoalFirst or GreedyPolicy.AvoidFlowers)
+        // 机关 C 钥匙感知：存在锁门且终点尚不可达时，让贪心代理先去拿可达钥匙（防假 100% Anti-Greedy）
+        Cell bestHeadKey = Cell.Zero;
+        int bestHeadKeyDist = int.MaxValue;
+        int bestHeadKeySpawn = int.MaxValue;
+
+        Cell bestSpawnKey = Cell.Zero;
+        int bestSpawnKeyDist = int.MaxValue;
+        int bestSpawnKeyHead = int.MaxValue;
+
+        if (state.LockedDoorCells.Count > 0 && !goalReachable && state.RemainingKeys.Count > 0)
+        {
+            foreach (Cell k in state.RemainingKeys.Keys)
+            {
+                int kx = k.X - ox;
+                int ky = k.Y - oy;
+                if ((uint)kx >= (uint)w || ky < 0)
+                {
+                    continue;
+                }
+                int ki = ky * w + kx;
+                if ((uint)ki >= (uint)distSpawn.Length)
+                {
+                    continue;
+                }
+                int ds = distSpawn[ki];
+                if (ds < 0 || ds > reach)
+                {
+                    continue;
+                }
+                int dh = distHead[ki];
+                if (dh < 0)
+                {
+                    continue;
+                }
+                if (dh < bestHeadKeyDist
+                    || (dh == bestHeadKeyDist && ds < bestHeadKeySpawn))
+                {
+                    bestHeadKeyDist = dh;
+                    bestHeadKeySpawn = ds;
+                    bestHeadKey = k;
+                }
+                if (ds < bestSpawnKeyDist
+                    || (ds == bestSpawnKeyDist && dh < bestSpawnKeyHead))
+                {
+                    bestSpawnKeyDist = ds;
+                    bestSpawnKeyHead = dh;
+                    bestSpawnKey = k;
+                }
+            }
+        }
+
+        if (policy is GreedyPolicy.GoalFirst or GreedyPolicy.AvoidFlowers
+            or GreedyPolicy.LowTurnNoCut or GreedyPolicy.LowTurnOuter)
         {
             if (goalReachable)
             {
                 target = spec.Goal;
+                return true;
+            }
+            if (bestHeadKeyDist < int.MaxValue)
+            {
+                target = bestHeadKey;
                 return true;
             }
             if (bestHeadFoodDist < int.MaxValue)
@@ -378,6 +545,12 @@ public static partial class FlowerEvolutionGenerator
                 target = spec.Goal;
                 return true;
             }
+            if (bestHeadKeyDist < int.MaxValue
+                && (bestHeadFoodDist == int.MaxValue || bestHeadKeyDist < bestHeadFoodDist))
+            {
+                target = bestHeadKey;
+                return true;
+            }
             if (bestHeadFoodDist < int.MaxValue)
             {
                 target = bestHeadFood;
@@ -391,11 +564,21 @@ public static partial class FlowerEvolutionGenerator
             return false;
         }
 
-        // GreedySpawnNearestFood：先吃离 Spawn 最近的可达花瓣，再走向终点
+        // GreedySpawnNearestFood：先吃离 Spawn 最近的可达花瓣，再走向终点（锁门挡路时也考虑可达钥匙）
         if (bestSpawnFoodDist < int.MaxValue
             && (!goalReachable || bestSpawnFoodDist < goalFromSpawn))
         {
+            if (bestSpawnKeyDist < int.MaxValue && bestSpawnKeyDist < bestSpawnFoodDist)
+            {
+                target = bestSpawnKey;
+                return true;
+            }
             target = bestSpawnFood;
+            return true;
+        }
+        if (bestSpawnKeyDist < int.MaxValue)
+        {
+            target = bestSpawnKey;
             return true;
         }
         if (goalReachable)
