@@ -36,25 +36,34 @@ func bind(host: Node, world: Node2D, hud: LevelHUD, player_cells: TileMapLayer) 
 	_player_cells = player_cells
 
 
-## 播剧情统一入口：实例覆盖层 → 抑制 HUD 暂停 → 播放 → 等 finished（跳过同样结束）。
-## hint_allowed 为 Level 提供的 Callable：播完时决定是否恢复提示可用（原 _on_story_done 条件）。
-func play_story(level_id: int, story_path: String, hint_allowed: Callable) -> void:
+## 非阻塞底部气泡对话：立即开始播放，不隐藏 HUD、不禁用提示或暂停。
+func start_story(level_id: int, story_path: String) -> void:
 	var overlay := _ensure_dialogue(level_id)
 	if overlay == null:
 		return
-	if is_instance_valid(_hud):
-		_hud.set_hint_available(false)
-		_hud.set_dialogue_active(true)
-	overlay.finished.connect(_on_story_done.bind(hint_allowed), CONNECT_ONE_SHOT)
 	overlay.play(story_path)
-	await overlay.finished
 
 
-func _on_story_done(_completed: bool, hint_allowed: Callable) -> void:
-	if is_instance_valid(_hud):
-		_hud.set_dialogue_active(false)
-		if bool(hint_allowed.call()):
-			_hud.set_hint_available(true)
+## 静默登记本关剧情：不自动弹出气泡，仅显示左下角折角文件回看/重播图标。
+func register_level_story(level_id: int, story_path: String) -> void:
+	var overlay := _ensure_dialogue(level_id)
+	if overlay == null:
+		return
+	overlay.register_story(story_path)
+
+
+func notify_player_step(step_count: int) -> void:
+	if _dialogue != null and is_instance_valid(_dialogue):
+		_dialogue.notify_player_step(step_count)
+
+
+func is_history_open() -> bool:
+	return _dialogue != null and is_instance_valid(_dialogue) and _dialogue.is_history_open()
+
+
+## 兼容旧签名：转发至非阻塞 start_story。
+func play_story(level_id: int, story_path: String, _hint_allowed: Callable) -> void:
+	start_story(level_id, story_path)
 
 
 func _ensure_dialogue(level_id: int) -> DialogueOverlay:

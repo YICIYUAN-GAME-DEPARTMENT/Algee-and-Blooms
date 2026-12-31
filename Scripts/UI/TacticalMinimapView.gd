@@ -41,6 +41,8 @@ var _resize_start_left := -304.0
 var _resize_start_bottom := 464.0
 
 var _panel: PanelContainer = null
+var _panel_top := 104.0
+var _highlight_cells: Array[Vector2i] = []
 var _zoom_slider: HSlider = null
 var _resize_grip: Control = null
 var _debug_bar: HBoxContainer = null
@@ -83,6 +85,9 @@ static func build_snapshot(
 	var mech_next: Array[Vector2i] = []
 	var mech_levels: Array[int] = []
 	var wilted_set: Dictionary = {}
+	var obs_set: Dictionary = {}
+	for oc: Vector2i in obstacles:
+		obs_set[oc] = true
 	var spawn := Vector2i.ZERO
 	var goal := Vector2i.ZERO
 	if state != null:
@@ -90,9 +95,11 @@ static func build_snapshot(
 		spawn = state.spawn_cell
 		goal = state.goal_cell
 		for mc: Vector2i in state.get_claimed_cells():
-			mech_claimed.append(mc)
+			if not obs_set.has(mc):
+				mech_claimed.append(mc)
 		for nc: Vector2i in state.get_next_growth_cells():
-			mech_next.append(nc)
+			if not obs_set.has(nc):
+				mech_next.append(nc)
 		for wc: Vector2i in state.get_wilted_cells():
 			wilted_set[wc] = true
 		mech_levels = state.get_mech_levels()
@@ -247,13 +254,31 @@ func reset_view() -> void:
 	queue_redraw()
 
 
+func set_panel_top(top_y: float) -> void:
+	_panel_top = top_y
+	if _panel != null:
+		var h := clampf(_panel.offset_bottom - _panel.offset_top, MIN_PANEL_H, MAX_PANEL_H)
+		_panel.offset_top = _panel_top
+		_panel.offset_bottom = _panel_top + h
+
+
+func get_panel_top() -> float:
+	return _panel_top
+
+
+func set_highlight_cells(cells: Array[Vector2i]) -> void:
+	_highlight_cells = cells.duplicate()
+	queue_redraw()
+
+
 func toggle_expanded() -> void:
 	_expanded = not _expanded
 	if _panel != null:
 		var w := LARGE_W if _expanded else COMPACT_W
 		var h := LARGE_H if _expanded else COMPACT_H
 		_panel.offset_left = PANEL_RIGHT - w
-		_panel.offset_bottom = PANEL_TOP + h
+		_panel.offset_top = _panel_top
+		_panel.offset_bottom = _panel_top + h
 	queue_redraw()
 
 
@@ -344,9 +369,9 @@ func _on_resize_grip_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		var delta := mm.global_position - _resize_start_global
 		var new_w := clampf(PANEL_RIGHT - (_resize_start_left + delta.x), MIN_PANEL_W, MAX_PANEL_W)
-		var new_h := clampf((_resize_start_bottom + delta.y) - PANEL_TOP, MIN_PANEL_H, MAX_PANEL_H)
+		var new_h := clampf((_resize_start_bottom + delta.y) - _panel_top, MIN_PANEL_H, MAX_PANEL_H)
 		_panel.offset_left = PANEL_RIGHT - new_w
-		_panel.offset_bottom = PANEL_TOP + new_h
+		_panel.offset_bottom = _panel_top + new_h
 		_resize_grip.accept_event()
 		queue_redraw()
 
@@ -412,3 +437,10 @@ func _draw() -> void:
 		"hover_cell": _hover_cell,
 		"show_mech_levels": _debug_steps_enabled,
 	})
+	if not _highlight_cells.is_empty():
+		var cpx := float(xf["cell_px"])
+		var worig := xf["world_origin_px"] as Vector2
+		var col := Color(0.95, 0.62, 0.37, 0.92)
+		for hc: Vector2i in _highlight_cells:
+			var r := Rect2(worig + Vector2(hc) * cpx + Vector2(1.5, 1.5), Vector2(cpx - 3.0, cpx - 3.0))
+			draw_rect(r, col, false, maxf(2.0, cpx * 0.12))

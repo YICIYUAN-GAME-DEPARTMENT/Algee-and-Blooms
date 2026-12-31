@@ -8,27 +8,30 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_ApricotTab.png" id="6_algee_tab"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_CharlieCRT.png" id="7_charlie_crt"]
 [ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Badge_Slate9Slice.png" id="8_slate_9s"]
-[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Divider_Wave.png" id="9_wave"]
-[ext_resource type="Texture2D" path="res://Art/UI/Parts/UI_Sticker_WashiTape.png" id="10_washi"]
+[ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_DialogueLog.svg" id="9_log_icon"]
 [ext_resource type="FontFile" uid="uid://26t5dc66bbk8" path="res://UI/Fonts/ZCOOLKuaiLe-Regular.ttf" id="11_cartoon"]
+[ext_resource type="FontVariation" path="res://UI/Fonts/NotoSansSC-Bold.tres" id="12_noto_bold"]
 
-[sub_resource type="StyleBoxEmpty" id="StyleEmptyCatch"]
+[sub_resource type="StyleBoxEmpty" id="StyleEmptyBtn"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBackdropDim"]
+bg_color = Color(0.05, 0.1, 0.08, 0.36)
 
 [sub_resource type="ShaderMaterial" id="ShaderMat_dialogue_paper"]
 shader = ExtResource("4_paper_sh")
 shader_parameter/dot_opacity = 0.08
 shader_parameter/dot_cell_px = 9.0
 shader_parameter/grain_strength = 0.02
-shader_parameter/corner_spread = 0.40
-shader_parameter/grid_opacity = 0.075
+shader_parameter/corner_spread = 0.4
+shader_parameter/grid_opacity = 0.06
 shader_parameter/grid_cell_px = 36.0
 shader_parameter/boil_amp_px = 0.0
 
 [sub_resource type="StyleBoxTexture" id="StyleCharliePlate"]
-content_margin_left = 20.0
-content_margin_top = 8.0
-content_margin_right = 24.0
-content_margin_bottom = 10.0
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
 texture = ExtResource("8_slate_9s")
 texture_margin_left = 18.0
 texture_margin_top = 18.0
@@ -52,137 +55,151 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 theme = ExtResource("2_theme")
 
-[node name="CatchBtn" type="Button" parent="Root" unique_id=1127267317]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-focus_mode = 0
-theme_override_styles/normal = SubResource("StyleEmptyCatch")
-theme_override_styles/pressed = SubResource("StyleEmptyCatch")
-theme_override_styles/hover = SubResource("StyleEmptyCatch")
-theme_override_styles/focus = SubResource("StyleEmptyCatch")
-
-[node name="Dim" type="ColorRect" parent="Root" unique_id=458671407]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.05, 0.12, 0.09, 0.3)
-
-[node name="Portrait" type="TextureRect" parent="Root" unique_id=570378808]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 36.0
-offset_top = -940.0
-offset_right = 736.0
-offset_bottom = -80.0
-grow_vertical = 0
-pivot_offset = Vector2(350, 860)
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="DialogueBox" type="PanelContainer" parent="Root" unique_id=1251770722]
-material = SubResource("ShaderMat_dialogue_paper")
+[node name="BottomDock" type="Control" parent="Root" unique_id=500000100]
+visible = false
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 64.0
-offset_top = -302.0
-offset_right = -64.0
-offset_bottom = -36.0
+offset_top = -290.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"GardenPanel"
 
-[node name="Content" type="VBoxContainer" parent="Root/DialogueBox" unique_id=595666215]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
+[node name="AlgeeBtn" type="Button" parent="Root/BottomDock" unique_id=500000101]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -268.0
+offset_right = 334.0
+offset_bottom = 0.0
+grow_vertical = 0
+pivot_offset = Vector2(160, 268)
+tooltip_text = "点击推进对话"
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleEmptyBtn")
+theme_override_styles/pressed = SubResource("StyleEmptyBtn")
+theme_override_styles/hover = SubResource("StyleEmptyBtn")
+theme_override_styles/focus = SubResource("StyleEmptyBtn")
+flat = true
+
+[node name="AlgeePortrait" type="TextureRect" parent="Root/BottomDock/AlgeeBtn" unique_id=500000102]
+layout_mode = 1
+offset_left = -20.0
+offset_top = 10.0
+offset_right = 340.0
+offset_bottom = 550.0
+pivot_offset = Vector2(180, 260)
 mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="Name" type="Label" parent="Root/DialogueBox/Content" unique_id=340030909]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.851, 0.333, 0.212, 1)
-theme_override_font_sizes/font_size = 40
-vertical_alignment = 1
-
-[node name="WaveRule" type="TextureRect" parent="Root/DialogueBox/Content" unique_id=340030990]
-modulate = Color(1, 1, 1, 0.65)
-custom_minimum_size = Vector2(0, 18)
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("9_wave")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Text" type="Label" parent="Root/DialogueBox/Content" unique_id=440234231]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
-theme_override_font_sizes/font_size = 38
-autowrap_mode = 2
-
-[node name="ContinueHint" type="Label" parent="Root/DialogueBox/Content" unique_id=1706676535]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.18, 0.66, 0.74, 1)
-theme_override_font_sizes/font_size = 28
-text = "▼"
-horizontal_alignment = 2
-
-[node name="TapeBR" type="TextureRect" parent="Root" unique_id=1251770780]
-modulate = Color(1, 1, 1, 0.86)
+[node name="CharlieBtn" type="Button" parent="Root/BottomDock" unique_id=500000103]
+clip_contents = true
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -210.0
-offset_top = -76.0
-offset_right = -30.0
-offset_bottom = -8.0
+offset_left = -334.0
+offset_top = -268.0
+offset_right = -14.0
+offset_bottom = 0.0
 grow_horizontal = 0
 grow_vertical = 0
-rotation = -0.34
-pivot_offset = Vector2(90, 34)
+pivot_offset = Vector2(160, 268)
+tooltip_text = "点击推进对话"
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleEmptyBtn")
+theme_override_styles/pressed = SubResource("StyleEmptyBtn")
+theme_override_styles/hover = SubResource("StyleEmptyBtn")
+theme_override_styles/focus = SubResource("StyleEmptyBtn")
+flat = true
+
+[node name="CharliePortrait" type="TextureRect" parent="Root/BottomDock/CharlieBtn" unique_id=500000104]
+layout_mode = 1
+offset_left = -20.0
+offset_top = 16.0
+offset_right = 340.0
+offset_bottom = 516.0
+pivot_offset = Vector2(180, 250)
 mouse_filter = 2
-texture = ExtResource("10_washi")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="AlgeeNameplate" type="Control" parent="Root" unique_id=1251770800]
-visible = false
+[node name="BubbleWrap" type="Control" parent="Root/BottomDock" unique_id=500000105]
 layout_mode = 1
-anchors_preset = 2
+anchors_preset = 7
+anchor_left = 0.5
 anchor_top = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = 96.0
-offset_top = -346.0
-offset_right = 334.0
-offset_bottom = -260.0
+offset_left = -490.0
+offset_top = -164.0
+offset_right = 490.0
+offset_bottom = -16.0
+grow_horizontal = 2
 grow_vertical = 0
-rotation = -0.035
-pivot_offset = Vector2(119, 43)
 mouse_filter = 2
 
-[node name="TabBg" type="TextureRect" parent="Root/AlgeeNameplate" unique_id=1251770801]
+[node name="BubblePanel" type="PanelContainer" parent="Root/BottomDock/BubbleWrap" unique_id=1251770722]
+material = SubResource("ShaderMat_dialogue_paper")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "点击继续（悬停暂停自动播放）"
+mouse_filter = 0
+
+[node name="Content" type="HBoxContainer" parent="Root/BottomDock/BubbleWrap/BubblePanel" unique_id=595666215]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Text" type="Label" parent="Root/BottomDock/BubbleWrap/BubblePanel/Content" unique_id=440234231]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_fonts/font = ExtResource("12_noto_bold")
+theme_override_font_sizes/font_size = 30
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="ContinueHint" type="Label" parent="Root/BottomDock/BubbleWrap/BubblePanel/Content" unique_id=1706676535]
+visible = false
+layout_mode = 2
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.18, 0.66, 0.74, 1)
+theme_override_font_sizes/font_size = 24
+text = "▼"
+vertical_alignment = 2
+
+[node name="AlgeeNameplate" type="Control" parent="Root/BottomDock/BubbleWrap" unique_id=1251770800]
+visible = false
+layout_mode = 1
+offset_left = 20.0
+offset_top = -32.0
+offset_right = 196.0
+offset_bottom = 20.0
+rotation = -0.035
+pivot_offset = Vector2(88, 26)
+mouse_filter = 2
+
+[node name="TabBg" type="TextureRect" parent="Root/BottomDock/BubbleWrap/AlgeeNameplate" unique_id=1251770801]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -194,47 +211,47 @@ texture = ExtResource("6_algee_tab")
 expand_mode = 1
 stretch_mode = 0
 
-[node name="NameLabel" type="Label" parent="Root/AlgeeNameplate" unique_id=1251770802]
+[node name="NameLabel" type="Label" parent="Root/BottomDock/BubbleWrap/AlgeeNameplate" unique_id=1251770802]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 12.0
-offset_top = 2.0
-offset_right = -12.0
-offset_bottom = -4.0
+offset_left = 8.0
+offset_top = 1.0
+offset_right = -8.0
+offset_bottom = -2.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
 theme_override_fonts/font = ExtResource("11_cartoon")
-theme_override_font_sizes/font_size = 38
+theme_override_font_sizes/font_size = 28
 text = "阿吉"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="CharlieNameplate" type="PanelContainer" parent="Root" unique_id=1251770810]
+[node name="CharlieNameplate" type="PanelContainer" parent="Root/BottomDock/BubbleWrap" unique_id=1251770810]
 visible = false
 material = SubResource("ShaderMat_charlie_crt")
 layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 96.0
-offset_top = -350.0
-offset_right = 368.0
-offset_bottom = -262.0
-grow_vertical = 0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -220.0
+offset_top = -34.0
+offset_right = -20.0
+offset_bottom = 18.0
+grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleCharliePlate")
 
-[node name="Row" type="HBoxContainer" parent="Root/CharlieNameplate" unique_id=1251770811]
+[node name="Row" type="HBoxContainer" parent="Root/BottomDock/BubbleWrap/CharlieNameplate" unique_id=1251770811]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 alignment = 1
 
-[node name="CrtIcon" type="TextureRect" parent="Root/CharlieNameplate/Row" unique_id=1251770812]
-custom_minimum_size = Vector2(56, 56)
+[node name="CrtIcon" type="TextureRect" parent="Root/BottomDock/BubbleWrap/CharlieNameplate/Row" unique_id=1251770812]
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -242,25 +259,125 @@ texture = ExtResource("7_charlie_crt")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="NameLabel" type="Label" parent="Root/CharlieNameplate/Row" unique_id=1251770813]
+[node name="NameLabel" type="Label" parent="Root/BottomDock/BubbleWrap/CharlieNameplate/Row" unique_id=1251770813]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.96, 0.98, 1)
 theme_override_fonts/font = ExtResource("11_cartoon")
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 28
 text = "查理"
 vertical_alignment = 1
 
-[node name="SkipBtn" type="Button" parent="Root" unique_id=241743490]
+[node name="SkipBtn" type="Button" parent="Root/BottomDock/BubbleWrap" unique_id=241743490]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -212.0
-offset_top = 30.0
-offset_right = -36.0
-offset_bottom = 98.0
+offset_left = -110.0
+offset_top = -24.0
+offset_right = -20.0
+offset_bottom = 14.0
 grow_horizontal = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 20
 text = "跳过"
 script = ExtResource("3_button")
+
+[node name="HistoryBtn" type="Button" parent="Root" unique_id=500000200]
+visible = false
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -92.0
+offset_right = 92.0
+offset_bottom = -28.0
+grow_vertical = 0
+tooltip_text = "对话记录"
+focus_mode = 0
+theme_type_variation = &"IconButton"
+icon = ExtResource("9_log_icon")
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("3_button")
+
+[node name="HistoryLayer" type="Control" parent="Root" unique_id=500000300]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="HistoryBackdrop" type="Button" parent="Root/HistoryLayer" unique_id=500000301]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+theme_override_styles/normal = SubResource("StyleBackdropDim")
+theme_override_styles/pressed = SubResource("StyleBackdropDim")
+theme_override_styles/hover = SubResource("StyleBackdropDim")
+theme_override_styles/focus = SubResource("StyleBackdropDim")
+
+[node name="HistoryCard" type="PanelContainer" parent="Root/HistoryLayer" unique_id=500000302]
+material = SubResource("ShaderMat_dialogue_paper")
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -556.0
+offset_right = 648.0
+offset_bottom = -96.0
+grow_vertical = 0
+mouse_filter = 0
+theme_type_variation = &"ResultPanel"
+
+[node name="VBox" type="VBoxContainer" parent="Root/HistoryLayer/HistoryCard" unique_id=500000303]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="Root/HistoryLayer/HistoryCard/VBox" unique_id=500000304]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Root/HistoryLayer/HistoryCard/VBox/HeaderRow" unique_id=500000305]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.157, 0.188, 0.18, 1)
+theme_override_fonts/font = ExtResource("11_cartoon")
+theme_override_font_sizes/font_size = 26
+text = "对话记录"
+vertical_alignment = 1
+
+[node name="ReplayBtn" type="Button" parent="Root/HistoryLayer/HistoryCard/VBox/HeaderRow" unique_id=500000306]
+custom_minimum_size = Vector2(96, 42)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "重播"
+script = ExtResource("3_button")
+
+[node name="CloseBtn" type="Button" parent="Root/HistoryLayer/HistoryCard/VBox/HeaderRow" unique_id=500000307]
+custom_minimum_size = Vector2(96, 42)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "关闭"
+script = ExtResource("3_button")
+
+[node name="Scroll" type="ScrollContainer" parent="Root/HistoryLayer/HistoryCard/VBox" unique_id=500000308]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LogList" type="VBoxContainer" parent="Root/HistoryLayer/HistoryCard/VBox/Scroll" unique_id=500000309]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8

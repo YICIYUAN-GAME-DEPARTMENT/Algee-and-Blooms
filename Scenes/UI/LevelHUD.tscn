@@ -22,6 +22,20 @@
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_TopView.svg" id="21_ico_topview"]
 [ext_resource type="Texture2D" path="res://Art/UI/Icons/ICON_Minimap.svg" id="22_ico_minimap"]
 [ext_resource type="Script" path="res://Scripts/UI/TacticalMinimapView.gd" id="23_minimap"]
+[ext_resource type="Shader" path="res://Shaders/UI/RatingSliderFx.gdshader" id="24_rating_fx"]
+[ext_resource type="Script" path="res://Scripts/UI/RatingPanelController.gd" id="25_rating_ctrl"]
+[ext_resource type="Script" path="res://Scripts/UI/RatingWarningGlyphs.gd" id="26_rating_warn"]
+[ext_resource type="Script" path="res://Scripts/UI/MechHudBarController.gd" id="27_mech_bar"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMat_rating_fx"]
+shader = ExtResource("24_rating_fx")
+shader_parameter/fill_ratio = 0.0
+shader_parameter/overdrive = 0.0
+shader_parameter/active_state = 0.0
+shader_parameter/box_size = Vector2(304, 52)
+shader_parameter/track_height = 18.0
+shader_parameter/orb_mode = 0.0
+shader_parameter/pulse_speed = 2.8
 
 [sub_resource type="StyleBoxEmpty" id="StyleEmptyActions"]
 
@@ -100,9 +114,27 @@ theme = ExtResource("3_theme")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 112.0
+offset_bottom = 160.0
 grow_horizontal = 2
 mouse_filter = 2
+
+[node name="MechBar" type="PanelContainer" parent="Root/TopArea" unique_id=300000400]
+visible = false
+material = SubResource("ShaderMat_hud_paper")
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 1
+offset_left = 32.0
+offset_top = 104.0
+offset_right = 32.0
+offset_bottom = 152.0
+mouse_filter = 0
+theme_type_variation = &"SoftPanel"
+script = ExtResource("27_mech_bar")
+
+[node name="MechRow" type="HBoxContainer" parent="Root/TopArea/MechBar" unique_id=300000401]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
 
 [node name="StatsPanel" type="PanelContainer" parent="Root/TopArea" unique_id=1005584400]
 material = SubResource("ShaderMat_hud_paper")
@@ -864,18 +896,78 @@ theme_type_variation = &"InsetCard"
 [node name="RatingPanel" type="VBoxContainer" parent="Root/Overlay/Center/Panel/Content/RatingCard" unique_id=300000010]
 layout_mode = 2
 theme_override_constants/separation = 12
+script = ExtResource("25_rating_ctrl")
 
 [node name="RatingTitle" type="Label" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000011]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.28, 0.36, 0.34, 1)
 theme_override_font_sizes/font_size = 28
-text = "关卡评分（0–100）"
+text = "关卡评分"
 horizontal_alignment = 1
 
-[node name="RatingOption" type="OptionButton" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000012]
-custom_minimum_size = Vector2(360, 58)
+[node name="RatingMainRow" type="HBoxContainer" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000030]
+custom_minimum_size = Vector2(400, 56)
 layout_mode = 2
 size_flags_horizontal = 4
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="SliderBox" type="Control" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow" unique_id=300000031]
+custom_minimum_size = Vector2(292, 52)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="TrackFx" type="ColorRect" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow/SliderBox" unique_id=300000032]
+material = SubResource("ShaderMat_rating_fx")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ScoreSlider" type="HSlider" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow/SliderBox" unique_id=300000033]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+max_value = 100.0
+step = 5.0
+
+[node name="OrbBtn" type="Button" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow/SliderBox" unique_id=300000034]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "点此恢复 0–100 滑条"
+disabled = true
+flat = true
+
+[node name="WarningGlyphs" type="Control" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow" unique_id=300000035]
+visible = false
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("26_rating_warn")
+
+[node name="ScoreInput" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow" unique_id=300000036]
+custom_minimum_size = Vector2(96, 50)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/minimum_character_width = 1
+theme_override_font_sizes/font_size = 26
+placeholder_text = "-"
+alignment = 1
+max_length = 3
+virtual_keyboard_type = 2
 
 [node name="RatingNote" type="LineEdit" parent="Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel" unique_id=300000013]
 custom_minimum_size = Vector2(400, 54)

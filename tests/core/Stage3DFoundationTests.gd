@@ -227,7 +227,8 @@ func _test_act2_road_and_props() -> void:
 	})
 	_check(int(p_stats.get("prop_count", 0)) > 0 and int(p_stats.get("draw_batches", 0)) <= 8, "Act 2 Props3DView built within batch budget")
 	var faded := props.update_occlusion([Vector2i(1, 0), Vector2i(8, 2)])
-	_check(faded >= 1, "Props3DView triggers Dither occlusion for actors north of tall props (faded=%d)" % faded)
+	_check(faded == 0, "Props3DView keeps obstacles solid opaque without Dither fade (faded=%d)" % faded)
+	_check(props.get_cell_top_y(Vector2i(1, 1), 0.0) > 0.1, "Props3DView records positive obstacle top_y height for core mounting")
 	road.dispose(root)
 	props.dispose(root)
 	remove_child(root)
@@ -943,10 +944,192 @@ func _test_readability_topview_and_minimap() -> void:
 	_check(int(stats.get("tall_count", -1)) == 0 or int(stats.get("tall_count", 0)) < obs.size(),
 		"Readability: Props north of walkable corridor suppress tall props (tall=%d)" % int(stats.get("tall_count", -1)))
 	var faded_low := props.update_occlusion([Vector2i(2, 2)])
-	_check(faded_low >= 1, "Readability: low obstacle directly south of walkable cell still fades on occlusion")
+	_check(faded_low == 0, "Readability: low obstacle stays opaque without occlusion fade (faded=%d)" % faded_low)
 	props.dispose(root)
 	remove_child(root)
 	root.free()
+
+	# 1b. Flora3DView 排除障碍格上的蔓延/开花、支持障碍顶寄生主花序并构建连续藤蔓网
+	var flora_root := Node3D.new()
+	add_child(flora_root)
+	var flora := Flora3DView.new()
+	flora.attach(self, flora_root, Color("#1F2D3A"))
+	flora.set_excluded_cells({Vector2i(2, 2): true, Vector2i(2, 3): true})
+	flora.set_mech_centers([Vector2i(2, 2)])
+	flora.set_obstacle_heights({Vector2i(2, 2): 0.72})
+	var fut: Array[Vector2i] = [Vector2i(3, 2), Vector2i(2, 3)]
+	var nxt: Array[Vector2i] = [Vector2i(1, 2)]
+	var clm: Array[Vector2i] = [Vector2i(2, 2), Vector2i(2, 1)]
+	flora.sync_mechanisms(fut, nxt, clm, false, false)
+	flora.sync_mech_cores([Vector2i(2, 2)], [0], clm)
+	var core_hs := flora.get_core_heights()
+	_check(core_hs.size() == 1 and core_hs[0] > 0.5, "Flora3DView mounts obstacle-placed core on top_y (y=%.2f)" % (core_hs[0] if not core_hs.is_empty() else -1.0))
+	_check(flora.get_vine_vertex_count() > 0, "Flora3DView generates continuous 3D vine network mesh (verts=%d)" % flora.get_vine_vertex_count())
+	var vine_node := flora_root.get_node_or_null("FloraVineNetworkMesh") as MeshInstance3D
+	var vine_up_tris := 0
+	var vine_down_tris := 0
+	if vine_node != null and vine_node.mesh != null:
+		var arrs := vine_node.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+		for ti in range(0, verts.size(), 3):
+			var va := verts[ti]
+			var vb := verts[ti + 1]
+			var vc := verts[ti + 2]
+			if (vc - va).cross(vb - va).y >= 0.0:
+				vine_up_tris += 1
+			else:
+				vine_down_tris += 1
+	_check(vine_up_tris > 0 and vine_down_tris == 0, "Flora3DView vine triangles strictly face +Y CW front (up=%d down=%d)" % [vine_up_tris, vine_down_tris])
+	var f_range := flora_root.get_node_or_null("FloraRangeMMI") as MultiMeshInstance3D
+	_check(f_range != null and f_range.multimesh.instance_count == 1, "Flora3DView excludes obstacle cells from future range")
+	var f_claim := flora_root.get_node_or_null("FloraClaimedMMI") as MultiMeshInstance3D
+	_check(f_claim != null and f_claim.multimesh.instance_count == 1, "Flora3DView excludes obstacle/core cells from regular claimed blooms")
+	flora.dispose()
+	remove_child(flora_root)
+	flora_root.free()
+
+	# 1c. MechCView3D 前倾带色凹槽 + 底座 N 段弧瓣环（1..5 钥全量验证）
+	var mc_root := Node3D.new()
+	add_child(mc_root)
+	var mc := MechCView3D.new()
+	mc.attach(self, mc_root, Color("#1F2D3A"))
+	var d_specs: Array = []
+	var d_reqs: Array[int] = []
+	for req_n in range(1, 6):
+		d_specs.append({"cell": Vector2i(req_n, 0), "key_id": (req_n - 1) % 3, "required_count": req_n})
+		d_reqs.append(req_n)
+	mc.setup_entities([], d_specs, d_reqs)
+	var sync_states: Array[Dictionary] = [
+		{"collected": 0, "required": 1, "unlocked": false},
+		{"collected": 1, "required": 2, "unlocked": false},
+		{"collected": 2, "required": 3, "unlocked": false},
+		{"collected": 3, "required": 4, "unlocked": false},
+		{"collected": 5, "required": 5, "unlocked": true},
+	]
+	mc.sync_doors(sync_states)
+	var door_node_3 := mc_root.get_node_or_null("MechCRoot3D/DoorFig_3") as Node3D
+	var arcs_3 := door_node_3.get_node_or_null("GroundArcs") if door_node_3 != null else null
+	var socks_3 := door_node_3.get_node_or_null("CrownSockets") if door_node_3 != null else null
+	_check(arcs_3 != null and arcs_3.get_child_count() == 4, "MechCView3D builds 4-segment ground arc ring for req=4")
+	_check(socks_3 != null and socks_3.get_child_count() == 4, "MechCView3D builds 4 front-facing sockets for req=4")
+	mc.dispose()
+	remove_child(mc_root)
+	mc_root.free()
+
+	# 1d. RatingPanelController 常规态与超载态主行最小宽全程 <= 400px（零底板跳变）
+	var hud_scene := load("res://Scenes/UI/LevelHUD.tscn") as PackedScene
+	if hud_scene != null:
+		var hud := hud_scene.instantiate()
+		add_child(hud)
+		var rp := hud.get_node_or_null("Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel") as RatingPanelController
+		var mr := hud.get_node_or_null("Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingMainRow") as HBoxContainer
+		if rp != null and mr != null:
+			rp.reset_panel(true)
+			var norm_w := mr.get_combined_minimum_size().x
+			_check(norm_w <= 400.5, "RatingMainRow normal min width <= 400px (actual=%.1f)" % norm_w)
+			rp._apply_morph_widths(1.0)
+			rp._warning_glyphs.visible = true
+			var od_w := mr.get_combined_minimum_size().x
+			_check(od_w <= 400.5, "RatingMainRow overdrive min width <= 400px (actual=%.1f)" % od_w)
+		var hud_typed := hud as LevelHUD
+		if hud_typed != null:
+			# 1e. TopView 眼睛图标切换 + 小地图顶距自适应
+			hud_typed.set_top_view_active(false)
+			var icon_norm := (hud_typed.get_node("Root/TopArea/ActionsPanel/Actions/TopViewBtn") as Button).icon
+			hud_typed.set_top_view_active(true)
+			var icon_act := (hud_typed.get_node("Root/TopArea/ActionsPanel/Actions/TopViewBtn") as Button).icon
+			_check(icon_norm != null and icon_act != null and icon_norm != icon_act, "LevelHUD swaps TopView eye icon between normal and active")
+			var mm_canvas := hud_typed.get_node("Root/MinimapPanel/VBox/MinimapCanvas") as TacticalMinimapView
+			_check(mm_canvas != null and absf(mm_canvas.get_panel_top() - 104.0) < 0.5, "Minimap top offset snaps to 104 on handmade levels")
+			hud_typed.set_generated_seed(12345)
+			_check(mm_canvas != null and absf(mm_canvas.get_panel_top() - 168.0) < 0.5, "Minimap top offset shifts to 168 when random meta row is visible")
+			# 1f. MechBar 第二栏极简计数、隐藏与锁定高亮交互
+			var mb := hud_typed.get_node("Root/TopArea/MechBar") as MechHudBarController
+			hud_typed.set_mech_summary([])
+			_check(mb != null and not mb.visible, "MechBar hides cleanly when level has no mechanics")
+			hud_typed.set_mech_summary([
+				{"kind": "pink_core", "count": 2, "present": true},
+				{"kind": "mech_c_door", "count": 1, "present": true},
+			])
+			_check(mb != null and mb.visible and mb.get_visible_chip_count() == 2, "MechBar shows only present mechanic chips")
+			mb._on_chip_pressed("mech_c_door")
+			_check(mb.get_locked_kind() == "mech_c_door" and mb.get_active_kind() == "mech_c_door", "MechBar locks highlight on chip click")
+			hud_typed.clear_mech_highlight_lock()
+			_check(mb.get_locked_kind().is_empty() and mb.get_active_kind().is_empty(), "MechBar clears locked highlight on step")
+		remove_child(hud)
+		hud.free()
+
+	# 1g. CellHighlight3D 四面光柱高亮构建与清理
+	var hl_root := Node3D.new()
+	add_child(hl_root)
+	var hl := CellHighlight3D.new()
+	hl.attach(hl_root)
+	hl.set_highlights([
+		{"cell": Vector2i(1, 2), "color": Color("#F06E7B"), "height": 1.2, "base_y": 0.02},
+		{"cell": Vector2i(4, 3), "color": Color("#F0B44C"), "height": 1.6, "base_y": 0.02},
+	], false)
+	_check(hl.get_highlight_count() == 2, "CellHighlight3D builds 4-sided light curtains for 2 cells")
+	hl.clear()
+	_check(hl.get_highlight_count() == 0, "CellHighlight3D clears cleanly")
+	hl.dispose()
+	remove_child(hl_root)
+	hl_root.free()
+
+	# 1h. 非阻塞底部双角色气泡对话层（阿吉左 / 查理右 + 居中窄气泡 + 折角文件回看）
+	var dlg_scene := load("res://Scenes/Dialogue/DialogueOverlay.tscn") as PackedScene
+	_check(dlg_scene != null, "DialogueOverlay.tscn loads cleanly")
+	if dlg_scene != null:
+		var dlg := dlg_scene.instantiate() as DialogueOverlay
+		add_child(dlg)
+		var root_ctrl := dlg.get_node("Root") as Control
+		_check(root_ctrl != null and root_ctrl.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"DialogueOverlay Root ignores mouse input for non-blocking play")
+		dlg.register_story("res://Resources/Dialogue/Story_Level01_Start.json")
+		var hist_btn := dlg.get_node("Root/HistoryBtn") as Button
+		_check(not dlg.is_dock_visible() and hist_btn.visible,
+			"DialogueOverlay.register_story keeps dock hidden and shows HistoryBtn")
+		dlg.play("res://Resources/Dialogue/Story_Level01_Start.json")
+		_check(dlg.is_dock_visible() and dlg.get_current_line_index() == 0,
+			"DialogueOverlay.play opens bottom dock at line 0")
+		var algee_tex := (dlg.get_node("Root/BottomDock/AlgeeBtn/AlgeePortrait") as TextureRect).texture
+		var charlie_tex := (dlg.get_node("Root/BottomDock/CharlieBtn/CharliePortrait") as TextureRect).texture
+		_check(algee_tex != null and charlie_tex != null,
+			"DialogueOverlay loads both Algee and Charlie portraits")
+		var algee_plate := dlg.get_node("Root/BottomDock/BubbleWrap/AlgeeNameplate") as Control
+		var charlie_plate := dlg.get_node("Root/BottomDock/BubbleWrap/CharlieNameplate") as Control
+		var skip_btn := dlg.get_node("Root/BottomDock/BubbleWrap/SkipBtn") as Button
+		_check(algee_plate.visible and not charlie_plate.visible and skip_btn.anchor_left > 0.5,
+			"DialogueOverlay line 0 shows Algee nameplate left and SkipBtn right")
+		dlg.advance() # finish typing line 0
+		dlg.advance() # go to line 1 (Charlie)
+		_check(dlg.get_current_line_index() == 1 and charlie_plate.visible and not algee_plate.visible and skip_btn.anchor_left < 0.5,
+			"DialogueOverlay line 1 switches to Charlie nameplate right and SkipBtn left")
+		dlg.toggle_history()
+		_check(dlg.is_history_open() and dlg.get_history_count() >= 2,
+			"DialogueOverlay history drawer opens with recorded lines")
+		_check(not dlg.is_dock_visible(),
+			"DialogueOverlay hides BottomDock while history drawer is open")
+		var log_list := dlg.get_node("Root/HistoryLayer/HistoryCard/VBox/Scroll/LogList") as VBoxContainer
+		var checked_body_labels := 0
+		for row_wrap: Node in log_list.get_children():
+			var row_node := row_wrap.get_child(0) if row_wrap.get_child_count() > 0 else null
+			var card_node := row_node.get_child(0) if row_node != null and row_node.get_child_count() > 0 else null
+			var inner_node := card_node.get_child(0) if card_node != null and card_node.get_child_count() > 0 else null
+			if inner_node != null and inner_node.get_child_count() > 0:
+				var body_lbl := inner_node.get_child(inner_node.get_child_count() - 1) as Label
+				if body_lbl != null:
+					checked_body_labels += 1
+					_check(body_lbl.custom_minimum_size.x >= 48.0,
+						"DialogueOverlay history bubble body min width >= 48 (got %.1f)" % body_lbl.custom_minimum_size.x)
+		_check(checked_body_labels >= 2, "DialogueOverlay renders at least 2 history bubbles")
+		dlg.close_history()
+		_check(not dlg.is_history_open() and dlg.is_dock_visible(),
+			"DialogueOverlay closes history drawer and restores active BottomDock")
+		dlg.skip()
+		_check(not dlg.is_dock_visible() and hist_btn.visible,
+			"DialogueOverlay.skip hides dock and keeps HistoryBtn visible")
+		remove_child(dlg)
+		dlg.free()
 
 	# 2. 净空辅助静态验证
 	var wset := {Vector2i(2, 2): true}

@@ -7,9 +7,13 @@ extends CanvasLayer
 signal hint_toggled
 signal top_view_toggled
 signal minimap_toggled
+signal mech_highlight_changed(kind: String)
 signal rating_submitted(score: int, confidence: String, notes: String)
 signal playtest_restart_requested
 signal playtest_exit_requested
+
+const ICON_TOPVIEW_NORMAL := preload("res://Art/UI/Icons/ICON_TopView.svg")
+const ICON_TOPVIEW_ACTIVE := preload("res://Art/UI/Icons/ICON_TopView_Active.svg")
 
 var playtest_mode := false
 
@@ -21,6 +25,7 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 
 @onready var _top_area: Control = $Root/TopArea
 @onready var _stats_panel: PanelContainer = $Root/TopArea/StatsPanel
+@onready var _mech_bar: MechHudBarController = $Root/TopArea/MechBar
 @onready var _length_icon: TextureRect = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthIcon
 @onready var _length_gauge: Control = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge
 @onready var _length_value: Label = $Root/TopArea/StatsPanel/StatsRow/LengthBlock/LengthGauge/LengthValue
@@ -66,12 +71,7 @@ const COLOR_BAR_TEXT_URGENT := Color(1.0, 0.58, 0.48, 1.0)
 @onready var _best_pill: PanelContainer = $Root/Overlay/Center/Panel/Content/StatsRow/BestPill
 @onready var _best_label: Label = $Root/Overlay/Center/Panel/Content/StatsRow/BestPill/BestLabel
 @onready var _rating_card: PanelContainer = $Root/Overlay/Center/Panel/Content/RatingCard
-@onready var _rating_option: OptionButton = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingOption
-@onready var _rating_note: LineEdit = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingNote
-@onready var _rating_buttons: HBoxContainer = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons
-@onready var _rating_confirm: Button = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons/RatingConfirm
-@onready var _rating_skip: Button = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingButtons/RatingSkip
-@onready var _rating_result: Label = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel/RatingResult
+@onready var _rating_panel: RatingPanelController = $Root/Overlay/Center/Panel/Content/RatingCard/RatingPanel
 @onready var _next_config_card: PanelContainer = $Root/Overlay/Center/Panel/Content/NextConfigCard
 @onready var _next_tier_option: OptionButton = $Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/TierRow/NextTierOption
 @onready var _next_seed_input: LineEdit = $Root/Overlay/Center/Panel/Content/NextConfigCard/NextConfig/SeedRow/NextSeedInput
@@ -111,6 +111,8 @@ const TAG_LABELS := {
 	"gate_sequence": "机关时序",
 	"forced_truncation": "强制截断",
 	"overshoot_return": "诱导回折",
+	"cross_coupled": "因果联动",
+	"high_density": "高密谜题",
 	"mirror_fork": "镜像岔路",
 	"mutual_exclusion": "互斥诱饵",
 	"body_key": "身长钥匙",
@@ -136,6 +138,8 @@ const TIER_LABELS := {
 	"normal": "普通",
 	"hard": "困难",
 	"expert": "专家",
+	"master": "大师",
+	"abyss": "深渊",
 }
 
 const TIER_CHOICES := ["easy", "normal", "hard", "expert"]
@@ -181,6 +185,7 @@ func _ready() -> void:
 	_hint_btn.pressed.connect(_on_hint_pressed)
 	_top_view_btn.pressed.connect(func() -> void: top_view_toggled.emit())
 	_minimap_btn.pressed.connect(func() -> void: minimap_toggled.emit())
+	_mech_bar.highlight_requested.connect(func(kind: String) -> void: mech_highlight_changed.emit(kind))
 	_minimap_canvas.bind_panel_controls({
 		"panel": _minimap_panel,
 		"zoom_slider": _minimap_panel.get_node("VBox/ZoomRow/ZoomSlider"),
@@ -189,17 +194,16 @@ func _ready() -> void:
 		"step_slider": _minimap_panel.get_node("VBox/StepDebugBar/StepSlider"),
 		"step_label": _minimap_panel.get_node("VBox/StepDebugBar/StepLabel"),
 	}, BuildInfo.is_dev() or BuildInfo.is_qa())
+	_sync_minimap_top()
 	_hint_notice_restart.pressed.connect(_restart_level)
 	_hint_notice_close.pressed.connect(hide_hint_notice)
-	_rating_option.item_selected.connect(_on_rating_selected)
-	_rating_confirm.pressed.connect(_on_rating_confirm)
-	_rating_skip.pressed.connect(_on_rating_skip)
+	_rating_panel.rating_submitted.connect(func(score: int, confidence: String, notes: String) -> void:
+		rating_submitted.emit(score, confidence, notes))
 	for i in TIER_CHOICES.size():
 		_next_tier_option.add_item(TIER_CHOICE_LABELS[i])
 		_pause_tier_option.add_item(TIER_CHOICE_LABELS[i])
 	_next_config_card.visible = false
 	_pause_config_card.visible = false
-	_setup_rating_options()
 	hide_result()
 	_close_pause_menu()
 
@@ -463,6 +467,7 @@ func set_generated_seed(seed_value: int) -> void:
 	_generated_seed = seed_value
 	_seed_btn.visible = seed_value > 0
 	_seed_btn.text = "复制种子"
+	_sync_minimap_top()
 
 
 ## 随机关卡：显示实测难度分、真实最短步数、生成模型与障碍模型。
@@ -480,6 +485,7 @@ func set_difficulty(score: int, steps: int, model: String = "", generator: Strin
 		text += " · 请求%s" % TIER_LABELS.get(requested_tier, requested_tier)
 	_difficulty_label.text = text
 	_difficulty_label.visible = score > 0
+	_sync_minimap_top()
 	if mode.begins_with("fallback"):
 		_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.50, 0.98))
 	else:
@@ -494,6 +500,7 @@ func set_player_difficulty(tier: String) -> void:
 	_difficulty_label.text = "难度 " + str(TIER_LABELS.get(tier.to_lower(), tier))
 	_difficulty_label.visible = true
 	_difficulty_label.add_theme_color_override("font_color", Color(1.0, 0.988, 0.92, 1.0))
+	_sync_minimap_top()
 
 
 ## 随机关卡：左上角纵向列出事后标签（每行一个）。
@@ -623,12 +630,32 @@ func set_top_view_available(value: bool) -> void:
 	_top_view_btn.visible = value
 
 func set_top_view_active(active: bool) -> void:
+	_top_view_btn.icon = ICON_TOPVIEW_ACTIVE if active else ICON_TOPVIEW_NORMAL
 	_top_view_btn.tooltip_text = "恢复斜视角 (V)" if active else "俯视角 (V)"
 	_top_view_btn.theme_type_variation = &"IconButtonActive" if active else &"IconButton"
 
 func set_minimap_visible(open: bool) -> void:
+	_sync_minimap_top()
 	_minimap_panel.visible = open and not dialogue_active
 	_minimap_btn.theme_type_variation = &"IconButtonActive" if open else &"IconButton"
+
+func _sync_minimap_top() -> void:
+	if _minimap_canvas != null:
+		var has_random_row := _difficulty_label.visible or _seed_btn.visible
+		_minimap_canvas.set_panel_top(168.0 if has_random_row else 104.0)
+
+func set_mech_summary(items: Array[Dictionary]) -> void:
+	if _mech_bar != null:
+		_mech_bar.set_summary(items)
+		_tag_list.offset_top = 164.0 if _mech_bar.visible else 112.0
+
+func clear_mech_highlight_lock() -> void:
+	if _mech_bar != null:
+		_mech_bar.clear_lock()
+
+func set_minimap_highlights(cells: Array[Vector2i]) -> void:
+	if _minimap_canvas != null:
+		_minimap_canvas.set_highlight_cells(cells)
 
 func is_minimap_visible() -> bool:
 	return _minimap_panel.visible
@@ -639,70 +666,17 @@ func update_minimap(snapshot: Dictionary, reset_history: bool = false) -> void:
 
 
 func set_rating_recorded(score: int) -> void:
-	_rating_result.visible = true
-	if score < 0:
-		_rating_result.text = "已跳过"
-	elif BuildInfo.is_qa() or BuildInfo.is_dev():
-		_rating_result.text = "已记录：你的 %d" % score
-	else:
-		_rating_result.text = "已记录，谢谢！"
+	_rating_panel.set_recorded(score)
 
 
 func _on_hint_pressed() -> void:
 	hint_toggled.emit()
 
 
-func _setup_rating_options() -> void:
-	_rating_option.clear()
-	_rating_option.add_item("请选择")
-	for v in range(0, 101, 10):
-		_rating_option.add_item(str(v))
-	_rating_option.selected = 0
-	_rating_confirm.disabled = true
-
-
 func _reset_rating_panel() -> void:
 	# 评分卡只在随机关卡且已同意遥测时显示；release 不收集自由文本备注。
 	_rating_card.visible = GameManager.generated_mode and Telemetry.can_collect()
-	_rating_option.visible = true
-	_rating_note.visible = BuildInfo.is_qa() or BuildInfo.is_dev()
-	_rating_buttons.visible = true
-	_rating_result.visible = false
-	_rating_option.disabled = false
-	_rating_note.editable = true
-	_rating_confirm.disabled = true
-	_rating_skip.disabled = false
-	_rating_option.selected = 0
-	_rating_note.text = ""
-
-
-func _on_rating_selected(index: int) -> void:
-	_rating_confirm.disabled = index <= 0
-
-
-func _on_rating_confirm() -> void:
-	var idx := _rating_option.selected
-	if idx <= 0:
-		return
-	var score := (idx - 1) * 10
-	_disable_rating_controls()
-	_rating_result.visible = true
-	_rating_result.text = "已记录：你的 %d" % score
-	rating_submitted.emit(score, "medium", _rating_note.text)
-
-
-func _on_rating_skip() -> void:
-	_disable_rating_controls()
-	_rating_result.visible = true
-	_rating_result.text = "已跳过"
-	rating_submitted.emit(-1, "low", "skipped")
-
-
-func _disable_rating_controls() -> void:
-	_rating_option.disabled = true
-	_rating_note.editable = false
-	_rating_confirm.disabled = true
-	_rating_skip.disabled = true
+	_rating_panel.reset_panel(BuildInfo.is_qa() or BuildInfo.is_dev())
 
 
 func set_dialogue_active(value: bool) -> void:

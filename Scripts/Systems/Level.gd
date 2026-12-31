@@ -116,6 +116,7 @@ const MECH_SCENE := LevelBoardBuilder.MECH_SCENE
 var generated_active := false
 var _generated_route_pending := false
 var _pure_spec_mode := false
+var _active_mech_highlight := ""
 
 @onready var _ground: TileMapLayer = get_node_or_null("World/Ground") as TileMapLayer
 @onready var _obstacles: TileMapLayer = get_node_or_null("World/Obstacles") as TileMapLayer
@@ -186,6 +187,7 @@ func _ready() -> void:
 	_hud.hint_toggled.connect(toggle_hint)
 	_hud.top_view_toggled.connect(_toggle_top_view)
 	_hud.minimap_toggled.connect(_toggle_minimap)
+	_hud.mech_highlight_changed.connect(_on_mech_highlight_changed)
 	_hud.set_top_view_available(v3)
 	_hud.rating_submitted.connect(_on_rating_submitted)
 	_hud.set_hint_available(true)
@@ -214,11 +216,12 @@ func _ready() -> void:
 	EventManager.level_loaded.emit(level_id)
 
 	var start_story_key := "start:%d:%s" % [level_id, story_start]
-	if playtest_spec == null and not story_start.is_empty() and not SaveManager.has_seen_story(start_story_key):
-		SaveManager.mark_story_seen(start_story_key)
-		_story_active = true
-		await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
-		_story_active = false
+	if playtest_spec == null and not story_start.is_empty():
+		if not SaveManager.has_seen_story(start_story_key):
+			SaveManager.mark_story_seen(start_story_key)
+			_overlay.start_story(level_id, story_start)
+		else:
+			_overlay.register_level_story(level_id, story_start)
 	if is_inside_tree():
 		if state.head == state.goal_cell:
 			_win()
@@ -578,7 +581,7 @@ func _input(event: InputEvent) -> void:
 		GameManager.restart_level()
 		vp.set_input_as_handled()
 		return
-	if finished or input_locked or _story_active:
+	if finished or input_locked or _story_active or _overlay.is_history_open():
 		return
 	if event is InputEventKey and event.pressed and not event.is_echo() and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if not _hud.is_modal_open():
@@ -626,6 +629,8 @@ func _step(dir: Vector2i) -> void:
 			_actor_view.play_rejected_move_fx(dir, state.head, _is_reduced_motion())
 		return
 	_telemetry.record_move(_dir_char(dir))
+	_hud.clear_mech_highlight_lock()
+	_overlay.notify_player_step(state.steps)
 	var saw_growth := false
 	var hud_updated := false
 	var urgency_synced := false
@@ -717,6 +722,97 @@ func _refresh_minimap(reset_history: bool = false) -> void:
 			_collected_key_cells, _foods, _mech_centers), reset_history)
 
 
+func _refresh_mech_bar() -> void:
+	var items: Array[Dictionary] = []
+	if not _mech_centers.is_empty():
+		items.append({"kind": "pink_core", "count": _mech_centers.size(), "present": true})
+	if not _initial_wilting_cells.is_empty():
+		var wilted_set: Dictionary = {}
+		for wc: Vector2i in state.get_wilted_cells():
+			wilted_set[wc] = true
+		var rem_b := 0
+		for bc: Vector2i in _initial_wilting_cells:
+			if not wilted_set.has(bc):
+				rem_b += 1
+		items.append({"kind": "mech_b", "count": rem_b, "present": true})
+	if not _triggered_bloom_pairs.is_empty():
+		var rem_a1 := 0
+		for i in range(_triggered_bloom_pairs.size()):
+			if not state.is_triggered_index(i):
+				rem_a1 += 1
+		items.append({"kind": "mech_a1", "count": rem_a1, "present": true})
+	if not _keys.is_empty():
+		var rem_k := 0
+		for k: Variant in _keys:
+			var kc: Vector2i = k.get("cell", Vector2i(-999, -999)) if k is Dictionary else k.cell
+			if not _collected_key_cells.has(kc):
+				rem_k += 1
+		items.append({"kind": "mech_c_key", "count": rem_k, "present": true})
+	if not _doors.is_empty():
+		items.append({"kind": "mech_c_door", "count": state.get_locked_door_cells().size(), "present": true})
+	_hud.set_mech_summary(items)
+
+
+func _on_mech_highlight_changed(kind: String) -> void:
+	_active_mech_highlight = kind
+	_apply_mech_highlight(kind)
+
+
+func _apply_mech_highlight(kind: String) -> void:
+	var entries: Array[Dictionary] = []
+	var map_cells: Array[Vector2i] = []
+	match kind:
+		"pink_core":
+			for mc: Vector2i in _mech_centers:
+				entries.append({"cell": mc, "color": Color("#F06E7B")})
+				map_cells.append(mc)
+		"mech_b":
+			var wilted_set: Dictionary = {}
+			for wc: Vector2i in state.get_wilted_cells():
+				wilted_set[wc] = true
+			for bc: Vector2i in _initial_wilting_cells:
+				if not wilted_set.has(bc):
+					entries.append({"cell": bc, "color": Color("#F5DC93")})
+					map_cells.append(bc)
+		"mech_a1":
+			for i in range(_triggered_bloom_pairs.size()):
+				if state.is_triggered_index(i):
+					continue
+				var pair: Variant = _triggered_bloom_pairs[i]
+				var pad: Vector2i = pair.get("trigger", Vector2i.ZERO) if pair is Dictionary else pair.pad_cell
+				var tgt: Vector2i = pair.get("center", Vector2i.ZERO) if pair is Dictionary else pair.target_cell
+				var col := MechA1View3D.color_for_pair(i)
+				entries.append({"cell": pad, "color": col})
+				entries.append({"cell": tgt, "color": col})
+				map_cells.append(pad)
+				map_cells.append(tgt)
+		"mech_c_key":
+			for k: Variant in _keys:
+				var kc: Vector2i = k.get("cell", Vector2i(-999, -999)) if k is Dictionary else k.cell
+				if _collected_key_cells.has(kc):
+					continue
+				var kid: int = int(k.get("key_id", 0)) if k is Dictionary else k.key_id
+				entries.append({"cell": kc, "color": MechCView3D.color_for_key_id(kid)})
+				map_cells.append(kc)
+		"mech_c_door":
+			var locked_set: Dictionary = {}
+			for lc: Vector2i in state.get_locked_door_cells():
+				locked_set[lc] = true
+			for d: Variant in _doors:
+				var dc: Vector2i = d.get("cell", Vector2i(-999, -999)) if d is Dictionary else d.cell
+				if not locked_set.has(dc):
+					continue
+				var kid: int = int(d.get("key_id", 0)) if d is Dictionary else d.key_id
+				entries.append({"cell": dc, "color": MechCView3D.color_for_key_id(kid)})
+				map_cells.append(dc)
+	if _stage3d != null:
+		if entries.is_empty():
+			_stage3d.clear_cell_highlights()
+		else:
+			_stage3d.set_cell_highlights(entries, _is_reduced_motion())
+	_hud.set_minimap_highlights(map_cells)
+
+
 func _present_move_event(event: LevelState.StepEvent, prev_trail: Array[Vector2i], prev_head: Vector2i, dir: Vector2i) -> void:
 	if event.kind == LevelState.StepEvent.Kind.TRUNCATED:
 		_spawn_truncation_fx(prev_trail)
@@ -774,13 +870,13 @@ func _win() -> void:
 			SaveManager.record_random_clear(GameManager.generated_act_id, GameManager.generated_seed,
 					GameManager.handmade_level_ids_in_chapter(GameManager.generated_act_id))
 	EventManager.level_cleared.emit(level_id, steps)
-	if playtest_spec == null and not story_win.is_empty():
-		await _overlay.play_story(level_id, story_win, _can_restore_hint_after_story)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
 		_hud.set_hint_available(false)
 		var best := -1 if (generated_active or playtest_spec != null) else SaveManager.best_steps_for("level_%d" % level_id)
 		_hud.show_result("胜利！ 步数 %d" % steps, true, steps, best)
+	if playtest_spec == null and not story_win.is_empty():
+		_overlay.start_story(level_id, story_win)
 
 
 func _fail(_msg: String = "无路可走… 重开吧") -> void:
@@ -791,9 +887,6 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 		_telemetry.finalize("deadlock", state.steps, _hint_used_count())
 	EventManager.level_failed.emit(level_id)
 	var fail_story_key := "fail:%d:%s" % [level_id, story_fail]
-	if playtest_spec == null and not story_fail.is_empty() and not SaveManager.has_seen_story(fail_story_key):
-		SaveManager.mark_story_seen(fail_story_key)
-		await _overlay.play_story(level_id, story_fail, _can_restore_hint_after_story)
 	if is_instance_valid(_hud) and _hud.is_inside_tree():
 		_hide_hint()
 		if _stage3d != null:
@@ -803,14 +896,15 @@ func _fail(_msg: String = "无路可走… 重开吧") -> void:
 			if world != null:
 				create_tween().tween_property(world, "modulate", Color(0.84, 0.78, 0.80, 1.0), 0.25)
 		_hud.show_fail_banner()
+	if playtest_spec == null and not story_fail.is_empty() and not SaveManager.has_seen_story(fail_story_key):
+		SaveManager.mark_story_seen(fail_story_key)
+		_overlay.start_story(level_id, story_fail)
 
 
 func replay_start_story() -> void:
-	if story_start.is_empty() or _story_active:
+	if story_start.is_empty():
 		return
-	_story_active = true
-	await _overlay.play_story(level_id, story_start, _can_restore_hint_after_story)
-	_story_active = false
+	_overlay.start_story(level_id, story_start)
 
 
 func _can_restore_hint_after_story() -> bool:
@@ -980,6 +1074,9 @@ func _update_hud() -> void:
 	var has_any_petals := not _initial_food_cells.is_empty()
 	_hud.set_petal_visible(has_any_petals)
 	_hud.set_petal_cleared(has_any_petals and _foods.is_empty())
+	_refresh_mech_bar()
+	if not _active_mech_highlight.is_empty():
+		_apply_mech_highlight(_active_mech_highlight)
 	var red_motion := _is_reduced_motion()
 	if _stage3d == null:
 		_actor_view.set_hud_urgency(state.get_remaining_steps(), red_motion)
