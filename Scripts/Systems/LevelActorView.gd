@@ -240,21 +240,40 @@ func setup_layers_and_shaders(reduced_motion: bool) -> void:
 ##   · row 1 (MechNextLayer)  = 下次生长预警（含 vacated shielded 格）
 ##   · row 2 (MechanismCells)      = 常规周期花已占格盛放
 ##   · TriggeredBloomCells         = 机关 A1 独立纹理绽放花层
+func _filter_out_obstacles(cells: Array[Vector2i]) -> Array[Vector2i]:
+	if _obstacles == null:
+		return cells
+	var obs_cells := _obstacles.get_used_cells()
+	if obs_cells.is_empty():
+		return cells
+	var obs_set: Dictionary = {}
+	for oc: Vector2i in obs_cells:
+		obs_set[oc] = true
+	var out: Array[Vector2i] = []
+	for c: Vector2i in cells:
+		if not obs_set.has(c):
+			out.append(c)
+	return out
+
+
 func sync_all_mech_layers(future_cells: Array[Vector2i], next_cells: Array[Vector2i],
 		claimed_cells: Array[Vector2i], is_urgent: bool, reduced_motion: bool,
 		triggered_claimed_cells: Array[Vector2i] = []) -> void:
+	var f_future := _filter_out_obstacles(future_cells)
+	var f_next := _filter_out_obstacles(next_cells)
+	var f_claimed := _filter_out_obstacles(claimed_cells)
 	if _mech_range_layer != null:
-		if future_cells.is_empty():
+		if f_future.is_empty():
 			_mech_range_layer.clear()
 		else:
-			_board.paint_auto(_mech_range_layer, future_cells, MECH_FRAME_RANGE)
+			_board.paint_auto(_mech_range_layer, f_future, MECH_FRAME_RANGE)
 	if _mech_next_layer != null:
-		if next_cells.is_empty():
+		if f_next.is_empty():
 			_mech_next_layer.clear()
 		else:
-			_board.paint_auto(_mech_next_layer, next_cells, MECH_FRAME_NEXT)
+			_board.paint_auto(_mech_next_layer, f_next, MECH_FRAME_NEXT)
 		sync_mech_urgency(is_urgent, reduced_motion)
-	_sync_mech_layer(claimed_cells)
+	_sync_mech_layer(f_claimed)
 	if not triggered_claimed_cells.is_empty() and _triggered_bloom_cells_layer == null:
 		ensure_triggered_bloom_layer()
 	if _triggered_bloom_cells_layer != null:

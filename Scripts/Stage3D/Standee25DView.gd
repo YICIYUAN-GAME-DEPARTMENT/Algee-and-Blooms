@@ -210,56 +210,54 @@ func play_rejected_move(dir: Vector2i, reduced_motion: bool) -> void:
 		stw.tween_callback(sp.queue_free)
 
 
-## 抵达蓝花胜利时的 3D 希望青光柱 + 14 枚青金花瓣螺旋升空庆典。
+## 抵达蓝花胜利时的 3 股螺旋上升发光光点阵列（青蓝与暖金交错盘旋升空渐隐离去）。
 func play_win_fx(reduced_motion: bool) -> void:
 	if reduced_motion or _root == null or _goal_pivot == null or not is_instance_valid(_goal_pivot):
 		return
 	var origin := _goal_pivot.position
-	# 1. 半透希望青光柱缓缓升展
-	var pillar := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.42; cyl.bottom_radius = 0.30; cyl.height = 3.2; cyl.radial_segments = 16
-	pillar.mesh = cyl
-	var pmat := StandardMaterial3D.new()
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	pmat.albedo_color = Color(0.28, 0.88, 0.96, 0.42)
-	pillar.material_override = pmat
-	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pillar.position = origin + Vector3(0.0, 1.5, 0.0)
-	pillar.scale = Vector3(0.25, 0.10, 0.25)
-	_root.add_child(pillar)
-	var ptw := pillar.create_tween().set_parallel(true)
-	ptw.tween_property(pillar, "scale", Vector3(1.25, 1.15, 1.25), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	ptw.tween_property(pmat, "albedo_color:a", 0.0, 0.80).set_delay(0.12)
-	ptw.chain().tween_callback(pillar.queue_free)
-
-	# 2. 14 枚希望青/暖金微光瓣螺旋升腾
 	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 0.068; spark_mesh.height = 0.136; spark_mesh.radial_segments = 6; spark_mesh.rings = 3
+	spark_mesh.radius = 0.056; spark_mesh.height = 0.112; spark_mesh.radial_segments = 6; spark_mesh.rings = 3
 	var cyan_mat := StandardMaterial3D.new()
 	cyan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cyan_mat.albedo_color = Color("#6CECF8")
+	cyan_mat.albedo_color = Color("#5AEBF8")
+	var pale_mat := StandardMaterial3D.new()
+	pale_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pale_mat.albedo_color = Color("#C8FAFF")
 	var gold_mat := StandardMaterial3D.new()
 	gold_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gold_mat.albedo_color = Color("#FFE28A")
-	for i in range(14):
-		var ang := TAU * float(i) / 14.0
+	gold_mat.albedo_color = Color("#FFE694")
+
+	var total := 36
+	var strands := 3
+	for i in range(total):
+		var strand := i % strands
+		var rank := int(i / strands)
+		var base_ang := TAU * float(strand) / float(strands) + float(rank) * 0.18
+		var delay := float(rank) * 0.045 + float(strand) * 0.015
+		var dur := 1.05 + float(rank % 3) * 0.08
 		var sp := MeshInstance3D.new()
 		sp.mesh = spark_mesh
-		sp.material_override = cyan_mat if (i % 3 != 0) else gold_mat
+		sp.material_override = cyan_mat if (i % 3 == 0) else (pale_mat if (i % 3 == 1) else gold_mat)
 		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sp.position = origin + Vector3(cos(ang) * 0.16, 0.22, sin(ang) * 0.16)
+		sp.position = origin + Vector3(cos(base_ang) * 0.24, 0.08, sin(base_ang) * 0.24)
+		sp.scale = Vector3.ONE * 0.01
 		_root.add_child(sp)
-		var r := 0.55 + float(i % 4) * 0.16
-		var dst := origin + Vector3(cos(ang + 1.1) * r, 1.25 + float(i % 3) * 0.35, sin(ang + 1.1) * r)
-		var dur := 0.62 + float(i % 3) * 0.10
-		var stw := sp.create_tween().set_parallel(true)
-		stw.tween_property(sp, "position", dst, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		stw.tween_property(sp, "scale", Vector3.ONE * 0.01, dur).set_delay(0.10)
-		stw.chain().tween_callback(sp.queue_free)
+
+		var target_h := 2.55 + float(rank % 4) * 0.22
+		var base_r := 0.26 + float(strand) * 0.045
+		var tw := sp.create_tween()
+		tw.tween_interval(delay)
+		tw.tween_method(func(t: float) -> void:
+			if not is_instance_valid(sp):
+				return
+			var ease_y := 1.0 - pow(1.0 - t, 1.55)
+			var theta := base_ang + t * TAU * 1.45
+			var rad := lerpf(base_r, base_r + 0.24, t) * (1.0 - 0.25 * t)
+			sp.position = origin + Vector3(cos(theta) * rad, 0.08 + ease_y * target_h, sin(theta) * rad)
+			var s_env := sin(clampf(t, 0.0, 1.0) * PI)
+			sp.scale = Vector3.ONE * maxf(0.01, s_env * (1.15 - 0.28 * t))
+		, 0.0, 1.0, dur)
+		tw.tween_callback(sp.queue_free)
 
 
 func update_idle(delta: float) -> void:

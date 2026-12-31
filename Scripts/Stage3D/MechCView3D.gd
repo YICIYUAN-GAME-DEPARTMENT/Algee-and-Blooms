@@ -28,7 +28,7 @@ const GROUP_PALETTE: Array[Color] = [
 	Color("#E86842"), # 3: 朱砂橙
 ]
 
-const SOCKET_UNLIT_COLOR := Color(0.16, 0.19, 0.18, 1.0)
+const SOCKET_RIM_COLOR := Color("#1D4A3D")
 
 var _host: Node = null
 var _root: Node3D = null
@@ -38,6 +38,7 @@ var _reduced_motion := false
 var _time := 0.0
 
 var _socket_mesh: SphereMesh = null
+var _bead_mesh: SphereMesh = null
 var _bezel_mesh: TorusMesh = null
 var _bezel_mat: StandardMaterial3D = null
 var _wisp_mesh: SphereMesh = null
@@ -107,7 +108,8 @@ func setup_entities(keys_data: Array, doors_data: Array, required_counts: Array[
 		pivot.position = Board3DAssembler.cell_to_world(cell, 0.0)
 		_container.add_child(pivot)
 
-		var body_mat := _make_flora_mat(col, 0.012)
+		# 母囊保持天然深翠果皮色，由前倾带色凹槽 + 底座分段弧环清晰编码钥匙颜色与数量
+		var body_mat := _make_flora_mat(Color.WHITE, 0.012)
 		var body := MeshInstance3D.new()
 		body.name = "Body"
 		body.mesh = closed_mesh
@@ -118,7 +120,12 @@ func setup_entities(keys_data: Array, doors_data: Array, required_counts: Array[
 		var sockets_root := Node3D.new()
 		sockets_root.name = "CrownSockets"
 		pivot.add_child(sockets_root)
-		var socket_mats := _build_crown_sockets(sockets_root, req)
+		var socket_entries := _build_crown_sockets(sockets_root, req, col)
+
+		var arcs_root := Node3D.new()
+		arcs_root.name = "GroundArcs"
+		pivot.add_child(arcs_root)
+		var arc_mats := _build_ground_arcs(arcs_root, req, col)
 
 		_doors.append({
 			"cell": cell,
@@ -131,7 +138,9 @@ func setup_entities(keys_data: Array, doors_data: Array, required_counts: Array[
 			"body": body,
 			"body_mat": body_mat,
 			"sockets_root": sockets_root,
-			"socket_mats": socket_mats,
+			"socket_entries": socket_entries,
+			"arcs_root": arcs_root,
+			"arc_mats": arc_mats,
 		})
 
 	var fallback_pod := SphereMesh.new()
@@ -214,7 +223,11 @@ func update_idle(delta: float, reduced_motion: bool) -> void:
 			continue
 		var kid := int(d["key_id"])
 		var pulse := sin(_time * 2.4 + float(kid) * 1.35)
-		(d["body"] as MeshInstance3D).scale = Vector3(1.0 + pulse * 0.038, 1.0 - pulse * 0.024, 1.0 + pulse * 0.038)
+		(d["body"] as MeshInstance3D).scale = Vector3(1.0 + pulse * 0.032, 1.0 - pulse * 0.020, 1.0 + pulse * 0.032)
+		for se: Dictionary in d.get("socket_entries", []):
+			var bead := se.get("bead") as MeshInstance3D
+			if bead != null and bead.visible:
+				bead.scale = Vector3.ONE * (1.0 + pulse * 0.10)
 
 	for k: Dictionary in _keys:
 		var wisp := k["wisp"] as MeshInstance3D
@@ -262,22 +275,39 @@ func sync_doors(door_states: Array[Dictionary]) -> void:
 
 		var col: Color = d["color"]
 		var sockets_root := d["sockets_root"] as Node3D
-		var socket_mats: Array = d["socket_mats"]
-		if socket_mats.size() != req:
-			socket_mats = _build_crown_sockets(sockets_root, req)
-			d["socket_mats"] = socket_mats
-		for s_idx in range(socket_mats.size()):
-			var smat := socket_mats[s_idx] as StandardMaterial3D
-			smat.albedo_color = col.lightened(0.30) if s_idx < collected else SOCKET_UNLIT_COLOR
+		var socket_entries: Array = d["socket_entries"]
+		if socket_entries.size() != req:
+			socket_entries = _build_crown_sockets(sockets_root, req, col)
+			d["socket_entries"] = socket_entries
+		for s_idx in range(socket_entries.size()):
+			var se: Dictionary = socket_entries[s_idx]
+			var is_lit := s_idx < collected
+			var bead := se["bead"] as MeshInstance3D
+			bead.visible = is_lit
+			if is_lit:
+				(se["bead_mat"] as StandardMaterial3D).albedo_color = col.lightened(0.42)
+
+		var arcs_root := d["arcs_root"] as Node3D
+		var arc_mats: Array = d["arc_mats"]
+		if arc_mats.size() != req:
+			arc_mats = _build_ground_arcs(arcs_root, req, col)
+			d["arc_mats"] = arc_mats
+		for a_idx in range(arc_mats.size()):
+			var amat := arc_mats[a_idx] as StandardMaterial3D
+			if a_idx < collected:
+				amat.albedo_color = Color(col.lightened(0.36).r, col.lightened(0.36).g, col.lightened(0.36).b, 0.96)
+			else:
+				amat.albedo_color = Color(col.r * 0.34, col.g * 0.34, col.b * 0.34, 0.62)
 
 		var body := d["body"] as MeshInstance3D
 		var body_mat := d["body_mat"] as ShaderMaterial
 		if unlocked:
 			sockets_root.visible = false
+			arcs_root.visible = false
 			if not was_unlocked:
 				body.mesh = open_mesh
 				body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				Stage3DMToon.set_base_color(body_mat, col.lerp(Color(0.84, 0.88, 0.82), 0.35))
+				Stage3DMToon.set_base_color(body_mat, Color.WHITE.lerp(col, 0.12))
 				Stage3DMToon.set_sway(body_mat, 0.0, 1.6, _reduced_motion)
 				body.scale = Vector3.ONE
 				if not _reduced_motion and _host != null:
@@ -288,6 +318,7 @@ func sync_doors(door_states: Array[Dictionary]) -> void:
 					tw.tween_property(body, "scale", Vector3.ONE, 0.12)
 		else:
 			sockets_root.visible = true
+			arcs_root.visible = true
 
 
 ## 拾取花粉囊：移除模型并向所有同 key_id 锁门发射 3D 抛物线荧光花粉弧。
@@ -358,20 +389,26 @@ func dispose() -> void:
 func _ensure_shared_assets() -> void:
 	if _socket_mesh == null:
 		_socket_mesh = SphereMesh.new()
-		_socket_mesh.radius = 0.075
-		_socket_mesh.height = 0.15
-		_socket_mesh.radial_segments = 8
+		_socket_mesh.radius = 0.088
+		_socket_mesh.height = 0.055
+		_socket_mesh.radial_segments = 10
 		_socket_mesh.rings = 4
+	if _bead_mesh == null:
+		_bead_mesh = SphereMesh.new()
+		_bead_mesh.radius = 0.098
+		_bead_mesh.height = 0.196
+		_bead_mesh.radial_segments = 10
+		_bead_mesh.rings = 5
 	if _bezel_mesh == null:
 		_bezel_mesh = TorusMesh.new()
-		_bezel_mesh.inner_radius = 0.070
-		_bezel_mesh.outer_radius = 0.112
-		_bezel_mesh.rings = 10
-		_bezel_mesh.ring_segments = 4
+		_bezel_mesh.inner_radius = 0.072
+		_bezel_mesh.outer_radius = 0.118
+		_bezel_mesh.rings = 12
+		_bezel_mesh.ring_segments = 5
 	if _bezel_mat == null:
 		_bezel_mat = StandardMaterial3D.new()
 		_bezel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_bezel_mat.albedo_color = Color("#182420")
+		_bezel_mat.albedo_color = SOCKET_RIM_COLOR
 	if _wisp_mesh == null:
 		_wisp_mesh = SphereMesh.new()
 		_wisp_mesh.radius = 0.052
@@ -400,32 +437,118 @@ func _make_flora_mat(col: Color, sway: float) -> ShaderMaterial:
 	})
 
 
-func _build_crown_sockets(sockets_root: Node3D, count: int) -> Array:
+static func _front_socket_positions(count: int) -> Array[Vector3]:
+	var n := clampi(count, 1, 6)
+	match n:
+		1:
+			return [Vector3(0.0, 0.56, 0.36)]
+		2:
+			return [Vector3(-0.19, 0.55, 0.32), Vector3(0.19, 0.55, 0.32)]
+		3:
+			return [Vector3(-0.26, 0.51, 0.25), Vector3(0.0, 0.59, 0.36), Vector3(0.26, 0.51, 0.25)]
+		4:
+			return [Vector3(-0.28, 0.49, 0.22), Vector3(-0.11, 0.59, 0.35), Vector3(0.11, 0.59, 0.35), Vector3(0.28, 0.49, 0.22)]
+		5:
+			return [Vector3(-0.30, 0.46, 0.19), Vector3(-0.16, 0.56, 0.31), Vector3(0.0, 0.62, 0.36), Vector3(0.16, 0.56, 0.31), Vector3(0.30, 0.46, 0.19)]
+		_:
+			var out: Array[Vector3] = []
+			for i in range(n):
+				var t := (float(i) / float(maxi(n - 1, 1))) * 2.0 - 1.0
+				var ang := t * 1.15
+				out.append(Vector3(sin(ang) * 0.33, 0.58 - absf(t) * 0.10, cos(ang) * 0.36))
+			return out
+
+
+## 前倾高可见凹槽：外圈果皮色镶边 + 中心深槽带钥匙色（与亮发光花粉珠强反差）。
+func _build_crown_sockets(sockets_root: Node3D, count: int, col: Color) -> Array:
 	for ch in sockets_root.get_children():
 		ch.queue_free()
-	var mats: Array = []
-	var n := clampi(count, 1, 6)
-	var ring_r := 0.0 if n == 1 else 0.22
-	var y_h := 0.85 if n == 1 else 0.78
-	for i in range(n):
-		var ang := -PI * 0.5 + TAU * float(i) / float(n)
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_color = SOCKET_UNLIT_COLOR
-		var pos := Vector3(cos(ang) * ring_r, y_h, sin(ang) * ring_r)
+	var entries: Array = []
+	var positions := _front_socket_positions(count)
+	var well_col := col.darkened(0.68)
+	var well_mat := StandardMaterial3D.new()
+	well_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	well_mat.albedo_color = well_col
+
+	for i in range(positions.size()):
+		var pos := positions[i]
+		var holder := Node3D.new()
+		holder.position = pos
+		var normal := Vector3(pos.x, pos.y - 0.34, pos.z).normalized()
+		var up_ref := Vector3.UP if absf(normal.dot(Vector3.UP)) < 0.95 else Vector3.BACK
+		var right := up_ref.cross(normal).normalized()
+		var fwd := normal.cross(right).normalized()
+		holder.basis = Basis(right, normal, fwd)
+		sockets_root.add_child(holder)
+
 		var bezel := MeshInstance3D.new()
 		bezel.mesh = _bezel_mesh
 		bezel.material_override = _bezel_mat
 		bezel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bezel.position = pos - Vector3(0.0, 0.025, 0.0)
-		sockets_root.add_child(bezel)
+		holder.add_child(bezel)
+
+		var well := MeshInstance3D.new()
+		well.mesh = _socket_mesh
+		well.material_override = well_mat
+		well.position = Vector3(0.0, -0.012, 0.0)
+		well.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(well)
+
+		var bead_mat := StandardMaterial3D.new()
+		bead_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bead_mat.albedo_color = col.lightened(0.42)
+		var bead := MeshInstance3D.new()
+		bead.mesh = _bead_mesh
+		bead.material_override = bead_mat
+		bead.position = Vector3(0.0, 0.036, 0.0)
+		bead.visible = false
+		bead.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(bead)
+
+		entries.append({"well": well, "bead": bead, "bead_mat": bead_mat})
+	return entries
+
+
+## 底座 N 段贴地授粉弧瓣环（48° 与 80° 俯视皆可一眼数清需钥数与已集段数）。
+func _build_ground_arcs(arcs_root: Node3D, count: int, col: Color) -> Array:
+	for ch in arcs_root.get_children():
+		ch.queue_free()
+	var mats: Array = []
+	var n := clampi(count, 1, 6)
+	var gap := 0.24 if n > 1 else 0.0
+	var span := (TAU / float(n)) - gap
+	var r_in := 0.43
+	var r_out := 0.515
+	var y_h := 0.016
+	for i in range(n):
+		var a_start := PI * 0.5 - span * 0.5 + float(i) * (TAU / float(n))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segs := maxi(6, int(ceil(span * 8.0)))
+		for s in range(segs):
+			var a0 := a_start + span * float(s) / float(segs)
+			var a1 := a_start + span * float(s + 1) / float(segs)
+			var p00 := Vector3(cos(a0) * r_in, y_h, sin(a0) * r_in)
+			var p01 := Vector3(cos(a0) * r_out, y_h, sin(a0) * r_out)
+			var p10 := Vector3(cos(a1) * r_in, y_h, sin(a1) * r_in)
+			var p11 := Vector3(cos(a1) * r_out, y_h, sin(a1) * r_out)
+			st.set_normal(Vector3.UP); st.add_vertex(p00)
+			st.set_normal(Vector3.UP); st.add_vertex(p01)
+			st.set_normal(Vector3.UP); st.add_vertex(p11)
+			st.set_normal(Vector3.UP); st.add_vertex(p00)
+			st.set_normal(Vector3.UP); st.add_vertex(p11)
+			st.set_normal(Vector3.UP); st.add_vertex(p10)
+		var amat := StandardMaterial3D.new()
+		amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		amat.albedo_color = Color(col.r * 0.34, col.g * 0.34, col.b * 0.34, 0.62)
 		var mi := MeshInstance3D.new()
-		mi.mesh = _socket_mesh
-		mi.material_override = smat
+		mi.name = "Arc_%d" % i
+		mi.mesh = st.commit()
+		mi.material_override = amat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = pos
-		sockets_root.add_child(mi)
-		mats.append(smat)
+		arcs_root.add_child(mi)
+		mats.append(amat)
 	return mats
 
 

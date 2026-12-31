@@ -44,6 +44,9 @@ var _bloom_mmi: MultiMeshInstance3D = null
 var _pairs: Array[Dictionary] = [] # {trigger, center, level, color, preview, triggered, pad_node, bud_node, pad_mat, bud_mat, curve_pts}
 var _triggered_pair_count := 0
 var _claimed_bloom_count := 0
+var _pending_pop_cells: Dictionary = {}
+var _last_claimed_cells: Array[Vector2i] = []
+var _last_cell_to_color: Dictionary = {}
 
 
 ## 为第 index 组 A1 分配独立荧光色（永不撞希望青与珊瑚粉）。
@@ -182,29 +185,42 @@ func sync_state(triggered_flags: Array[bool], claimed_cells: Array[Vector2i]) ->
 	_rebuild_veins_and_previews()
 
 	_claimed_bloom_count = claimed_cells.size()
+	_last_claimed_cells = claimed_cells.duplicate()
+	_last_cell_to_color = cell_to_color
+	_refresh_bloom_mmi()
+
+
+func _refresh_bloom_mmi() -> void:
 	if _bloom_mmi == null or _bloom_mmi.multimesh == null:
 		return
+	var visible_cells: Array[Vector2i] = []
+	for c: Vector2i in _last_claimed_cells:
+		if not _pending_pop_cells.has(c):
+			visible_cells.append(c)
 	var mm := _bloom_mmi.multimesh
-	mm.instance_count = claimed_cells.size()
+	mm.instance_count = visible_cells.size()
 	var fallback_col := color_for_pair(0)
-	for i in range(claimed_cells.size()):
-		var c: Vector2i = claimed_cells[i]
+	for i in range(visible_cells.size()):
+		var c: Vector2i = visible_cells[i]
 		var yaw := DecorPreset.hash_01(c.x, c.y, 0xA109) * TAU
 		var sc := 0.94 + DecorPreset.hash_01(c.x, c.y, 0xA173) * 0.12
 		var xf := Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)).scaled(Vector3.ONE * sc), Board3DAssembler.cell_to_world(c, 0.0))
 		mm.set_instance_transform(i, xf)
-		var tint: Color = cell_to_color.get(c, fallback_col)
+		var tint: Color = _last_cell_to_color.get(c, fallback_col)
 		mm.set_instance_color(i, tint)
 
 
-## 播放触发瞬间：菌丝光脉冲从踏板疾驰到目标菌苞 + 孢子绽放弹出反馈。
+## 播放触发瞬间：先隐藏静态 MultiMesh 里的新增格防止穿模重影，待菌丝光脉冲抵达后依次弹性绽放。
 func play_trigger_fx(pair_index: int, added_cells: Array, reduced_motion: bool) -> void:
 	if reduced_motion or _container == null or _host == null:
 		return
 	var col := color_for_pair(pair_index)
+	var center_cell := Vector2i.ZERO
+	var has_vein_delay := false
 	if pair_index >= 0 and pair_index < _pairs.size():
 		var entry: Dictionary = _pairs[pair_index]
 		col = entry["color"]
+		center_cell = entry["center"]
 		var pad_node := entry["pad_node"] as MeshInstance3D
 		if pad_node != null and is_instance_valid(pad_node):
 			pad_node.scale = Vector3(1.06, 0.32, 1.06)
@@ -213,23 +229,76 @@ func play_trigger_fx(pair_index: int, added_cells: Array, reduced_motion: bool) 
 		var pts: PackedVector3Array = entry["curve_pts"]
 		if pts.size() >= 2:
 			_spawn_vein_pulse(pts, col)
+			has_vein_delay = true
 
+	if added_cells.is_empty():
+		return
 	var bloom_mesh := Stage3DMeshLib.get_mesh(GLB_A1_BLOOM, SphereMesh.new())
 	var pop_mat := _make_tinted_flora_mat(col, 0.0)
-	var max_pops := mini(added_cells.size(), 12)
+	var max_pops := mini(added_cells.size(), 16)
+	var deferred_cells: Array[Vector2i] = []
 	for i in range(max_pops):
 		var c: Vector2i = added_cells[i] as Vector2i
+		_pending_pop_cells[c] = true
+		deferred_cells.append(c)
+	_refresh_bloom_mmi()
+
+	var base_delay := 0.15 if has_vein_delay else 0.0
+	for i in range(deferred_cells.size()):
+		var c: Vector2i = deferred_cells[i]
+		var dist := float(absi(c.x - center_cell.x) + absi(c.y - center_cell.y))
+		var dly := base_delay + minf(dist * 0.032, 0.14)
 		var pop := MeshInstance3D.new()
 		pop.mesh = bloom_mesh
 		pop.material_override = pop_mat
 		pop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pop.position = Board3DAssembler.cell_to_world(c, 0.02)
-		pop.scale = Vector3.ONE * 0.22
+		var yaw := DecorPreset.hash_01(c.x, c.y, 0xA109) * TAU
+		var sc := 0.94 + DecorPreset.hash_01(c.x, c.y, 0xA173) * 0.12
+		pop.position = Board3DAssembler.cell_to_world(c, 0.0)
+		pop.rotation.y = yaw
+		pop.scale = Vector3.ONE * 0.01
+		pop.visible = false
 		_container.add_child(pop)
 		var tw := pop.create_tween()
-		tw.tween_property(pop, "scale", Vector3.ONE * 1.18, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(pop, "scale", Vector3.ONE, 0.12)
-		tw.tween_callback(pop.queue_free)
+		if dly > 0.001:
+			tw.tween_interval(dly)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(pop):
+				pop.visible = true
+				pop.scale = Vector3.ONE * (0.14 * sc)
+				_spawn_spore_burst(pop.position, col)
+		)
+		tw.tween_property(pop, "scale", Vector3.ONE * (1.16 * sc), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pop, "scale", Vector3.ONE * sc, 0.11)
+		tw.tween_callback(func() -> void:
+			_pending_pop_cells.erase(c)
+			_refresh_bloom_mmi()
+			if is_instance_valid(pop):
+				pop.queue_free()
+		)
+
+
+func _spawn_spore_burst(world_pos: Vector3, col: Color) -> void:
+	if _container == null or not is_instance_valid(_container):
+		return
+	var sph := SphereMesh.new()
+	sph.radius = 0.045; sph.height = 0.09; sph.radial_segments = 5; sph.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col.lightened(0.38)
+	for k in range(3):
+		var ang := TAU * float(k) / 3.0 + world_pos.x * 0.7
+		var sp := MeshInstance3D.new()
+		sp.mesh = sph
+		sp.material_override = mat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = world_pos + Vector3(0.0, 0.18, 0.0)
+		_container.add_child(sp)
+		var dst := world_pos + Vector3(cos(ang) * 0.34, 0.56 + float(k % 2) * 0.14, sin(ang) * 0.34)
+		var tw := sp.create_tween().set_parallel(true)
+		tw.tween_property(sp, "position", dst, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sp, "scale", Vector3.ONE * 0.01, 0.28)
+		tw.chain().tween_callback(sp.queue_free)
 
 
 func set_reduced_motion(enabled: bool) -> void:
@@ -255,6 +324,9 @@ func get_shared_materials() -> Array[Material]:
 
 func dispose() -> void:
 	_pairs.clear()
+	_pending_pop_cells.clear()
+	_last_claimed_cells.clear()
+	_last_cell_to_color.clear()
 	_triggered_pair_count = 0
 	_claimed_bloom_count = 0
 	if _container != null and is_instance_valid(_container):
@@ -323,6 +395,7 @@ func _create_mmi(node_name: String, mesh: Mesh, mat: Material, cast_shadow: bool
 
 
 func _clear_pair_nodes() -> void:
+	_pending_pop_cells.clear()
 	for entry: Dictionary in _pairs:
 		for key: String in ["pad_node", "bud_node"]:
 			var n := entry.get(key) as Node

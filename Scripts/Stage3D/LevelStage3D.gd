@@ -38,6 +38,7 @@ var _mech_a1 := MechA1View3D.new()
 var _mech_c := MechCView3D.new()
 var _standees := Standee25DView.new()
 var _hint := Hint3DView.new()
+var _cell_highlight := CellHighlight3D.new()
 
 const NORMAL_PITCH_DEG := 48.0
 const TACTICAL_PITCH_DEG := 80.0
@@ -80,6 +81,7 @@ func _process(delta: float) -> void:
 		_water.update(delta, rm)
 		_atmosphere.update(delta, rm)
 		_hint.update(delta, rm)
+		_cell_highlight.update(delta, rm)
 		_step_tactical_transition(delta, rm)
 
 
@@ -302,8 +304,13 @@ func setup_stage(config: Dictionary) -> Dictionary:
 		if d is Dictionary:
 			_door_cells_cache.append(d.get("cell", Vector2i.ZERO))
 
+	var all_obs_excluded: Dictionary = excluded_flora.duplicate()
+	for oc: Vector2i in obstacle_cells:
+		all_obs_excluded[oc] = true
 	_flora.attach(self, _flora_root, shadow_tint)
-	_flora.set_excluded_cells(excluded_flora)
+	_flora.set_excluded_cells(all_obs_excluded)
+	_flora.set_mech_centers(_mech_centers)
+	_flora.set_obstacle_heights(_props.get_obstacle_top_heights())
 	_mech_a1.attach(self, _flora_root, shadow_tint)
 	_mech_a1.setup_pairs(config.get("triggered_blooms", []), config.get("triggered_previews", []))
 
@@ -316,6 +323,7 @@ func setup_stage(config: Dictionary) -> Dictionary:
 	_standees.set_light_direction(-_sun.global_transform.basis.z)
 	_standees.setup_entities(_spawn_cell, _goal_cell, _active_foods)
 	_hint.attach(_actor_root)
+	_cell_highlight.attach(_actor_root)
 
 	_apply_video_settings()
 	_standees.set_tactical_blend(0.0)
@@ -364,23 +372,8 @@ func sync_player(trail: Array[Vector2i], animate: bool, urgency: float, reduced_
 
 
 func _refresh_prop_occlusion() -> void:
-	if not _setup_done:
-		return
-	var active: Array[Vector2i] = []
-	for tc: Vector2i in _last_trail:
-		active.append(tc)
-	active.append(_goal_cell)
-	for fc: Vector2i in _active_foods:
-		active.append(fc)
-	for wc: Vector2i in _wilting_intact_cells:
-		active.append(wc)
-	for pad: Vector2i in _a1_active_pads:
-		active.append(pad)
-	for kc: Vector2i in _key_cells_cache:
-		active.append(kc)
-	for dc: Vector2i in _door_cells_cache:
-		active.append(dc)
-	_props.update_occlusion(active)
+	# 障碍遮挡虚化已停用，保留空钩子以兼容既有调用点。
+	pass
 
 
 func set_tactical_view(enabled: bool) -> void:
@@ -544,6 +537,27 @@ func hide_hint() -> void:
 		_hint.hide_route()
 
 
+func set_cell_highlights(entries: Array[Dictionary], reduced_motion: bool) -> void:
+	if not _setup_done:
+		return
+	var obs_heights := _props.get_obstacle_top_heights()
+	var resolved: Array[Dictionary] = []
+	for e: Dictionary in entries:
+		var c: Vector2i = e.get("cell", Vector2i.ZERO)
+		var col: Color = e.get("color", Color("#45D8E8"))
+		var h: float = float(e.get("height", CellHighlight3D.DEFAULT_HEIGHT))
+		var by: float = CellHighlight3D.BASE_Y
+		if obs_heights.has(c):
+			var top_y := float(obs_heights[c])
+			h = maxf(h, top_y + 0.72)
+		resolved.append({"cell": c, "color": col, "height": h, "base_y": by})
+	_cell_highlight.set_highlights(resolved, reduced_motion)
+
+
+func clear_cell_highlights() -> void:
+	_cell_highlight.clear()
+
+
 func is_hint_visible() -> bool:
 	return _hint.is_visible()
 
@@ -584,6 +598,7 @@ func dispose_stage() -> void:
 	_mech_c.dispose()
 	_standees.dispose()
 	_hint.dispose()
+	_cell_highlight.dispose()
 
 
 func _ensure_scene_rig() -> void:

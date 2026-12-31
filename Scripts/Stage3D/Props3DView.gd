@@ -53,6 +53,7 @@ const OCCLUDED_ALPHA := 0.18
 var _prop_mat: ShaderMaterial = null
 var _container: Node3D = null
 var _tall_entries: Array[Dictionary] = []
+var _cell_top_y: Dictionary = {}
 var _placed_count := 0
 
 
@@ -124,12 +125,17 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 			mm.set_instance_transform(i, xf)
 			var base_col: Color = slot["color"]
 			mm.set_instance_color(i, base_col)
+			var top_y: float = pos.y + mesh.get_aabb().end.y * scale_v.y
+			var fp: Array = slot["footprint"]
+			for oc_v: Variant in fp:
+				var oc: Vector2i = oc_v as Vector2i
+				_cell_top_y[oc] = maxf(float(_cell_top_y.get(oc, 0.0)), top_y)
 			var is_tall := bool(slot["tall"])
 			if is_tall or scale_v.y >= 0.45:
 				_tall_entries.append({
 					"mmi": mmi,
 					"index": i,
-					"footprint": slot["footprint"],
+					"footprint": fp,
 					"base_color": base_col,
 					"tall": is_tall,
 					"faded": false,
@@ -144,35 +150,19 @@ func build(root: Node3D, config: Dictionary) -> Dictionary:
 	}
 
 
-## 当活跃实体位于障碍北侧时触发屏幕空间 Dither 淡出，返回当前虚化的障碍件数。
-## 高立面障碍检测北侧 1-2 格且左右 ±1 格；已压矮低件仅检测正北紧邻 1 格。
-func update_occlusion(active_cells: Array[Vector2i]) -> int:
-	var faded_count := 0
-	for entry: Dictionary in _tall_entries:
-		var mmi := entry["mmi"] as MultiMeshInstance3D
-		if mmi == null or not is_instance_valid(mmi) or mmi.multimesh == null:
-			continue
-		var fp: Array = entry["footprint"]
-		var is_tall := bool(entry.get("tall", true))
-		var should_fade := false
-		for ac: Vector2i in active_cells:
-			for oc_v: Variant in fp:
-				var oc: Vector2i = oc_v as Vector2i
-				var dy := oc.y - ac.y
-				var dx := absi(oc.x - ac.x)
-				if (is_tall and dy >= 1 and dy <= 2 and dx <= 1) or (not is_tall and dy == 1 and dx == 0):
-					should_fade = true
-					break
-			if should_fade:
-				break
-		if should_fade:
-			faded_count += 1
-		if should_fade != bool(entry["faded"]):
-			entry["faded"] = should_fade
-			var bc: Color = entry["base_color"]
-			var alpha := OCCLUDED_ALPHA if should_fade else 1.0
-			mmi.multimesh.set_instance_color(int(entry["index"]), Color(bc.r, bc.g, bc.b, alpha))
-	return faded_count
+## 障碍遮挡虚化已停用：北侧净空压矮已保证可读性，保持实体不透明避免玩家误判成通路。
+func update_occlusion(_active_cells: Array[Vector2i]) -> int:
+	return 0
+
+
+func get_cell_top_y(cell: Vector2i, fallback: float = 0.55) -> float:
+	if _cell_top_y.has(cell):
+		return maxf(float(_cell_top_y[cell]), 0.12)
+	return fallback
+
+
+func get_obstacle_top_heights() -> Dictionary:
+	return _cell_top_y.duplicate()
 
 
 func get_prop_count() -> int:
@@ -188,6 +178,7 @@ func get_shared_materials() -> Array[Material]:
 
 func dispose(root: Node3D = null) -> void:
 	_tall_entries.clear()
+	_cell_top_y.clear()
 	_placed_count = 0
 	if _container != null and is_instance_valid(_container):
 		if _container.get_parent() != null:
@@ -213,7 +204,7 @@ func _ensure_materials(shadow_tint: Color, theme: Dictionary = {}) -> void:
 			"outline_width": Stage3DMToon.OUTLINE_PROP,
 			"use_uv2_normal": true,
 			"use_vertex_color": true,
-			"use_dither": true,
+			"use_dither": false,
 		})
 	else:
 		Stage3DMToon.set_shade_tint(_prop_mat, shadow_tint)

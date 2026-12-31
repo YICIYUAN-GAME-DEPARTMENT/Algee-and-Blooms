@@ -17,6 +17,10 @@ extends RefCounted
 const GLB_PINK_RANGE := "res://Art3D/Flora/FLORA_Pink_Range_01.glb"
 const GLB_PINK_BUD := "res://Art3D/Flora/FLORA_Pink_Bud_01.glb"
 const GLB_PINK_BLOOM := "res://Art3D/Flora/FLORA_Pink_Bloom_01.glb"
+const GLB_PINK_CORE_FLOOR := "res://Art3D/Flora/FLORA_Pink_CoreFloor_01.glb"
+const GLB_PINK_CORE_OBS := "res://Art3D/Flora/FLORA_Pink_CoreObstacle_01.glb"
+const GLB_PINK_CORE_DORMANT := "res://Art3D/Flora/FLORA_Pink_CoreDormant_01.glb"
+const GLB_PINK_CORE_OBS_DORMANT := "res://Art3D/Flora/FLORA_Pink_CoreObstacleDormant_01.glb"
 const GLB_MECHB_INTACT := "res://Art3D/Flora/FLORA_MechB_Intact_01.glb"
 const GLB_MECHB_WILTED := "res://Art3D/Flora/FLORA_MechB_Wilted_01.glb"
 
@@ -28,9 +32,11 @@ var _reduced_motion := false
 var _flora_mat: ShaderMaterial = null
 var _bud_mat: ShaderMaterial = null
 var _range_mat: ShaderMaterial = null
+var _vine_mat: ShaderMaterial = null
 var _aura_mat: StandardMaterial3D = null
 var _urgent_halo_mat: StandardMaterial3D = null
 
+var _vine_mesh_node: MeshInstance3D = null
 var _range_mmi: MultiMeshInstance3D = null
 var _next_mmi: MultiMeshInstance3D = null
 var _urgent_halo_mmi: MultiMeshInstance3D = null
@@ -45,10 +51,38 @@ var _last_intact_count := 0
 var _last_wilted_count := 0
 var _idle_time := 0.0
 var _excluded_cells: Dictionary = {}
+var _mech_centers: Array[Vector2i] = []
+var _obstacle_heights: Dictionary = {}
 
 
 func set_excluded_cells(excluded: Dictionary) -> void:
 	_excluded_cells = excluded.duplicate()
+
+
+func set_mech_centers(centers: Array[Vector2i]) -> void:
+	_mech_centers = centers.duplicate()
+
+
+func set_obstacle_heights(heights: Dictionary) -> void:
+	_obstacle_heights = heights.duplicate()
+
+
+func get_vine_vertex_count() -> int:
+	if _vine_mesh_node == null or _vine_mesh_node.mesh == null:
+		return 0
+	var am := _vine_mesh_node.mesh as ArrayMesh
+	if am == null or am.get_surface_count() == 0:
+		return 0
+	return am.surface_get_array_len(0)
+
+
+func get_core_heights() -> Array[float]:
+	var out: Array[float] = []
+	for entry: Dictionary in _core_entries:
+		var pivot := entry.get("pivot") as Node3D
+		if pivot != null and is_instance_valid(pivot):
+			out.append(pivot.position.y)
+	return out
 
 
 func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
@@ -64,6 +98,12 @@ func attach(host: Node, root: Node3D, shadow_tint: Color) -> void:
 	fallback_disc.top_radius = 0.25; fallback_disc.bottom_radius = 0.26; fallback_disc.height = 0.04
 	var fallback_sph := SphereMesh.new()
 	fallback_sph.radius = 0.34; fallback_sph.height = 0.56
+
+	_vine_mesh_node = MeshInstance3D.new()
+	_vine_mesh_node.name = "FloraVineNetworkMesh"
+	_vine_mesh_node.material_override = _vine_mat
+	_vine_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(_vine_mesh_node)
 
 	_range_mmi = _create_mmi("FloraRangeMMI", Stage3DMeshLib.get_mesh(GLB_PINK_RANGE, fallback_disc), _range_mat, false)
 	_next_mmi = _create_mmi("FloraNextMMI", Stage3DMeshLib.get_mesh(GLB_PINK_BUD, fallback_sph), _bud_mat, true)
@@ -95,11 +135,20 @@ func sync_mechanisms(
 	_reduced_motion = reduced_motion
 	var filtered_future := _filter_excluded(future_cells)
 	var filtered_next := _filter_excluded(next_cells)
+	var filtered_claimed := _filter_excluded(claimed_cells)
+	var center_set: Dictionary = {}
+	for mc: Vector2i in _mech_centers:
+		center_set[mc] = true
+	var bloom_only: Array[Vector2i] = []
+	for cc: Vector2i in filtered_claimed:
+		if not center_set.has(cc):
+			bloom_only.append(cc)
 	_fill_mmi(_range_mmi, filtered_future, 0.005, 1.0, false)
 	_fill_mmi(_next_mmi, filtered_next, 0.0, 1.08 if is_urgent else 1.0, true)
 	var empty_u: Array[Vector2i] = []
 	_fill_mmi(_urgent_halo_mmi, filtered_next if is_urgent else empty_u, 0.015, 0.96, false)
-	_fill_mmi(_claimed_mmi, claimed_cells, 0.0, 1.0, true)
+	_fill_mmi(_claimed_mmi, bloom_only, 0.0, 1.0, true)
+	_rebuild_vine_network(filtered_future, filtered_next, filtered_claimed)
 	sync_urgency(is_urgent, reduced_motion)
 
 
@@ -132,37 +181,47 @@ func sync_urgency(is_urgent: bool, reduced_motion: bool) -> void:
 	Stage3DMToon.set_reduced_motion(_flora_mat, reduced_motion)
 
 
-## 同步 3D 花核视觉（休眠/负阶段染蓝缩苞 + 弧形露珠轮数指示；已占格盛放花核）。
+## 同步 3D 主花序视觉（地板版 vs 障碍寄生抱石垂藤版；休眠/负阶段染蓝缩苞 + 弧形露珠轮数指示）。
 func sync_mech_cores(centers: Array[Vector2i], levels: Array, claimed_cells: Array[Vector2i]) -> void:
 	if _core_root == null:
 		return
+	_mech_centers = centers.duplicate()
 	var claimed_set: Dictionary = {}
 	for c: Vector2i in claimed_cells:
 		claimed_set[c] = true
 	if _core_entries.size() != centers.size():
 		_rebuild_core_nodes(centers)
 
-	var bud_mesh := Stage3DMeshLib.get_mesh(GLB_PINK_BUD, SphereMesh.new())
-	var bloom_mesh := Stage3DMeshLib.get_mesh(GLB_PINK_BLOOM, SphereMesh.new())
+	var fallback_sph := SphereMesh.new()
+	var core_floor := Stage3DMeshLib.get_mesh(GLB_PINK_CORE_FLOOR, Stage3DMeshLib.get_mesh(GLB_PINK_BLOOM, fallback_sph))
+	var core_obs := Stage3DMeshLib.get_mesh(GLB_PINK_CORE_OBS, core_floor)
+	var dorm_floor := Stage3DMeshLib.get_mesh(GLB_PINK_CORE_DORMANT, Stage3DMeshLib.get_mesh(GLB_PINK_BUD, fallback_sph))
+	var dorm_obs := Stage3DMeshLib.get_mesh(GLB_PINK_CORE_OBS_DORMANT, dorm_floor)
 	for i in range(centers.size()):
 		var entry: Dictionary = _core_entries[i]
+		var c: Vector2i = centers[i]
+		var on_obs: bool = _obstacle_heights.has(c)
+		var base_y: float = maxf(float(_obstacle_heights[c]) - 0.04, 0.12) if on_obs else 0.0
+		var pivot := entry["pivot"] as Node3D
+		pivot.position = Board3DAssembler.cell_to_world(c, base_y)
 		var lv: int = int(levels[i]) if i < levels.size() else 0
-		var is_claimed: bool = claimed_set.has(centers[i])
+		var is_awake: bool = (lv >= 0) if on_obs else (claimed_set.has(c) and lv >= 0)
 		var body := entry["body"] as MeshInstance3D
 		var pips_root := entry["pips"] as Node3D
-		if is_claimed and lv >= 0:
-			body.mesh = bloom_mesh
-			body.scale = Vector3.ONE * 1.14
+		if is_awake:
+			body.mesh = core_obs if on_obs else core_floor
+			body.scale = Vector3.ONE
 			body.material_override = _flora_mat
 			pips_root.visible = false
 		else:
-			body.mesh = bud_mesh
-			body.scale = Vector3.ONE * 1.05
+			body.mesh = dorm_obs if on_obs else dorm_floor
+			body.scale = Vector3.ONE
 			var dorm_mat := entry["dorm_mat"] as ShaderMaterial
-			var cool_t := clampf(float(absi(mini(lv, 0))) / 5.0, 0.25, 1.0)
+			var cool_t := clampf(float(absi(mini(lv, 0))) / 5.0, 0.28, 1.0)
 			var base_tint := Color(1.0, 0.92, 0.94).lerp(Color(0.56, 0.72, 0.96), cool_t)
 			Stage3DMToon.set_base_color(dorm_mat, base_tint)
 			body.material_override = dorm_mat
+			pips_root.position.y = 0.22 if on_obs else 0.08
 			_sync_dormant_pips(pips_root, absi(mini(lv, 0)))
 
 
@@ -189,11 +248,18 @@ func sync_wilting(initial_cells: Array[Vector2i], wilted_cells: Array[Vector2i])
 func pop_mech_cells(cells: Array, grow_anim_sec: float, reduced_motion: bool) -> void:
 	if cells.is_empty() or _root == null or _host == null or reduced_motion:
 		return
+	var filtered: Array[Vector2i] = []
+	for raw_c: Variant in cells:
+		var cv: Vector2i = raw_c as Vector2i
+		if not _excluded_cells.has(cv):
+			filtered.append(cv)
+	if filtered.is_empty():
+		return
 	var dur := maxf(grow_anim_sec, 0.14)
 	var bloom_mesh := Stage3DMeshLib.get_mesh(GLB_PINK_BLOOM, SphereMesh.new())
-	var max_pops := mini(cells.size(), 12)
+	var max_pops := mini(filtered.size(), 12)
 	for i in range(max_pops):
-		var c: Vector2i = cells[i] as Vector2i
+		var c: Vector2i = filtered[i]
 		var pop := MeshInstance3D.new()
 		pop.mesh = bloom_mesh
 		pop.material_override = _flora_mat
@@ -257,7 +323,7 @@ func get_wilting_counts() -> Vector2i:
 
 func get_shared_materials() -> Array[Material]:
 	var out: Array[Material] = []
-	for m: Material in [_flora_mat, _bud_mat, _range_mat, _aura_mat, _urgent_halo_mat]:
+	for m: Material in [_flora_mat, _bud_mat, _range_mat, _vine_mat, _aura_mat, _urgent_halo_mat]:
 		if m != null:
 			out.append(m)
 	return out
@@ -268,11 +334,12 @@ func dispose() -> void:
 	_last_intact_count = 0
 	_last_wilted_count = 0
 	_idle_time = 0.0
-	for node: Node in [_range_mmi, _next_mmi, _urgent_halo_mmi, _claimed_mmi, _wilting_intact_mmi, _wilting_aura_mmi, _wilting_wilted_mmi, _core_root]:
+	for node: Node in [_vine_mesh_node, _range_mmi, _next_mmi, _urgent_halo_mmi, _claimed_mmi, _wilting_intact_mmi, _wilting_aura_mmi, _wilting_wilted_mmi, _core_root]:
 		if node != null and is_instance_valid(node):
 			if node.get_parent() != null:
 				node.get_parent().remove_child(node)
 			node.queue_free()
+	_vine_mesh_node = null
 	_range_mmi = null
 	_next_mmi = null
 	_urgent_halo_mmi = null
@@ -340,6 +407,22 @@ func _ensure_materials() -> void:
 		})
 	else:
 		Stage3DMToon.set_shade_tint(_range_mat, _shadow_tint)
+
+	if _vine_mat == null:
+		_vine_mat = Stage3DMToon.make_material({
+			"color": Color.WHITE,
+			"shadow_tint": _shadow_tint,
+			"receive_shadow_rate": 0.35,
+			"shading_grade_rate": 0.25,
+			"outline_width": 0.0,
+			"use_uv2_normal": false,
+			"use_vertex_color": true,
+			"use_dither": false,
+			"sway_amp": 0.0,
+			"reduced_motion": _reduced_motion,
+		})
+	else:
+		Stage3DMToon.set_shade_tint(_vine_mat, _shadow_tint)
 
 	if _aura_mat == null:
 		_aura_mat = StandardMaterial3D.new()
@@ -432,3 +515,151 @@ func _sync_dormant_pips(pips_root: Node3D, remaining: int) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(sin(t) * 0.36, 0.08, cos(t) * 0.36)
 		pips_root.add_child(mi)
+
+
+## 从主花序出发沿蔓延格与预警格 BFS 构建连续贴地 3D 藤蔓网（1 DrawCall）。
+func _rebuild_vine_network(
+	future_cells: Array[Vector2i],
+	next_cells: Array[Vector2i],
+	claimed_cells: Array[Vector2i]
+) -> void:
+	if _vine_mesh_node == null:
+		return
+	var spread_set: Dictionary = {}
+	for c: Vector2i in future_cells:
+		spread_set[c] = true
+	for c: Vector2i in next_cells:
+		spread_set[c] = true
+	if spread_set.is_empty():
+		_vine_mesh_node.mesh = null
+		return
+
+	var traversable: Dictionary = spread_set.duplicate()
+	for c: Vector2i in claimed_cells:
+		traversable[c] = true
+	for mc: Vector2i in _mech_centers:
+		traversable[mc] = true
+
+	var dist: Dictionary = {}
+	var queue: Array[Vector2i] = []
+	for mc: Vector2i in _mech_centers:
+		if not dist.has(mc):
+			dist[mc] = 0
+			queue.append(mc)
+	for cc: Vector2i in claimed_cells:
+		if not dist.has(cc):
+			dist[cc] = 1
+			queue.append(cc)
+
+	var dirs: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+	var head := 0
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		var nd: int = int(dist[cur]) + 1
+		for d: Vector2i in dirs:
+			var nb: Vector2i = cur + d
+			if traversable.has(nb) and not dist.has(nb):
+				dist[nb] = nd
+				queue.append(nb)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_geom := false
+	var col_edge := Color("#355B40")
+	var col_ridge := Color("#55865E")
+	var col_tip := Color("#6C9B70")
+	var y_base := 0.018
+
+	for raw_c: Variant in spread_set.keys():
+		var c: Vector2i = raw_c as Vector2i
+		var my_d: int = int(dist.get(c, 999))
+		var best_parent := c
+		var best_pd := my_d
+		var best_hash := 999.0
+		for d: Vector2i in dirs:
+			var nb: Vector2i = c + d
+			if dist.has(nb):
+				var pd: int = int(dist[nb])
+				var h := DecorPreset.hash_01(nb.x, nb.y, c.x * 31 + c.y * 17)
+				if pd < best_pd or (pd == best_pd and pd < my_d and h < best_hash):
+					best_pd = pd
+					best_parent = nb
+					best_hash = h
+		if best_parent != c:
+			var p0 := Board3DAssembler.cell_to_world(best_parent, y_base)
+			var p1 := Board3DAssembler.cell_to_world(c, y_base)
+			var chord := p1 - p0
+			var perp := Vector3(-chord.z, 0.0, chord.x).normalized()
+			var bend := (DecorPreset.hash_01(c.x, c.y, 0x71E1) - 0.5) * 0.28
+			_add_vine_ribbon(st, p0, p1, perp * bend, 0.095, 0.056, 0.032, col_edge, col_ridge, col_tip)
+			has_geom = true
+		# 格内两根纤细岔须增强手绘匍匐植物感
+		var origin := Board3DAssembler.cell_to_world(c, y_base + 0.002)
+		for k in range(2):
+			var ang := DecorPreset.hash_01(c.x, c.y, 0x82A0 + k * 13) * TAU
+			var len_t := 0.26 + DecorPreset.hash_01(c.x, c.y, 0x91C3 + k * 7) * 0.16
+			var end_p := origin + Vector3(cos(ang) * len_t, 0.0, sin(ang) * len_t)
+			var tperp := Vector3(-sin(ang), 0.0, cos(ang)) * (0.075 if k == 0 else -0.075)
+			_add_vine_ribbon(st, origin, end_p, tperp, 0.048, 0.022, 0.020, col_edge, col_ridge, col_tip)
+			has_geom = true
+
+	_vine_mesh_node.mesh = st.commit() if has_geom else null
+
+
+static func _emit_up_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color, n_hint: Vector3) -> void:
+	# Godot 4 默认顺时针（CW）为正面：(c - a) × (b - a) 与 +Y/外法线同向才不会被背面剔除
+	if (c - a).cross(b - a).y >= 0.0:
+		st.set_color(ca); st.set_normal(n_hint); st.add_vertex(a)
+		st.set_color(cb); st.set_normal(n_hint); st.add_vertex(b)
+		st.set_color(cc); st.set_normal(n_hint); st.add_vertex(c)
+	else:
+		st.set_color(ca); st.set_normal(n_hint); st.add_vertex(a)
+		st.set_color(cc); st.set_normal(n_hint); st.add_vertex(c)
+		st.set_color(cb); st.set_normal(n_hint); st.add_vertex(b)
+
+
+static func _add_vine_ribbon(
+	st: SurfaceTool,
+	p0: Vector3,
+	p1: Vector3,
+	bend_vec: Vector3,
+	w0: float,
+	w1: float,
+	arch_h: float,
+	c_edge: Color,
+	c_ridge: Color,
+	c_tip: Color
+) -> void:
+	# 3 段拱形贴地藤蔓半管（左脚 -> 左肩 -> 右肩 -> 右脚），立体饱满且全部严格朝上（CW +Y）
+	var prof_x: Array[float] = [-1.0, -0.45, 0.45, 1.0]
+	var prof_y: Array[float] = [0.0, 0.90, 0.90, 0.0]
+	var segs := 5
+	for i in range(segs):
+		var t0 := float(i) / float(segs)
+		var t1 := float(i + 1) / float(segs)
+		var a := p0.lerp(p1, t0) + bend_vec * sin(t0 * PI)
+		var b := p0.lerp(p1, t1) + bend_vec * sin(t1 * PI)
+		var dir := b - a
+		dir.y = 0.0
+		if dir.length_squared() < 0.00001:
+			continue
+		var side := Vector3(-dir.z, 0.0, dir.x).normalized()
+		var wa := lerpf(w0, w1, t0) * 0.5
+		var wb := lerpf(w0, w1, t1) * 0.5
+		var ha := lerpf(arch_h, arch_h * 0.68, t0)
+		var hb := lerpf(arch_h, arch_h * 0.68, t1)
+		var ridge_a := c_ridge.lerp(c_tip, t0)
+		var ridge_b := c_ridge.lerp(c_tip, t1)
+		for k in range(3):
+			var p00 := a + side * (wa * prof_x[k]) + Vector3(0.0, ha * prof_y[k], 0.0)
+			var p01 := a + side * (wa * prof_x[k + 1]) + Vector3(0.0, ha * prof_y[k + 1], 0.0)
+			var p10 := b + side * (wb * prof_x[k]) + Vector3(0.0, hb * prof_y[k], 0.0)
+			var p11 := b + side * (wb * prof_x[k + 1]) + Vector3(0.0, hb * prof_y[k + 1], 0.0)
+			var col_a0 := c_edge if (k == 0) else ridge_a
+			var col_a1 := c_edge if (k + 1 == 3) else ridge_a
+			var col_b0 := c_edge if (k == 0) else ridge_b
+			var col_b1 := c_edge if (k + 1 == 3) else ridge_b
+			var n_hint := Vector3.UP if k == 1 else (Vector3.UP + side * (-0.38 if k == 0 else 0.38)).normalized()
+			_emit_up_tri(st, p00, p01, p11, col_a0, col_a1, col_b1, n_hint)
+			_emit_up_tri(st, p00, p11, p10, col_a0, col_b1, col_b0, n_hint)
