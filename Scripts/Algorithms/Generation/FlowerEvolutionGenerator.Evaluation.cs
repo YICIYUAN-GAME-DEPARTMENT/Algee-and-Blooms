@@ -147,14 +147,25 @@ public static partial class FlowerEvolutionGenerator
         state.Setup(spec);
         state.Start();
 
+        int wNum = profile.Name switch
+        {
+            "normal" => 13,
+            "hard" => 15,
+            "expert" => 17,
+            _ => 10,
+        };
         var fullOpts = new SearchOptions
         {
             EnableShield = true,
             MaxCutCells = -1,
             IgnoreTrace = true,
             Cancelled = cancelled,
+            HeuristicWeightNum = wNum,
+            HeuristicWeightDen = 10,
         };
-        SearchReport full = solver.SolveAStarReport(state, options.ScreenSolveBudget, fullOpts);
+        int screenBudget = ResolveScreenBudget(options, profile);
+        SearchReport full = solver.SolveAStarReport(state, screenBudget, fullOpts);
+        result.Metrics.ScreenExpanded = full.Expanded;
         if (full.Status != "SOLVABLE" || string.IsNullOrEmpty(full.Route))
         {
             return result;
@@ -199,6 +210,8 @@ public static partial class FlowerEvolutionGenerator
             result.Metrics.ActiveMechs = trace.ActiveMechIndices.Count;
         }
 
+        ComputeCouplingDensityAndFatigue(spec, trace, result.Metrics, profile);
+        PopulateCheeseRoutes(result);
         result.Metrics.Fitness = ComputeFitness(spec, result.Metrics, trace.FoodsEaten, profile, loadout);
         return result;
     }
@@ -255,16 +268,26 @@ public static partial class FlowerEvolutionGenerator
         int triggeredActivated = 0;
         int triggeredBloomCells = 0;
         int triggeredBodyHole = 0;
+        int triggeredChainCount = 0;
         bool hasTriggered = spec.TriggeredBlooms.Count > 0;
         int keysCollected = 0;
         int doorsUnlocked = 0;
         bool hasDoors = spec.Doors.Count > 0;
         var doorCells = hasDoors ? new HashSet<Cell>() : null;
+        var doorBlockedSet = hasDoors ? new HashSet<Cell>() : null;
+        var wiltingBlockedA1Set = (hasWilting && hasTriggered) ? new HashSet<Cell>() : null;
+        var wiltingAllSet = hasWilting ? new HashSet<Cell>(spec.WiltingCells) : null;
         if (hasDoors)
         {
             for (int di = 0; di < spec.Doors.Count; di++)
             {
-                doorCells.Add(spec.Doors[di].Cell);
+                Cell dc = spec.Doors[di].Cell;
+                doorCells.Add(dc);
+                if (ContainsCell(state.LockedDoorCells, dc)
+                    && RuleKernel.IsShieldedAfterGrowth(state.CoverSteps, dc, 0))
+                {
+                    doorBlockedSet.Add(dc);
+                }
             }
         }
 
@@ -287,6 +310,7 @@ public static partial class FlowerEvolutionGenerator
             }
 
             int step = i + 1;
+            int stepTriggeredCount = 0;
             if (hasWilting || hasTriggered || hasDoors)
             {
                 for (int ei = 0; ei < outcome.Events.Count; ei++)
@@ -303,6 +327,7 @@ public static partial class FlowerEvolutionGenerator
                     }
                     else if (hasTriggered && rev.Kind == RuleEventKind.TriggeredBloom)
                     {
+                        stepTriggeredCount++;
                         triggeredActivated++;
                         int addedCount = rev.AddedMechCells != null ? rev.AddedMechCells.Count : 0;
                         triggeredBloomCells += addedCount;
@@ -319,6 +344,16 @@ public static partial class FlowerEvolutionGenerator
                                         Cell tc = targets[tcIdx];
                                         if (!state.TriggeredMechCells.Contains(tc))
                                         {
+                                            if (hasDoors && ContainsCell(state.LockedDoorCells, tc))
+                                            {
+                                                doorBlockedSet.Add(tc);
+                                            }
+                                            if (wiltingBlockedA1Set != null
+                                                && wiltingAllSet.Contains(tc)
+                                                && !wiltedNow.Contains(tc))
+                                            {
+                                                wiltingBlockedA1Set.Add(tc);
+                                            }
                                             IReadOnlyList<Cell> curTrail = state.Trail;
                                             for (int tr = 0; tr < curTrail.Count; tr++)
                                             {
@@ -344,6 +379,14 @@ public static partial class FlowerEvolutionGenerator
                         }
                     }
                 }
+            }
+            if (stepTriggeredCount >= 2)
+            {
+                triggeredChainCount += stepTriggeredCount - 1;
+            }
+            if (stepTriggeredCount >= 1 && outcome.Grew)
+            {
+                triggeredChainCount++; // 普通粉花生长碰踏板引爆（定时引信）
             }
             if (hasDoors && doorCells.Contains(state.Head))
             {
@@ -384,6 +427,16 @@ public static partial class FlowerEvolutionGenerator
             if (outcome.Grew)
             {
                 int g = state.GrowthCount;
+                if (hasDoors)
+                {
+                    foreach (Cell dc in state.LockedDoorCells)
+                    {
+                        if (RuleKernel.IsShieldedAfterGrowth(state.CoverSteps, dc, g))
+                        {
+                            doorBlockedSet.Add(dc);
+                        }
+                    }
+                }
                 if (hasWilting)
                 {
                     for (int wi = 0; wi < spec.WiltingCells.Count; wi++)
@@ -467,12 +520,45 @@ public static partial class FlowerEvolutionGenerator
         metrics.TriggeredActivated = triggeredActivated;
         metrics.TriggeredBloomCells = triggeredBloomCells;
         metrics.TriggeredBodyHole = triggeredBodyHole;
+        metrics.TriggeredChainCount = triggeredChainCount;
         metrics.DoorCount = spec.Doors.Count;
         metrics.KeyCount = spec.Keys.Count;
         metrics.DoorsUnlocked = doorsUnlocked;
         metrics.DoorsCrossed = trace.CrossedDoorCells.Count;
         metrics.KeysCollected = keysCollected;
+        int doorBlockedCount = 0;
+        if (doorBlockedSet != null)
+        {
+            foreach (Cell dc in doorBlockedSet)
+            {
+                if (trace.CrossedDoorCells.Contains(dc))
+                {
+                    doorBlockedCount++;
+                }
+            }
+        }
+        trace.DoorBlockedGrowthCount = doorBlockedCount;
+        metrics.DoorBlockedGrowthCount = doorBlockedCount;
+        int wiltBlockedA1 = wiltingBlockedA1Set != null ? wiltingBlockedA1Set.Count : 0;
+        trace.WiltingBlockedA1Count = wiltBlockedA1;
+        metrics.WiltingBlockedA1Count = wiltBlockedA1;
         return trace;
+    }
+
+    private static bool ContainsCell(IReadOnlyCollection<Cell> cells, Cell target)
+    {
+        if (cells is ICollection<Cell> col)
+        {
+            return col.Contains(target);
+        }
+        foreach (Cell c in cells)
+        {
+            if (c.Equals(target))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void MarkCoveringMechs(
@@ -512,8 +598,9 @@ public static partial class FlowerEvolutionGenerator
     {
         int cfBudget = options.CounterfactualBudget;
 
-        // CF1: 关遮挡（仅当正例路线确实触发过遮挡时才需要求，否则原路线必然照常通过）
-        if (metrics.ShieldCellTurns > 0 && (cancelled == null || !cancelled()))
+        // CF1: 关遮挡（普通生长花遮挡 或 A1 绽放身体留洞 时均须跑 shield_off，修复 L11 漏检）
+        if ((metrics.ShieldCellTurns > 0 || metrics.TriggeredBodyHole > 0)
+            && (cancelled == null || !cancelled()))
         {
             state.EnableShield = true;
             state.Setup(spec);

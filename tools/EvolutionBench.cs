@@ -63,6 +63,16 @@ public partial class EvolutionBench : Node
             RunHumanCalibration();
             return;
         }
+        if (modeRaw is "builtin" or "levels")
+        {
+            _ = RunBuiltinLevelsAsync();
+            return;
+        }
+        if (modeRaw is "playtest" or "today")
+        {
+            RunPlaytestAudit();
+            return;
+        }
 
         int seeds = GetInt(args, "seeds", Seeds);
         int seedStart = GetInt(args, "seed-start", SeedStart);
@@ -92,8 +102,8 @@ public partial class EvolutionBench : Node
 
         var tableLines = new List<string>
         {
-            "| Tier | Ok | Unique | Score(Min-Max) | Greedy0% | NonNearF% | ScBlk% | ShHard% | NoCut% | AvgL0/G | Steps | Cuts(Max) | ShT | ActM | TightM | p50ms | p95ms |",
-            "|------|----|--------|----------------|----------|-----------|--------|---------|--------|---------|-------|-----------|-----|------|--------|-------|-------|",
+            "| Tier | Ok | Unique | Score(Min-Max) | >=100% | >=150% | Greedy0% | LowTurn0% | AvgDens | AvgFat | ScBlk% | ShHard% | NoCut% | Steps | Cuts(Max) | ShT | Coup | Cegis | Exp50 | p50ms | p95ms |",
+            "|------|----|--------|----------------|--------|--------|----------|-----------|---------|--------|--------|---------|--------|-------|-----------|-----|------|-------|-------|-------|-------|",
         };
         var topoLines = new List<string>();
         var allSamples = new List<SampleRecord>();
@@ -123,6 +133,14 @@ public partial class EvolutionBench : Node
             double sumMaxCut = 0;
             double sumShieldTurns = 0;
             int greedy0Count = 0;
+            int lowTurn0Count = 0;
+            int score100Count = 0;
+            int score150Count = 0;
+            double sumDens = 0;
+            double sumFat = 0;
+            int coupCount = 0;
+            int totalCegis = 0;
+            var expandedList = new List<double>();
             int nonNearFoodCount = 0;
             int shieldNecCount = 0;
             int shieldHardCount = 0;
@@ -205,6 +223,14 @@ public partial class EvolutionBench : Node
                 sumMaxCut += m.MaxCutLen;
                 sumShieldTurns += m.ShieldCellTurns;
                 if (m.GreedyPassedCount == 0) greedy0Count++;
+                if (m.LowTurnProbePassed == 0) lowTurn0Count++;
+                if (absScore >= 100) score100Count++;
+                if (absScore >= 150) score150Count++;
+                sumDens += m.PuzzleDensity;
+                sumFat += m.Fatigue;
+                if (m.DoorBlockedGrowthCount > 0 || m.WiltingBlockedA1Count > 0 || m.NecessaryMechanicTypes >= 3) coupCount++;
+                totalCegis += m.CegisSqueezedCount;
+                expandedList.Add(Math.Max(m.FinalExpanded, m.ScreenExpanded));
                 if (m.FirstFoodNonNearest) nonNearFoodCount++;
                 if (m.ShieldNecessary) shieldNecCount++;
                 if (m.ShieldHardRequired) shieldHardCount++;
@@ -241,12 +267,14 @@ public partial class EvolutionBench : Node
                     if (fA1) mSuffix += $" A1={m.TriggeredCount}(a={m.TriggeredActivated},h={m.TriggeredBodyHole}) aN={B(m.TriggeredNecessary)} hP={B(m.A1BodyHoleProven)} pP={B(m.A1PrecollectProven)}";
                     if (fC) mSuffix += $" C={m.DoorCount}/{m.KeyCount}(x={m.DoorsCrossed},k={m.KeysCollected}) cN={B(m.DoorNecessary)} blkP={B(m.LockedDoorBlockProven)} dP={B(m.DelayedUnlockProven)}";
                 }
-                GD.Print($"  [{tier}] seed={seed} ok score={absScore}({sTier}) g={m.GreedyPassedCount} " +
+                GD.Print($"  [{tier}] seed={seed} ok score={absScore}({sTier}) g={m.GreedyPassedCount} lt={m.LowTurnProbePassed} " +
+                    $"dens={m.PuzzleDensity:F2} fat={m.Fatigue:F0}/{m.FatigueSoftCap:F0} " +
                     $"nnF={B(m.FirstFoodNonNearest)} L0/G={res.Spec.InitialMaxLen}/{res.Spec.FoodLenGain} " +
-                    $"steps={res.Steps} walk={m.WalkableCells} topo={topo} cuts={m.Cuts}(max={m.MaxCutLen}) " +
+                    $"steps={res.Steps} sz={res.Spec.Width}x{res.Spec.Height} walk={m.WalkableCells} topo={topo} cuts={m.Cuts}(max={m.MaxCutLen}) " +
                     $"shT={m.ShieldCellTurns} shH={B(m.ShieldHardRequired)} noCut={B(m.NoCutBlocked)} " +
                     $"scBlk={B(m.ShortCutBlocked)} actM={m.ActiveMechs} tightM={m.TightMechs} " +
-                    $"urgM={m.UrgentMechs} deadF={m.DeadFoods}{mSuffix} fit={m.Fitness:F1} {elapsedMs:F0}ms");
+                    $"dbg={m.DoorBlockedGrowthCount} wba={m.WiltingBlockedA1Count} necT={m.NecessaryMechanicTypes} cegis={m.CegisSqueezedCount} " +
+                    $"exp={Math.Max(m.FinalExpanded, m.ScreenExpanded)}{mSuffix} fit={m.Fitness:F1} {elapsedMs:F0}ms");
 
                 if (verified && (bestForTier == null || m.Fitness > (bestForTier.Result.Metrics?.Fitness ?? double.MinValue)))
                 {
@@ -260,31 +288,37 @@ public partial class EvolutionBench : Node
             }
 
             timings.Sort();
+            expandedList.Sort();
             double denom = Math.Max(1, ok);
             double uniquePct = ok > 0 ? 100.0 * hashes.Count / ok : 0.0;
             double p50 = Percentile(timings, 0.50);
             double p95 = Percentile(timings, 0.95);
+            double exp50 = Percentile(expandedList, 0.50);
             string scoreRange = ok > 0 ? $"{sumScore / denom:F1} ({minScore}-{maxScore})" : "-";
 
             tableLines.Add(
                 $"| {tier} | {ok}/{seeds} | {uniquePct:F0}% | {scoreRange} | " +
+                $"{100.0 * score100Count / denom:F0}% | " +
+                $"{100.0 * score150Count / denom:F0}% | " +
                 $"{100.0 * greedy0Count / denom:F0}% | " +
-                $"{100.0 * nonNearFoodCount / denom:F0}% | " +
+                $"{100.0 * lowTurn0Count / denom:F0}% | " +
+                $"{sumDens / denom:F2} | " +
+                $"{sumFat / denom:F0} | " +
                 $"{100.0 * shortCutBlkCount / denom:F0}% | " +
                 $"{100.0 * shieldHardCount / denom:F0}% | " +
                 $"{100.0 * noCutBlkCount / denom:F0}% | " +
-                $"{sumL0 / denom:F1}/{sumGain / denom:F1} | " +
                 $"{sumSteps / denom:F1} | " +
                 $"{sumCuts / denom:F1}({sumMaxCut / denom:F1}) | " +
                 $"{sumShieldTurns / denom:F1} | " +
-                $"{sumActiveMechs / denom:F2} | " +
-                $"{sumTightMechs / denom:F2} | " +
+                $"{coupCount} | " +
+                $"{totalCegis} | " +
+                $"{exp50:F0} | " +
                 $"{p50:F0} | {p95:F0} |");
 
             string topoStr = string.Join(", ",
                 topoCounts.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}={kv.Value}"));
             string stStr = string.Join(", ",
-                new[] { "Easy", "Normal", "Hard", "Expert" }
+                new[] { "Easy", "Normal", "Hard", "Expert", "Master", "Abyss" }
                     .Where(k => scoreTierCounts.ContainsKey(k))
                     .Select(k => $"{k}={scoreTierCounts[k]}"));
             string mSummary = "";
@@ -597,7 +631,12 @@ public partial class EvolutionBench : Node
     }
 
     private static string ScoreTierLabel(int score) =>
-        score < 35 ? "Easy" : score < 48 ? "Normal" : score < 60 ? "Hard" : "Expert";
+        score < 35 ? "Easy"
+        : score < 48 ? "Normal"
+        : score < 60 ? "Hard"
+        : score < 100 ? "Expert"
+        : score < 150 ? "Master"
+        : "Abyss";
 
     private static void PrintAsciiSample(SampleRecord rec, int idx)
     {

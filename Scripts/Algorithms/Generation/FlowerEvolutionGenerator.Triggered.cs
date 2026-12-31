@@ -11,13 +11,13 @@ namespace Growth.Algorithms.Generation;
 public static partial class FlowerEvolutionGenerator
 {
     private const int MaxTriggeredBlooms = 2;
-    private const int MaxTotalTriggeredCells = 24;
+    private const int MaxTotalTriggeredCells = 48;
 
     /// <summary>计算单个 A1 绽放项在当前棋盘可覆盖的有效格列表（排除 Spawn/Goal 与不可走格）。</summary>
     private static int CountTriggeredCells(
         HashSet<Cell> walkable, Cell spawn, Cell goal, Cell center, int level)
     {
-        int clamped = Math.Clamp(level, 0, 2);
+        int clamped = Math.Clamp(level, 0, MechanicShapes.MaxLevel);
         int count = 0;
         for (int dy = -2; dy <= 2; dy++)
         {
@@ -59,13 +59,13 @@ public static partial class FlowerEvolutionGenerator
 
     private static HashSet<Cell> BuildTriggerForbiddenSet(LevelSpec spec, int excludeIdx)
     {
-        var forbidden = new HashSet<Cell>(spec.Foods)
+        // A1 踏板允许叠在 Food / Key 上（与 L11 同口径，逼出必经引爆）；仅禁 Spawn/Goal/B/Door/重复踏板。
+        var forbidden = new HashSet<Cell>
         {
             spec.Spawn,
             spec.Goal,
         };
         foreach (Cell b in spec.WiltingCells) forbidden.Add(b);
-        foreach (KeySpec k in spec.Keys) forbidden.Add(k.Cell);
         foreach (DoorSpec d in spec.Doors) forbidden.Add(d.Cell);
         for (int i = 0; i < spec.TriggeredBlooms.Count; i++)
         {
@@ -80,6 +80,8 @@ public static partial class FlowerEvolutionGenerator
     private static void PlaceInitialTriggeredBlooms(
         LevelSpec spec, TierProfile profile, DeterministicRng rng, bool isCombo)
     {
+        _ = profile;
+        _ = isCombo;
         spec.TriggeredBlooms.Clear();
         var walkable = BuildWalkableSet(spec);
         if (walkable.Count < 8)
@@ -87,17 +89,23 @@ public static partial class FlowerEvolutionGenerator
             return;
         }
 
-        int targetCount = isCombo
-            ? 1
-            : (profile.Name is "hard" or "expert" && rng.NextInt(100) < 45 ? 2 : 1);
+        // 组数与绽放等级和难度解耦：所有档位均可自然出现 1–2 组与 lv0..4（含大爆炸与连锁）
+        int targetCount = rng.NextInt(100) < 48 ? 2 : 1;
 
         var staticPath = ComputeStaticShortestPath(spec);
         var pathDist = ComputeStaticDistMap(walkable, spec.Spawn);
         var goalDist = ComputeStaticDistMap(walkable, spec.Goal);
+        var foodSet = new HashSet<Cell>(spec.Foods);
+        var keySet = new HashSet<Cell>();
+        foreach (KeySpec k in spec.Keys) keySet.Add(k.Cell);
+        var flowerCover = ComputeCoveredWalkable(spec);
         int totalCells = 0;
 
         for (int g = 0; g < targetCount; g++)
         {
+            var prevBlastCells = g > 0
+                ? BuildA1BlastCells(walkable, spec.Spawn, spec.Goal, spec.TriggeredBlooms)
+                : null;
             var triggerForbidden = BuildTriggerForbiddenSet(spec, excludeIdx: -1);
             var triggerCands = new List<(Cell Cell, double Score)>();
             foreach (Cell c in walkable)
@@ -116,11 +124,13 @@ public static partial class FlowerEvolutionGenerator
                     continue;
                 }
                 double sc = 0.0;
+                if (foodSet.Contains(c) || keySet.Contains(c)) sc += 10.0; // 优先叠在必经资源上（L11 口径）
+                if (prevBlastCells != null && prevBlastCells.Contains(c)) sc += 11.0; // 优先孕育 A1->A1 连续大爆炸
+                if (flowerCover.ContainsKey(c)) sc += 5.0; // 孕育粉花->A1 引信引爆
                 if (staticPath.Contains(c)) sc += 7.0;
                 else if (IsAdjacentToSet(c, staticPath)) sc += 4.5;
                 int deg = WalkableDegree(c, walkable);
                 if (deg <= 2) sc += 3.5;
-                // 偏向中前段踩板，让爆点有时间影响后续路线
                 if (ds >= 2 && ds <= Math.Max(4, spec.InitialMaxLen)) sc += 3.0;
                 sc += rng.NextDouble() * 3.0;
                 triggerCands.Add((c, sc));
@@ -132,26 +142,22 @@ public static partial class FlowerEvolutionGenerator
             triggerCands.Sort((a, b) => b.Score.CompareTo(a.Score));
             Cell chosenTrigger = triggerCands[rng.NextInt(Math.Min(4, triggerCands.Count))].Cell;
 
-            int level = profile.Name is "hard" or "expert" && !isCombo && targetCount == 1 && rng.NextInt(100) < 20
-                ? 2
-                : (rng.NextInt(100) < 70 ? 1 : 0);
+            int lvRoll = rng.NextInt(100);
+            int level = lvRoll < 10 ? 0 : lvRoll < 32 ? 1 : lvRoll < 60 ? 2 : lvRoll < 82 ? 3 : 4;
 
             Cell chosenCenter = PickInitialA1Center(
                 spec, walkable, staticPath, pathDist, goalDist, chosenTrigger, level, rng,
                 out int covCount);
+            while (level > 0 && (covCount == 0 || totalCells + covCount > MaxTotalTriggeredCells))
+            {
+                level--;
+                chosenCenter = PickInitialA1Center(
+                    spec, walkable, staticPath, pathDist, goalDist, chosenTrigger, level, rng,
+                    out covCount);
+            }
             if (covCount == 0 || totalCells + covCount > MaxTotalTriggeredCells)
             {
-                if (level > 0)
-                {
-                    level = 0;
-                    chosenCenter = PickInitialA1Center(
-                        spec, walkable, staticPath, pathDist, goalDist, chosenTrigger, level, rng,
-                        out covCount);
-                }
-                if (covCount == 0 || totalCells + covCount > MaxTotalTriggeredCells)
-                {
-                    continue;
-                }
+                continue;
             }
 
             spec.TriggeredBlooms.Add(new TriggeredBloomSpec
@@ -162,6 +168,31 @@ public static partial class FlowerEvolutionGenerator
             });
             totalCells += covCount;
         }
+    }
+
+    private static HashSet<Cell> BuildA1BlastCells(
+        HashSet<Cell> walkable, Cell spawn, Cell goal, List<TriggeredBloomSpec> blooms)
+    {
+        var set = new HashSet<Cell>();
+        for (int i = 0; i < blooms.Count; i++)
+        {
+            TriggeredBloomSpec tb = blooms[i];
+            if (tb == null) continue;
+            int lv = Math.Clamp(tb.Level, 0, MechanicShapes.MaxLevel);
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    if (MechanicShapes.CoverLevel(new Cell(dx, dy)) > lv) continue;
+                    Cell c = new(tb.Center.X + dx, tb.Center.Y + dy);
+                    if (!c.Equals(spawn) && !c.Equals(goal) && walkable.Contains(c))
+                    {
+                        set.Add(c);
+                    }
+                }
+            }
+        }
+        return set;
     }
 
     private static Cell PickInitialA1Center(
@@ -180,6 +211,11 @@ public static partial class FlowerEvolutionGenerator
         foreach (KeySpec k in spec.Keys)
         {
             resourceTargets.Add(k.Cell);
+        }
+        var overlapTargets = new HashSet<Cell>(spec.WiltingCells);
+        foreach (DoorSpec d in spec.Doors)
+        {
+            overlapTargets.Add(d.Cell);
         }
 
         // 50% 偏好威胁资源（孕育 precollect），50% 偏好阻塞后半段咽喉（孕育 body_hole / 绕道）
@@ -212,6 +248,7 @@ public static partial class FlowerEvolutionGenerator
                 if (deg <= 2) sc += 5.0;
                 if (goalDist.TryGetValue(c, out int dg) && dg <= 4) sc += 4.0;
             }
+            if (overlapTargets.Contains(c) || IsAdjacentToSet(c, overlapTargets)) sc += 6.0;
             if (tDist <= 1) sc -= 8.0; // 避免踩中立刻原地压死，留出 detour / body-hole 余地
             else if (tDist >= 2 && tDist <= 5) sc += 3.0;
             if (spawnDist.TryGetValue(c, out int ds) && ds >= 2) sc += 1.5;
@@ -290,8 +327,7 @@ public static partial class FlowerEvolutionGenerator
             Cell trig = tb.Trigger;
             Cell center = tb.Center;
             if (!walkable.Contains(trig) || trig.Equals(spec.Spawn) || trig.Equals(spec.Goal)
-                || foodSet.Contains(trig) || wiltSet.Contains(trig)
-                || keySet.Contains(trig) || doorSet.Contains(trig)
+                || wiltSet.Contains(trig) || doorSet.Contains(trig)
                 || !seenTriggers.Add(trig))
             {
                 continue;
@@ -301,7 +337,7 @@ public static partial class FlowerEvolutionGenerator
             {
                 continue;
             }
-            int lv = Math.Clamp(tb.Level, 0, 2);
+            int lv = Math.Clamp(tb.Level, 0, MechanicShapes.MaxLevel);
             int cnt = CountTriggeredCells(walkable, spec.Spawn, spec.Goal, center, lv);
             while (lv > 0 && (cnt == 0 || totalCells + cnt > MaxTotalTriggeredCells))
             {
@@ -365,6 +401,18 @@ public static partial class FlowerEvolutionGenerator
     {
         int idx = rng.NextInt(spec.TriggeredBlooms.Count);
         var forbidden = BuildTriggerForbiddenSet(spec, excludeIdx: idx);
+        var foodSet = new HashSet<Cell>(spec.Foods);
+        var keySet = new HashSet<Cell>();
+        foreach (KeySpec k in spec.Keys) keySet.Add(k.Cell);
+        var flowerCover = ComputeCoveredWalkable(spec);
+        HashSet<Cell> otherBlast = null;
+        if (spec.TriggeredBlooms.Count >= 2)
+        {
+            var others = new List<TriggeredBloomSpec>();
+            for (int i = 0; i < spec.TriggeredBlooms.Count; i++)
+                if (i != idx) others.Add(spec.TriggeredBlooms[i]);
+            otherBlast = BuildA1BlastCells(walkable, spec.Spawn, spec.Goal, others);
+        }
         var cands = new List<(Cell Cell, double Score)>();
         foreach (Cell c in walkable)
         {
@@ -373,6 +421,9 @@ public static partial class FlowerEvolutionGenerator
                 continue;
             }
             double sc = 0.0;
+            if (foodSet.Contains(c) || keySet.Contains(c)) sc += 10.0;
+            if (otherBlast != null && otherBlast.Contains(c)) sc += 12.0; // A1->A1 连锁引爆
+            if (flowerCover.ContainsKey(c)) sc += 6.0; // 粉花->A1 定时引信
             if (parent.Trace.Visited.Contains(c)) sc += 7.0;
             else if (IsAdjacentToSet(c, parent.Trace.Visited)) sc += 4.5;
             if (WalkableDegree(c, walkable) <= 2) sc += 3.0;
@@ -395,6 +446,8 @@ public static partial class FlowerEvolutionGenerator
         TriggeredBloomSpec tb = spec.TriggeredBlooms[idx];
         var resourceTargets = new HashSet<Cell>(spec.Foods);
         foreach (KeySpec k in spec.Keys) resourceTargets.Add(k.Cell);
+        var overlapTargets = new HashSet<Cell>(spec.WiltingCells);
+        foreach (DoorSpec d in spec.Doors) overlapTargets.Add(d.Cell);
         var goalDist = ComputeStaticDistMap(walkable, spec.Goal);
 
         var cands = new List<(Cell Cell, double Score)>();
@@ -412,6 +465,7 @@ public static partial class FlowerEvolutionGenerator
             if (parent.Trace.Visited.Contains(c)) sc += 8.0;
             if (resourceTargets.Contains(c)) sc += 10.0;
             else if (IsAdjacentToSet(c, resourceTargets)) sc += 5.0;
+            if (overlapTargets.Contains(c) || IsAdjacentToSet(c, overlapTargets)) sc += 6.0;
             if (WalkableDegree(c, walkable) <= 2) sc += 5.0;
             if (goalDist.TryGetValue(c, out int dg) && dg <= 3) sc += 4.0;
             sc += rng.NextDouble() * 3.0;
@@ -429,9 +483,11 @@ public static partial class FlowerEvolutionGenerator
     private static bool MutateA1Level(
         LevelSpec spec, TierProfile profile, HashSet<Cell> walkable, DeterministicRng rng, bool isCombo)
     {
+        _ = profile;
+        _ = isCombo;
         int idx = rng.NextInt(spec.TriggeredBlooms.Count);
         TriggeredBloomSpec tb = spec.TriggeredBlooms[idx];
-        int maxLv = profile.Name is "hard" or "expert" && !isCombo ? 2 : 1;
+        int maxLv = MechanicShapes.MaxLevel;
         int delta = rng.NextInt(100) < 60 ? 1 : -1;
         int next = Math.Clamp(tb.Level + delta, 0, maxLv);
         if (next == tb.Level)
@@ -457,34 +513,42 @@ public static partial class FlowerEvolutionGenerator
         LevelSpec spec, EvalCandidate parent, TierProfile profile, HashSet<Cell> walkable,
         DeterministicRng rng, bool isCombo)
     {
-        int maxGroups = isCombo ? 1 : (profile.Name is "hard" or "expert" ? MaxTriggeredBlooms : 1);
-        if (spec.TriggeredBlooms.Count < maxGroups)
+        _ = profile;
+        _ = isCombo;
+        if (spec.TriggeredBlooms.Count < MaxTriggeredBlooms)
         {
             var forbidden = BuildTriggerForbiddenSet(spec, excludeIdx: -1);
             var triggers = new List<Cell>();
+            var preferredTriggers = new List<Cell>();
+            var prevBlast = BuildA1BlastCells(walkable, spec.Spawn, spec.Goal, spec.TriggeredBlooms);
+            var foodSet = new HashSet<Cell>(spec.Foods);
             foreach (Cell c in walkable)
             {
-                if (!forbidden.Contains(c)) triggers.Add(c);
+                if (forbidden.Contains(c)) continue;
+                triggers.Add(c);
+                if (prevBlast.Contains(c) || foodSet.Contains(c)) preferredTriggers.Add(c);
             }
             if (triggers.Count == 0) return false;
-            Cell trig = triggers[rng.NextInt(triggers.Count)];
+            Cell trig = preferredTriggers.Count > 0 && rng.NextInt(100) < 65
+                ? preferredTriggers[rng.NextInt(preferredTriggers.Count)]
+                : triggers[rng.NextInt(triggers.Count)];
             var staticPath = ComputeStaticShortestPath(spec);
             var spawnDist = ComputeStaticDistMap(walkable, spec.Spawn);
             var goalDist = ComputeStaticDistMap(walkable, spec.Goal);
+            int level = rng.NextInt(100) switch { < 15 => 1, < 50 => 2, < 82 => 3, _ => 4 };
             Cell center = PickInitialA1Center(
-                spec, walkable, staticPath, spawnDist, goalDist, trig, 1, rng, out int cnt);
+                spec, walkable, staticPath, spawnDist, goalDist, trig, level, rng, out int cnt);
+            while (level > 0 && (cnt == 0 || CountTotalTriggeredCells(spec) + cnt > MaxTotalTriggeredCells))
+            {
+                level--;
+                center = PickInitialA1Center(
+                    spec, walkable, staticPath, spawnDist, goalDist, trig, level, rng, out cnt);
+            }
             if (cnt == 0 || CountTotalTriggeredCells(spec) + cnt > MaxTotalTriggeredCells)
             {
-                center = PickInitialA1Center(
-                    spec, walkable, staticPath, spawnDist, goalDist, trig, 0, rng, out cnt);
-                if (cnt == 0 || CountTotalTriggeredCells(spec) + cnt > MaxTotalTriggeredCells)
-                {
-                    return false;
-                }
-                spec.TriggeredBlooms.Add(new TriggeredBloomSpec { Trigger = trig, Center = center, Level = 0 });
-                return true;
+                return false;
             }
-            spec.TriggeredBlooms.Add(new TriggeredBloomSpec { Trigger = trig, Center = center, Level = 1 });
+            spec.TriggeredBlooms.Add(new TriggeredBloomSpec { Trigger = trig, Center = center, Level = level });
             return true;
         }
         return MutateShiftA1Center(spec, parent, walkable, rng);
@@ -553,16 +617,24 @@ public static partial class FlowerEvolutionGenerator
         {
             score += 32.0 * scale;
         }
+        if (m.TriggeredChainCount >= 1)
+        {
+            score += 45.0 * scale; // A1->A1 连续大爆炸 / 粉花->A1 定时引信
+        }
+        if (m.TriggeredBloomCells >= 10 && (m.TriggeredNecessary || m.TriggeredBodyHole > 0))
+        {
+            score += 22.0 * scale;
+        }
         if (m.TriggeredNecessary && m.TriggeredActivated == 0)
         {
             score += 12.0; // 迫使玩家绕开踩板的威胁型 A1
         }
         if (!m.TriggeredNecessary && m.TriggeredActivated == 0)
         {
-            score -= 18.0;
+            score -= 80.0; // 严罚纯摆设 A1
         }
         int inactive = Math.Max(0, spec.TriggeredBlooms.Count - m.ActiveTriggeredCount);
-        score -= inactive * 10.0;
+        score -= inactive * 14.0;
         return score;
     }
 
@@ -576,8 +648,9 @@ public static partial class FlowerEvolutionGenerator
         Func<bool> cancelled,
         ref int evalCounter)
     {
+        int minKeep = loadout.IsCombo ? 0 : 1;
         for (int i = current.Spec.TriggeredBlooms.Count - 1;
-            i >= 0 && current.Spec.TriggeredBlooms.Count > 1;
+            i >= 0 && current.Spec.TriggeredBlooms.Count > minKeep;
             i--)
         {
             if (cancelled != null && cancelled())

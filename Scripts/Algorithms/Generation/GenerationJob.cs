@@ -30,7 +30,8 @@ public sealed class GenerationJob
     public GenerationJob(GeneratorConfig cfg, GenerationBudget budget,
         EvolutionBudgetMode evolutionMode = EvolutionBudgetMode.Fast,
         Func<bool> cancelled = null,
-        bool? diagnosticsEnabled = null)
+        bool? diagnosticsEnabled = null,
+        Func<bool> softStop = null)
     {
         if (cfg == null)
         {
@@ -42,7 +43,7 @@ public sealed class GenerationJob
         }
         bool diagnostics = GenerationDiagnostics.Resolve(diagnosticsEnabled);
         _inner = cfg.GeneratorModel == GeneratorModel.FlowerEvolution
-            ? new EvolutionGenerationJob(cfg, budget, evolutionMode, cancelled, diagnostics)
+            ? new EvolutionGenerationJob(cfg, budget, evolutionMode, cancelled, diagnostics, softStop)
             : new LegacyGenerationJob(cfg, budget, cancelled, diagnostics);
     }
 

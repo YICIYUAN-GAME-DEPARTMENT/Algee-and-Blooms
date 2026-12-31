@@ -16,14 +16,14 @@ public static partial class FlowerEvolutionGenerator
     {
         double score = 0.0;
 
-        // 1. 步数区间与理想带梯度
+        // 1. 步数区间与理想带梯度（上限改由 FatigueSoftCap 动态软刹车接管，不再粗暴硬压）
         if (m.Steps < p.LooseMinSteps)
         {
             score -= 12.0 * (p.LooseMinSteps - m.Steps);
         }
         else if (m.Steps > p.LooseMaxSteps)
         {
-            score -= 10.0 * (m.Steps - p.LooseMaxSteps);
+            score -= 3.5 * (m.Steps - p.LooseMaxSteps);
         }
         else
         {
@@ -37,11 +37,11 @@ public static partial class FlowerEvolutionGenerator
             {
                 distIdeal = m.Steps - p.IdealMaxSteps;
             }
-            double idealSlope = p.Name == "expert" && m.Steps < p.IdealMinSteps ? 3.2 : 2.2;
+            double idealSlope = p.Name == "expert" && m.Steps < p.IdealMinSteps ? 3.0 : 1.8;
             score += Math.Max(0.0, 20.0 - idealSlope * distIdeal);
             if (p.Name == "expert" && distIdeal == 0)
             {
-                score += Math.Min(m.Steps - p.IdealMinSteps, 10) * 0.6;
+                score += Math.Min(m.Steps - p.IdealMinSteps, 16) * 0.6;
             }
         }
 
@@ -180,13 +180,15 @@ public static partial class FlowerEvolutionGenerator
             score -= 16.0;
         }
         score += Math.Min(foodsEaten, 4) * 3.5;
-        if (m.DeadFoods == 0)
+        score += Math.Min(m.EffectiveTrapFoods, 2) * 28.0; // 真诱饵花瓣（贪心必吃、最优解避开）
+        int nonTrapDead = Math.Max(0, m.DeadFoods - m.EffectiveTrapFoods);
+        if (nonTrapDead == 0)
         {
             score += 6.0;
         }
-        else if (m.DeadFoods >= 2)
+        else if (nonTrapDead >= 2)
         {
-            score -= (m.DeadFoods - 1) * 11.0;
+            score -= (nonTrapDead - 1) * 11.0;
         }
 
         // 7. 身体 × 花丛组合协同加分（仅在反贪心成立时全额生效）
@@ -210,10 +212,21 @@ public static partial class FlowerEvolutionGenerator
         score += ComputeWiltingFitness(spec, m, p, loadout.UseB);
         score += ComputeTriggeredFitness(spec, m, p, loadout.UseA1);
         score += ComputeKeyDoorFitness(spec, m, p, loadout.UseC);
+        score += ComputeCouplingAndFatigueFitness(spec, m, p);
+
+        // 8. 软门禁落位区间：温和引导各档落入期望绝对分区，expert 无上限持续激励冲向 100–200+
+        int absScore = ComputeAbsoluteScore(m);
+        score += p.Name switch
+        {
+            "easy" => absScore > 36 ? -(absScore - 36) * 3.5 : 0.0,
+            "normal" => absScore < 35 ? -(35 - absScore) * 2.5 : (absScore > 52 ? -(absScore - 52) * 2.5 : 0.0),
+            "hard" => absScore < 48 ? -(48 - absScore) * 3.5 : (absScore > 88 ? -(absScore - 88) * 0.8 : 0.0),
+            _ => absScore < 70 ? -(70 - absScore) * 3.0 : Math.Min(absScore - 75, 160) * 1.4,
+        };
         return score;
     }
 
-    private static bool IsJackpot(EvalCandidate cand, TierProfile p)
+    private static bool IsJackpot(EvalCandidate cand, TierProfile p, EvolutionBudgetMode mode = EvolutionBudgetMode.Fast)
     {
         FlowerEvolutionMetrics m = cand.Metrics;
         if (m.Steps < p.IdealMinSteps || m.Steps > p.IdealMaxSteps)
@@ -224,6 +237,8 @@ public static partial class FlowerEvolutionGenerator
         {
             return false;
         }
+        int absScore = ComputeAbsoluteScore(m);
+        bool deepMode = mode == EvolutionBudgetMode.Deep;
         return p.Name switch
         {
             "easy" => m.ActiveMechs >= 1
@@ -233,12 +248,21 @@ public static partial class FlowerEvolutionGenerator
                 && (m.ShieldHardRequired || (m.ShieldNecessary && m.NoCutBlocked) || m.FirstFoodNonNearest),
             "hard" => m.GreedyPassedCount == 0 && m.ShieldHardRequired && m.NoCutBlocked
                 && cand.Spec.InitialMaxLen <= p.MaxInitialLen
-                && m.TightMechs >= 1 && m.ActiveMechs >= 2 && m.UrgentMechs >= 1,
+                && m.TightMechs >= 1 && m.ActiveMechs >= 2 && m.UrgentMechs >= 1
+                && absScore >= (deepMode ? 64 : 52)
+                && (!deepMode || cand.CheeseRoutes.Count == 0),
             _ => m.GreedyPassedCount == 0 && m.ShieldHardRequired && m.NoCutBlocked
                 && cand.Spec.InitialMaxLen <= p.MaxInitialLen
                 && (m.ShortCutBlocked || m.MaxCutLen >= 3 || m.FirstFoodNonNearest)
                 && m.TightMechs >= 2 && m.ActiveMechs >= 2 && m.UrgentMechs >= 1
-                && ComputeAbsoluteScore(m) >= 66,
+                && (!deepMode || cand.CheeseRoutes.Count == 0)
+                && absScore >= (deepMode ? 105 : 72)
+                && (!deepMode
+                    || m.TriggeredChainCount >= 1
+                    || m.EffectiveTrapFoods >= 1
+                    || m.DoorBlockedGrowthCount > 0
+                    || m.WiltingBlockedA1Count > 0
+                    || m.FinalExpanded >= 2_000),
         };
     }
 
@@ -385,7 +409,9 @@ public static partial class FlowerEvolutionGenerator
                 IgnoreTrace = true,
                 Cancelled = cancelled,
             };
-            SearchReport solved = solver.SolveAStarReport(state, options.FinalSolveBudget, finalOpts);
+            int finalBudget = ResolveFinalBudget(options, profile);
+            SearchReport solved = solver.SolveAStarReport(state, finalBudget, finalOpts);
+            int finalExpanded = solved.Expanded;
             bool routeChanged = solved.Status == "SOLVABLE"
                 && !string.IsNullOrEmpty(solved.Route)
                 && solved.Route != finalRoute;
@@ -402,6 +428,9 @@ public static partial class FlowerEvolutionGenerator
                     Steps = finalSteps,
                     StaticDist = ComputeStaticDist(spec),
                     WalkableCells = CountWalkable(spec),
+                    ScreenExpanded = winner.Metrics.ScreenExpanded,
+                    FinalExpanded = finalExpanded,
+                    CegisSqueezedCount = winner.Metrics.CegisSqueezedCount,
                 };
                 RouteTrace trace = AnalyzeReplay(spec, finalRoute, state, finalMetrics);
                 if (trace != null && (cancelled == null || !cancelled()))
@@ -410,13 +439,19 @@ public static partial class FlowerEvolutionGenerator
                     RunCounterfactuals(
                         spec, finalRoute, finalSteps, profile, options, state, solver,
                         finalMetrics, trace, cancelled);
+                    ComputeCouplingDensityAndFatigue(spec, trace, finalMetrics, profile);
                     finalMetrics.Fitness = ComputeFitness(
                         spec, finalMetrics, trace.FoodsEaten, profile, loadout);
                 }
             }
+            else
+            {
+                finalMetrics.FinalExpanded = finalExpanded;
+            }
         }
 
-        // 最终有界意图验证（仅在对应机关存在且正例触发时运行，避免无谓消耗）
+        // 最终有界意图验证（仅在对应机关存在且正例触发时运行；Deep/Bench 提至 90k 解决 P4 blkP/dP 过早 UNKNOWN）
+        int intentBudget = options.Mode == EvolutionBudgetMode.Fast ? 45_000 : 90_000;
         if (spec.WiltingCells.Count > 0 && finalMetrics.WiltingPreservedThenStepped > 0
             && (cancelled == null || !cancelled()))
         {
@@ -424,7 +459,7 @@ public static partial class FlowerEvolutionGenerator
             state.Setup(spec);
             state.Start();
             IntentCheckReport bRep = solver.CheckIntent(
-                state, IntentKind.MustWiltingPreserveThenStep, 45_000, cancelled: cancelled);
+                state, IntentKind.MustWiltingPreserveThenStep, intentBudget, cancelled: cancelled);
             finalMetrics.WiltingPreserveProven = bRep.Status == IntentCheckReport.ProvenNecessary;
         }
         if (spec.TriggeredBlooms.Count > 0 && finalMetrics.TriggeredBodyHole > 0
@@ -434,7 +469,7 @@ public static partial class FlowerEvolutionGenerator
             state.Setup(spec);
             state.Start();
             IntentCheckReport a1HoleRep = solver.CheckIntent(
-                state, IntentKind.MustA1BodyHole, 45_000, cancelled: cancelled);
+                state, IntentKind.MustA1BodyHole, intentBudget, cancelled: cancelled);
             finalMetrics.A1BodyHoleProven = a1HoleRep.Status == IntentCheckReport.ProvenNecessary;
         }
         if (spec.TriggeredBlooms.Count > 0 && finalMetrics.TriggeredActivated > 0
@@ -444,7 +479,7 @@ public static partial class FlowerEvolutionGenerator
             state.Setup(spec);
             state.Start();
             IntentCheckReport a1PreRep = solver.CheckIntent(
-                state, IntentKind.MustA1Precollect, 45_000, cancelled: cancelled);
+                state, IntentKind.MustA1Precollect, intentBudget, cancelled: cancelled);
             finalMetrics.A1PrecollectProven = a1PreRep.Status == IntentCheckReport.ProvenNecessary;
         }
         if (spec.Doors.Count > 0 && finalMetrics.DoorsCrossed > 0
@@ -454,7 +489,7 @@ public static partial class FlowerEvolutionGenerator
             state.Setup(spec);
             state.Start();
             IntentCheckReport blkRep = solver.CheckIntent(
-                state, IntentKind.MustLockedDoorBlock, 45_000, cancelled: cancelled);
+                state, IntentKind.MustLockedDoorBlock, intentBudget, cancelled: cancelled);
             finalMetrics.LockedDoorBlockProven = blkRep.Status == IntentCheckReport.ProvenNecessary;
         }
         if (spec.Doors.Count > 0 && finalMetrics.KeysCollected > 0
@@ -464,8 +499,14 @@ public static partial class FlowerEvolutionGenerator
             state.Setup(spec);
             state.Start();
             IntentCheckReport delRep = solver.CheckIntent(
-                state, IntentKind.MustDelayedUnlock, 45_000, cancelled: cancelled);
+                state, IntentKind.MustDelayedUnlock, intentBudget, cancelled: cancelled);
             finalMetrics.DelayedUnlockProven = delRep.Status == IntentCheckReport.ProvenNecessary;
+        }
+        // 严证意图完成后回刷必要机制数与密度（保证与 BuildGenerationResult 一致）
+        RouteTrace finalTrace = AnalyzeReplay(spec, finalRoute, state, new FlowerEvolutionMetrics());
+        if (finalTrace != null)
+        {
+            ComputeCouplingDensityAndFatigue(spec, finalTrace, finalMetrics, profile);
         }
 
         // 最终权威 RouteReplay.Verify 校验（杜绝任何未验证路线泄漏）
@@ -548,12 +589,12 @@ public static partial class FlowerEvolutionGenerator
             return 10;
         }
         int steps = Math.Max(0, m.Steps);
-        int shieldTurns = Math.Max(0, m.ShieldCellTurns);
+        int shieldTurns = Math.Max(0, m.ShieldCellTurns) + Math.Max(0, m.TriggeredBodyHole) * 2;
         int cuts = Math.Max(0, m.Cuts);
         int maxCut = Math.Max(0, m.MaxCutLen);
         int tight = Math.Max(0, m.TightMechs);
         int active = Math.Max(0, m.ActiveMechs);
-        int deadFoods = Math.Max(0, m.DeadFoods);
+        int nonTrapDead = Math.Max(0, m.DeadFoods - m.EffectiveTrapFoods);
 
         double stepTerm = 0.85 * Math.Max(0, Math.Min(steps, 48) - 6);
 
@@ -587,7 +628,7 @@ public static partial class FlowerEvolutionGenerator
             ? Math.Clamp((double)steps / m.StaticDist - 1.0, 0.0, 2.5) * 1.1
             : 0.0;
 
-        double deadPenalty = deadFoods > 1 ? (deadFoods - 1) * 2.5 : 0.0;
+        double deadPenalty = nonTrapDead > 1 ? (nonTrapDead - 1) * 2.5 : 0.0;
 
         double greedyTerm = m.GreedyPassedCount == 0
             ? 2.0
@@ -604,11 +645,72 @@ public static partial class FlowerEvolutionGenerator
             && m.MaxCutLen < 5
             ? 4.5
             : 0.0;
-        int maxCap = m.GreedyPassedCount >= 2 ? 34 : (m.GreedyPassedCount == 1 ? 45 : 98);
+        int maxCap = m.GreedyPassedCount >= 2 ? 34 : (m.GreedyPassedCount == 1 ? 45 : 300);
 
         double raw = 8.0 + stepTerm + shieldTerm + cutTerm + orderTerm
             + mechTerm + compressionTerm + greedyTerm + urgentAntiGreedy
             - deadPenalty - bloatPenalty;
+
+        // ── ScoringVersion 7：去虚高涌现层（单类封顶 + 次线性阻尼 + 有效诱饵 + 分支展开对数项）──
+        // 彻底移除多机关种类暴击与重复叠算；低展开单线推导关严控不冲进 100+ 大师/深渊。
+        if (m.GreedyPassedCount == 0)
+        {
+            double overflow = 0.0;
+            int exp = Math.Max(m.FinalExpanded, m.ScreenExpanded);
+
+            // 深步数延展（受谜题密度调制，防低密空跑刷分）
+            if (steps > 48)
+            {
+                double densFactor = m.PuzzleDensity > 0
+                    ? Math.Clamp(m.PuzzleDensity / 2.2, 0.20, 1.35)
+                    : 1.0;
+                overflow += (steps - 48) * 0.65 * densFactor;
+            }
+
+            // 单类新机关合并封顶（普通打卡/摆设近零，反直觉活用才给分）+ 次线性阻尼
+            double bDepth = Math.Min(7.0,
+                (m.WiltingHardRequired ? 5.0 : m.WiltingNecessary ? 3.0 : 0.0)
+                + (m.WiltingPreserveProven || m.WiltingBlockedA1Count > 0 ? 2.0 : 0.0));
+            double cDepth = Math.Min(8.0,
+                (m.DoorNecessary ? 3.0 : 0.0)
+                + (m.DoorBlockedGrowthCount > 0 || m.LockedDoorBlockProven || m.DelayedUnlockProven ? 5.0 : 0.0));
+            double a1Depth = Math.Min(14.0,
+                (m.TriggeredNecessary ? 3.0 : 0.0)
+                + (m.A1BodyHoleProven || m.TriggeredBodyHole >= 2 ? 5.0 : m.TriggeredBodyHole >= 1 ? 3.0 : 0.0)
+                + (m.A1PrecollectProven || m.A1ThreatenedResourceCount >= 2 ? 4.0 : 0.0)
+                + (m.TriggeredChainCount >= 1 ? 6.0 : 0.0)
+                + (m.TriggeredBloomCells >= 12 ? 3.0 : 0.0));
+            double rawMech = bDepth + cDepth + a1Depth;
+            overflow += Math.Min(rawMech, 16.0) + Math.Max(0.0, rawMech - 16.0) * 0.40;
+
+            // 有效诱饵误导加分（贪心代理必吃、最优解避开）
+            overflow += Math.Min(m.EffectiveTrapFoods, 2) * 4.5;
+
+            // 搜索树分支平滑对数项（核心区隔单线推导 vs 多分支高难推理）
+            if (exp >= 256)
+            {
+                overflow += Math.Min(24.0, Math.Log2(exp / 256.0) * 1.6);
+            }
+
+            // 谜题密度加分大幅收紧（上限 +8），保留低密空跑压分
+            if (m.PuzzleDensity > 2.4)
+            {
+                overflow += Math.Min(m.PuzzleDensity - 2.4, 2.5) * 3.2;
+            }
+            if (steps >= 40 && m.PuzzleDensity > 0 && m.PuzzleDensity < 1.2)
+            {
+                overflow -= 12.0;
+            }
+
+            raw += overflow;
+
+            // 低分支单线推导护栏：确知终局展开 < 250 时不得冲进 100+ 大师/深渊
+            if (exp > 0 && exp < 250 && raw > 92.0)
+            {
+                raw = 92.0;
+            }
+        }
+
         return Math.Clamp((int)Math.Round(raw, MidpointRounding.AwayFromZero), 10, maxCap);
     }
 
@@ -625,7 +727,12 @@ public static partial class FlowerEvolutionGenerator
             + (m.NoCutBlocked ? 8.0 : 0.0)
             + (m.ShortCutBlocked ? 9.0 : m.MaxCutLen >= 3 ? 6.0 : 0.0)
             + Math.Min(Math.Max(0, m.TightMechs), 3) * 3.5
-            + (m.DeadFoods == 0 ? 5.0 : m.DeadFoods > 1 ? -(m.DeadFoods - 1) * 8.0 : 0.0);
+            + (m.DeadFoods == 0 ? 5.0 : m.DeadFoods > 1 ? -(m.DeadFoods - 1) * 8.0 : 0.0)
+            + (m.PuzzleDensity >= 2.2 && m.DeadFoods == 0 ? 6.0 : 0.0);
+        if (m.FatigueSoftCap > 0.0 && m.Fatigue > m.FatigueSoftCap)
+        {
+            q -= Math.Min(18.0, (m.Fatigue - m.FatigueSoftCap) * 0.45);
+        }
         return Math.Clamp((int)Math.Round(q, MidpointRounding.AwayFromZero), 15, 99);
     }
 }

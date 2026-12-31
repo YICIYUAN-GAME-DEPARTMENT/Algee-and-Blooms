@@ -29,8 +29,8 @@ namespace Growth.Algorithms.Generation;
 /// </remarks>
 public partial class GenerationService : RefCounted
 {
-    // v32：接入 Act 3 机关 A1（踩踏绽放）、Act 4 机关 C（钥匙门）与 Act 0 自由随机递进混搭；旧缓存失效。
-    public const int GeneratorVersion = 32;
+    // v34：A1/C 参数域与难度彻底解耦（A1 lv0..4/叠资源/连锁/剪摆设，C 0..5 钥递进阈值门）、L11 shield_off 修复、有效诱饵与评分去虚高 v7。
+    public const int GeneratorVersion = 34;
     private const string DefaultCacheDir = "user://generated";
 
     /// <summary>GDScript 侧读取生成器版本（BuildInfo / 遥测）。</summary>
@@ -39,6 +39,7 @@ public partial class GenerationService : RefCounted
     private sealed class PrefetchToken
     {
         public volatile bool Cancelled;
+        public long SoftDeadlineTicks;
     }
 
     private GenerationCache _cache;

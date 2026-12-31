@@ -54,6 +54,12 @@ public partial class GenerationService : RefCounted
                 {
                     _prefetchAdopted = true;
                     adopted = true;
+                    if (_prefetchToken != null)
+                    {
+                        long deadline = System.Diagnostics.Stopwatch.GetTimestamp()
+                            + (long)(9.0 * System.Diagnostics.Stopwatch.Frequency);
+                        System.Threading.Volatile.Write(ref _prefetchToken.SoftDeadlineTicks, deadline);
+                    }
                     try
                     {
                         _prefetchWorker.Priority = System.Threading.ThreadPriority.BelowNormal;

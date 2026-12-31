@@ -122,6 +122,10 @@ public static partial class FlowerEvolutionGenerator
         {
             return false;
         }
+        if (spec.Width > 20 || spec.Height > 20)
+        {
+            return false;
+        }
         var floorSet = new HashSet<Cell>(spec.Floor);
         var obstacleSet = new HashSet<Cell>(spec.Obstacles);
         if (!floorSet.Contains(spec.Spawn) || obstacleSet.Contains(spec.Spawn))
@@ -187,7 +191,7 @@ public static partial class FlowerEvolutionGenerator
                 if (tb == null
                     || !floorSet.Contains(tb.Trigger) || obstacleSet.Contains(tb.Trigger)
                     || tb.Trigger.Equals(spec.Spawn) || tb.Trigger.Equals(spec.Goal)
-                    || foodSet.Contains(tb.Trigger) || !trigSeen.Add(tb.Trigger))
+                    || !trigSeen.Add(tb.Trigger))
                 {
                     return false;
                 }

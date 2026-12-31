@@ -195,10 +195,15 @@ public partial class GenerationService : RefCounted
                 ? GenerationBudget.Unlimited()
                 : GenerationBudget.For(GenerationBudgetTier.Background);
             Func<bool> cancelled = () => token.Cancelled || _prefetchCancel;
+            Func<bool> softStop = () =>
+            {
+                long dl = System.Threading.Volatile.Read(ref token.SoftDeadlineTicks);
+                return dl > 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= dl;
+            };
             var job = new GenerationJob(
                 cfg, budget,
                 isEvolution ? EvolutionBudgetMode.Deep : EvolutionBudgetMode.Fast,
-                cancelled, diagnostics);
+                cancelled, diagnostics, softStop);
             while (!job.Done)
             {
                 if (token.Cancelled || _prefetchCancel)

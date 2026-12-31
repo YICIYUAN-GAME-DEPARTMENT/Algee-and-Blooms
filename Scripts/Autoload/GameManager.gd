@@ -419,11 +419,17 @@ func generated_generator_label() -> String:
 			generated_generator_model, "经典路线")
 
 
-## 原始分刻度 → 难度档（与 C# BranchScoreSchemes 保持一致）。
+## 原始分刻度 → 难度档（ScoringVersion 6：扩展 Master 100–149 / Abyss 150+）。
 func _score_tier(score: int) -> String:
 	if score < 35:
 		return "Easy"
-	return "Normal" if score < 48 else "Hard" if score < 60 else "Expert"
+	if score < 48:
+		return "Normal"
+	if score < 60:
+		return "Hard"
+	if score < 100:
+		return "Expert"
+	return "Master" if score < 150 else "Abyss"
 
 
 func generated_score_tier_label() -> String:

@@ -13,8 +13,12 @@ public static partial class FlowerEvolutionGenerator
 {
     private const int MaxWiltingCells = 6;
 
-    private static (int MinB, int MaxB) WiltingBoundsForTier(string tier, bool isCombo = false)
+    private static (int MinB, int MaxB) WiltingBoundsForTier(string tier, bool isCombo = false, bool hasA1 = false)
     {
+        if (hasA1)
+        {
+            return (2, MaxWiltingCells);
+        }
         if (isCombo)
         {
             return tier switch
@@ -84,7 +88,7 @@ public static partial class FlowerEvolutionGenerator
         {
             return;
         }
-        (int minB, int maxB) = WiltingBoundsForTier(profile.Name, isCombo);
+        (int minB, int maxB) = WiltingBoundsForTier(profile.Name, isCombo, spec.TriggeredBlooms.Count > 0);
         int targetB = minB + (maxB > minB ? rng.NextInt(maxB - minB + 1) : 0);
 
         var walkable = BuildWalkableSet(spec);

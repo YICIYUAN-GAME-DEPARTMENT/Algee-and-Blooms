@@ -69,9 +69,12 @@ public partial class ExactBfsSolver : RefCounted
         List<StateKey> keys,
         List<bool> closed,
         Dictionary<StateKey, int> bestCost,
-        int expanded)
+        int expanded,
+        bool weighted = false)
     {
-        int lower = PeekOpenLowerBound(queue, states, costs, keys, closed, bestCost);
+        int lower = weighted
+            ? -1
+            : PeekOpenLowerBound(queue, states, costs, keys, closed, bestCost);
         report.LowerBound = lower;
         report.States = states.Count;
         report.Expanded = expanded;
@@ -79,10 +82,12 @@ public partial class ExactBfsSolver : RefCounted
         {
             report.Status = "SOLVABLE";
             report.Steps = report.BestUpper;
-            report.Gap = lower >= 0 && lower <= report.BestUpper
-                ? report.BestUpper - lower
-                : 0;
-            report.Reason = "超出节点预算（incumbent 保留）";
+            report.Gap = weighted
+                ? -1
+                : (lower >= 0 && lower <= report.BestUpper ? report.BestUpper - lower : 0);
+            report.Reason = weighted
+                ? "超出节点预算（Weighted A* incumbent 保留）"
+                : "超出节点预算（incumbent 保留）";
         }
         else
         {

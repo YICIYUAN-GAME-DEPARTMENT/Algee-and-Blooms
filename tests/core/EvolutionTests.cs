@@ -39,6 +39,10 @@ public partial class EvolutionTests : Node
         TestAct3TriggeredEvolution();
         TestAct4KeyDoorEvolution();
         TestFreeRandomMixEvolution();
+        TestWeightedAStarSoundness();
+        TestCrossMechanicCouplingDensityAndFatigue();
+        TestCegisSqueezeAndAdoptedSoftStop();
+        TestV34DecoupledMechanicsAndScoring();
         TestFlowerEvolutionGenerator();
         TestPlanBPrefetchEndToEnd();
 
@@ -403,7 +407,7 @@ public partial class EvolutionTests : Node
         });
         Check(sEasy >= 10 && sEasy < 35, $"AbsScore: 简单 Easy < 35 (actual={sEasy})");
 
-        // 极限 Deep Expert 关应达 75..98
+        // 极限 Deep Expert 关（ScoringVersion 6 无封顶）应达 >= 75 且 <= 300
         int sExtreme = FlowerEvolutionGenerator.ComputeAbsoluteScore(new FlowerEvolutionMetrics
         {
             Steps = 44, StaticDist = 14, ShieldHardRequired = true, ShieldNecessary = true,
@@ -411,7 +415,7 @@ public partial class EvolutionTests : Node
             Cuts = 10, MaxCutLen = 11, TightMechs = 4, ActiveMechs = 4,
             GreedyPassedCount = 0, FirstFoodNonNearest = true, UrgentMechs = 3,
         });
-        Check(sExtreme >= 75 && sExtreme <= 98, $"AbsScore: 极限 Expert 落 75..98 (actual={sExtreme})");
+        Check(sExtreme >= 75 && sExtreme <= 300, $"AbsScore: 极限 Expert 落 75..300 (actual={sExtreme})");
 
         // 反刷分上限：GreedyPassedCount >= 2 必须被封顶 <= 36；GreedyPassedCount == 1 必须 <= 46
         int sWhiteGive = FlowerEvolutionGenerator.ComputeAbsoluteScore(new FlowerEvolutionMetrics
@@ -501,7 +505,7 @@ public partial class EvolutionTests : Node
                 && genRes.Metrics.ContainsKey("evo_greedy_passed")
                 && genRes.Metrics.ContainsKey("evo_first_food_non_nearest"),
                 $"EvoGen {tier}: Metrics 含 evo_greedy_passed / evo_first_food_non_nearest");
-            Check(genRes?.Score != null && genRes.Score.Total >= 10 && genRes.Score.Total <= 98,
+            Check(genRes?.Score != null && genRes.Score.Total >= 10 && genRes.Score.Total <= 300,
                 $"EvoGen {tier}: Score.Total 合理 ({genRes?.Score?.Total})");
         }
 

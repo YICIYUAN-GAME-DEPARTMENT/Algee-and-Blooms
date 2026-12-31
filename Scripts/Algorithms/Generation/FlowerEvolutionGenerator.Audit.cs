@@ -72,6 +72,7 @@ public static partial class FlowerEvolutionGenerator
             useB: spec.WiltingCells.Count > 0,
             useA1: spec.TriggeredBlooms.Count > 0,
             useC: spec.Doors.Count > 0 || spec.Keys.Count > 0);
+        ComputeCouplingDensityAndFatigue(spec, trace, metrics, profile);
         metrics.Fitness = ComputeFitness(spec, metrics, trace.FoodsEaten, profile, auditLoadout);
         metrics.CoreHash = ComputeCoreHash(spec);
         return metrics;
@@ -113,14 +114,36 @@ public static partial class FlowerEvolutionGenerator
         // 2. 非最近食物先吃判定（第 0 步存在距 Spawn 严格更近的其他未吃食物）
         metrics.FirstFoodNonNearest = ComputeFirstFoodNonNearest(spec, trace, state);
 
-        // 3. 4 类直觉贪心人类代理（复用 RuleState，零 RefCounted 分配）
-        metrics.GreedyPassedCount = EvaluateGreedyProxies(spec, fullSteps, state, out bool greedyEvaluated);
+        // 3. 4 类直觉贪心人类代理（复用 RuleState，零 RefCounted 分配；同时收集失败代理吃过的有效诱饵花瓣）
+        metrics.GreedyPassedCount = EvaluateGreedyProxies(
+            spec, fullSteps, state, out bool greedyEvaluated, out string greedyRoute, out HashSet<Cell> trappedFoods);
         metrics.GreedyEvaluated = greedyEvaluated;
+        metrics.GreedyCounterexampleRoute = greedyRoute;
+        int effectiveTraps = 0;
+        if (trappedFoods != null && trappedFoods.Count > 0 && trace.UneatenFoods != null)
+        {
+            for (int i = 0; i < trace.UneatenFoods.Count; i++)
+            {
+                if (trappedFoods.Contains(trace.UneatenFoods[i]))
+                {
+                    effectiveTraps++;
+                }
+            }
+        }
+        metrics.EffectiveTrapFoods = effectiveTraps;
 
         // 4. 2 类只读低转弯/不截断诊断探针（不计入 GreedyPassedCount，不影响绝对分公式）
-        metrics.LowTurnProbePassed = greedyEvaluated
-            ? EvaluateLowTurnProbes(spec, fullSteps, state)
-            : 0;
+        if (greedyEvaluated)
+        {
+            metrics.LowTurnProbePassed = EvaluateLowTurnProbes(
+                spec, fullSteps, state, out string lowTurnRoute);
+            metrics.LowTurnCounterexampleRoute = lowTurnRoute;
+        }
+        else
+        {
+            metrics.LowTurnProbePassed = 0;
+            metrics.LowTurnCounterexampleRoute = "";
+        }
     }
 
     private static bool ComputeFirstFoodNonNearest(
@@ -166,8 +189,11 @@ public static partial class FlowerEvolutionGenerator
     }
 
     private static int EvaluateGreedyProxies(
-        LevelSpec spec, int fullSteps, RuleState state, out bool evaluated)
+        LevelSpec spec, int fullSteps, RuleState state, out bool evaluated,
+        out string firstWinRoute, out HashSet<Cell> failedEatenFoods)
     {
+        firstWinRoute = "";
+        failedEatenFoods = null;
         int w = spec.Width;
         int h = spec.Height;
         if (w <= 0 || h <= 0 || w * h > 4096)
@@ -181,32 +207,48 @@ public static partial class FlowerEvolutionGenerator
         int passed = 0;
         for (int p = 0; p < 4; p++)
         {
-            if (RunGreedyRollout(spec, state, (GreedyPolicy)p, maxSteps))
+            if (RunGreedyRollout(spec, state, (GreedyPolicy)p, maxSteps, out string route, out HashSet<Cell> eaten))
             {
+                if (firstWinRoute.Length == 0) firstWinRoute = route;
                 passed++;
+            }
+            else if (eaten != null && eaten.Count > 0)
+            {
+                failedEatenFoods ??= new HashSet<Cell>();
+                foreach (Cell f in eaten)
+                {
+                    failedEatenFoods.Add(f);
+                }
             }
         }
         return passed;
     }
 
-    private static int EvaluateLowTurnProbes(LevelSpec spec, int fullSteps, RuleState state)
+    private static int EvaluateLowTurnProbes(
+        LevelSpec spec, int fullSteps, RuleState state, out string firstWinRoute)
     {
+        firstWinRoute = "";
         int maxSteps = Math.Max(fullSteps + 24, 32);
         int passed = 0;
-        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnNoCut, maxSteps))
+        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnNoCut, maxSteps, out string r1, out _))
         {
+            if (firstWinRoute.Length == 0) firstWinRoute = r1;
             passed++;
         }
-        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnOuter, maxSteps))
+        if (RunGreedyRollout(spec, state, GreedyPolicy.LowTurnOuter, maxSteps, out string r2, out _))
         {
+            if (firstWinRoute.Length == 0) firstWinRoute = r2;
             passed++;
         }
         return passed;
     }
 
     private static bool RunGreedyRollout(
-        LevelSpec spec, RuleState state, GreedyPolicy policy, int maxSteps)
+        LevelSpec spec, RuleState state, GreedyPolicy policy, int maxSteps,
+        out string winRoute, out HashSet<Cell> eatenFoods)
     {
+        winRoute = "";
+        eatenFoods = null;
         state.EnableShield = true;
         state.SuppressDeadlockChecks = false;
         state.SuppressPathCheck = false;
@@ -226,12 +268,14 @@ public static partial class FlowerEvolutionGenerator
         var bfsQueue = new int[area];
         var seenStates = new HashSet<string>(StringComparer.Ordinal);
         var keySb = new StringBuilder(128);
+        var routeSb = new StringBuilder(Math.Min(maxSteps, 128));
         var sortBuf = new List<int>(32);
 
         for (int step = 0; step < maxSteps; step++)
         {
             if (state.Head.Equals(spec.Goal))
             {
+                winRoute = routeSb.ToString();
                 return true;
             }
             if (state.GetFinished())
@@ -320,8 +364,15 @@ public static partial class FlowerEvolutionGenerator
             {
                 return false;
             }
+            if (outcome.AteFood)
+            {
+                eatenFoods ??= new HashSet<Cell>();
+                eatenFoods.Add(outcome.FoodCell);
+            }
+            routeSb.Append(CharForDir(dir));
             if (outcome.Won)
             {
+                winRoute = routeSb.ToString();
                 return true;
             }
             if (outcome.DeadlockMsg.Length > 0)
@@ -329,7 +380,20 @@ public static partial class FlowerEvolutionGenerator
                 return false;
             }
         }
-        return state.Head.Equals(spec.Goal);
+        if (state.Head.Equals(spec.Goal))
+        {
+            winRoute = routeSb.ToString();
+            return true;
+        }
+        return false;
+    }
+
+    private static char CharForDir(Cell dir)
+    {
+        if (dir.X < 0) return 'A';
+        if (dir.X > 0) return 'D';
+        if (dir.Y < 0) return 'W';
+        return 'S';
     }
 
     private static string BuildGreedyStateKey(

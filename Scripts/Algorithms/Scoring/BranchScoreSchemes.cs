@@ -28,6 +28,8 @@ public static class BranchScoreSchemes
     /// <summary>L3≈45 / L4≈47 为 Normal；L5≈58 为 Hard。</summary>
     public const int NormalMax = 48;
     public const int HardMax = 60;
+    public const int ExpertMax = 100;
+    public const int MasterMax = 150;
 
     /// <summary>原始值 → 最终分数刻度（线性偏移，保持原始值排序与间距）。</summary>
     public static int ScoreForRaw(double raw)
@@ -35,14 +37,26 @@ public static class BranchScoreSchemes
         return (int)Math.Round(Math.Clamp(raw + ScoreOffset, 0, 200), MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>原始分 → 难度档（Easy / Normal / Hard / Expert）。</summary>
+    /// <summary>原始分 → 难度档（Easy / Normal / Hard / Expert / Master / Abyss）。</summary>
     public static string TierForScore(int score)
     {
         if (score < EasyMax)
         {
             return "Easy";
         }
-        return score < NormalMax ? "Normal" : score < HardMax ? "Hard" : "Expert";
+        if (score < NormalMax)
+        {
+            return "Normal";
+        }
+        if (score < HardMax)
+        {
+            return "Hard";
+        }
+        if (score < ExpertMax)
+        {
+            return "Expert";
+        }
+        return score < MasterMax ? "Master" : "Abyss";
     }
 
     public static double Evaluate(BranchScoreScheme scheme, BranchPosteriorFeatures f,

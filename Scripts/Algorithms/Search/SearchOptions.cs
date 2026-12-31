@@ -27,4 +27,10 @@ public sealed class SearchOptions
 
     /// <summary>外部取消回调（每 1024 次展开检查一次）；null = 不检查。</summary>
     public Func<bool> Cancelled;
+
+    /// <summary>Weighted A* 整数有理权重分子（默认 1 = 精确 A*）。</summary>
+    public int HeuristicWeightNum = 1;
+
+    /// <summary>Weighted A* 整数有理权重分母（默认 1 = 精确 A*；确保 num &gt;= den &gt;= 1）。</summary>
+    public int HeuristicWeightDen = 1;
 }

@@ -14,8 +14,10 @@ public static partial class FlowerEvolutionGenerator
     // ── 7 类身体-花丛定向变异算子 ──────────────────────────────────────
 
     private static LevelSpec Mutate(
-        EvalCandidate parent, TierProfile profile, DeterministicRng rng, MechanicLoadout loadout)
+        EvalCandidate parent, TierProfile profile, DeterministicRng rng, MechanicLoadout loadout,
+        out bool usedCegis)
     {
+        usedCegis = false;
         int newMechCount = loadout.NewCount;
         int newMechChance = newMechCount switch
         {
@@ -31,7 +33,12 @@ public static partial class FlowerEvolutionGenerator
             int roll = rng.NextInt(100);
             bool changed;
 
-            if (newMechCount > 0 && rng.NextInt(100) < newMechChance)
+            if (parent.CheeseRoutes.Count > 0 && rng.NextInt(100) < 35)
+            {
+                changed = MutateSqueezeCounterexample(child, parent, profile, rng, loadout);
+                if (changed) usedCegis = true;
+            }
+            else if (newMechCount > 0 && rng.NextInt(100) < newMechChance)
             {
                 int slot = rng.NextInt(newMechCount);
                 int idx = 0;

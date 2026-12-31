@@ -11,8 +11,8 @@ namespace Growth.Algorithms.Generation;
 /// </summary>
 public static partial class FlowerEvolutionGenerator
 {
-    private const int MaxDoors = 2;
-    private const int MaxKeys = 3;
+    private const int MaxDoors = 4;
+    private const int MaxKeys = 5;
 
     private static Dictionary<Cell, int> ComputeReachableWithoutDoors(
         HashSet<Cell> walkable, Cell spawn, ICollection<Cell> blockedDoors)
@@ -89,9 +89,8 @@ public static partial class FlowerEvolutionGenerator
             return;
         }
 
-        int targetDoors = isCombo
-            ? 1
-            : (profile.Name is "hard" or "expert" && rng.NextInt(100) < 40 ? 2 : 1);
+        // 门数与钥匙数（0..5）与难度解耦：所有档位均可出现多钥单门或同 KeyId 递进门链（1->2->3）
+        int targetDoors = rng.NextInt(100) switch { < 55 => 1, < 85 => 2, _ => 3 };
 
         // 第 1 扇门（KeyId = 0）优先落在高割断强度的咽喉/主干格
         Cell door1 = PickChokeDoorCell(spec, walkable, staticPath, spawnDist, goalDist, baseGoalDist, rng);
@@ -114,37 +113,69 @@ public static partial class FlowerEvolutionGenerator
 
         if (targetDoors == 1)
         {
-            // hard/expert 30% 概率尝试给单门配 2 把同组钥匙（RequiredCount = 2）
-            if (!isCombo && profile.Name is "hard" or "expert" && rng.NextInt(100) < 30 && spec.Keys.Count < MaxKeys)
+            // 允许单门配 2..3 把同组钥匙（RequiredCount = 2..3）
+            if (rng.NextInt(100) < 35 && spec.Keys.Count < MaxKeys)
             {
-                Cell key1b = PickPocketKeyCell(spec, walkable, staticPath, preDoor1, maxKeyReach + 2, rng);
-                if (!key1b.Equals(Cell.Zero))
+                int extraTarget = rng.NextInt(100) < 30 ? 2 : 1;
+                for (int e = 0; e < extraTarget && spec.Keys.Count < MaxKeys; e++)
                 {
-                    spec.Keys.Add(new KeySpec { Cell = key1b, KeyId = 0 });
-                    spec.Doors[0].RequiredCount = 2;
+                    Cell extraKey = PickPocketKeyCell(spec, walkable, staticPath, preDoor1, maxKeyReach + 2, rng);
+                    if (extraKey.Equals(Cell.Zero)) break;
+                    spec.Keys.Add(new KeySpec { Cell = extraKey, KeyId = 0 });
+                    spec.Doors[0].RequiredCount++;
                 }
             }
             return;
         }
 
-        // 第 2 扇门（KeyId = 1）：串联或并联摆放，确保钥匙不落在自身门背后
-        Cell door2 = PickChokeDoorCell(spec, walkable, staticPath, spawnDist, goalDist, baseGoalDist, rng);
-        if (door2.Equals(Cell.Zero))
+        // 第 2..targetDoors 扇门：55% 采用同 KeyId 递进阈值门（Req=2,3...），45% 采用独立 KeyId
+        for (int di = 1; di < targetDoors && spec.Doors.Count < MaxDoors && spec.Keys.Count < MaxKeys; di++)
         {
-            return;
-        }
-        spec.Doors.Add(new DoorSpec { Cell = door2, KeyId = 1, RequiredCount = 1 });
-        // 仅封锁 door2（允许串联情形下穿过已开的 door1 后再拿 key2）
-        var door2Blocked = new List<Cell> { door2 };
-        Dictionary<Cell, int> preDoor2 = ComputeReachableWithoutDoors(walkable, spec.Spawn, door2Blocked);
-        Cell key2 = PickPocketKeyCell(spec, walkable, staticPath, preDoor2, maxKeyReach + 4, rng);
-        if (key2.Equals(Cell.Zero))
-        {
-            spec.Doors.RemoveAt(spec.Doors.Count - 1);
-        }
-        else
-        {
-            spec.Keys.Add(new KeySpec { Cell = key2, KeyId = 1 });
+            bool progressive = rng.NextInt(100) < 55;
+            Cell doorN = PickChokeDoorCell(spec, walkable, staticPath, spawnDist, goalDist, baseGoalDist, rng);
+            if (doorN.Equals(Cell.Zero)) break;
+            if (progressive)
+            {
+                int baseKeyId = spec.Doors[0].KeyId;
+                int existingMaxReq = 0;
+                int keyCountForId = 0;
+                foreach (DoorSpec ds in spec.Doors)
+                    if (ds.KeyId == baseKeyId && ds.RequiredCount > existingMaxReq) existingMaxReq = ds.RequiredCount;
+                foreach (KeySpec ks in spec.Keys)
+                    if (ks.KeyId == baseKeyId) keyCountForId++;
+                int nextReq = Math.Max(existingMaxReq, keyCountForId) + 1;
+                if (nextReq > MaxKeys) break;
+                spec.Doors.Add(new DoorSpec { Cell = doorN, KeyId = baseKeyId, RequiredCount = nextReq });
+                Dictionary<Cell, int> preDoorN = ComputeReachableWithoutDoors(walkable, spec.Spawn, new List<Cell> { doorN });
+                bool addedAll = true;
+                while (keyCountForId < nextReq && spec.Keys.Count < MaxKeys)
+                {
+                    Cell kn = PickPocketKeyCell(spec, walkable, staticPath, preDoorN, maxKeyReach + 4, rng);
+                    if (kn.Equals(Cell.Zero)) { addedAll = false; break; }
+                    spec.Keys.Add(new KeySpec { Cell = kn, KeyId = baseKeyId });
+                    keyCountForId++;
+                }
+                if (!addedAll || keyCountForId < nextReq)
+                {
+                    spec.Doors.RemoveAt(spec.Doors.Count - 1);
+                }
+            }
+            else
+            {
+                int nextKeyId = 1;
+                while (spec.Doors.Exists(d => d.KeyId == nextKeyId)) nextKeyId++;
+                spec.Doors.Add(new DoorSpec { Cell = doorN, KeyId = nextKeyId, RequiredCount = 1 });
+                Dictionary<Cell, int> preDoorN = ComputeReachableWithoutDoors(walkable, spec.Spawn, new List<Cell> { doorN });
+                Cell kn = PickPocketKeyCell(spec, walkable, staticPath, preDoorN, maxKeyReach + 4, rng);
+                if (kn.Equals(Cell.Zero))
+                {
+                    spec.Doors.RemoveAt(spec.Doors.Count - 1);
+                }
+                else
+                {
+                    spec.Keys.Add(new KeySpec { Cell = kn, KeyId = nextKeyId });
+                }
+            }
         }
     }
 
@@ -158,6 +189,7 @@ public static partial class FlowerEvolutionGenerator
         DeterministicRng rng)
     {
         var forbidden = BuildKeyDoorForbiddenSet(spec);
+        HashSet<Cell> flowerAndA1Cover = BuildFlowerAndA1CoverSet(spec, walkable);
         var cands = new List<(Cell Cell, double Score)>();
 
         foreach (Cell c in staticPath)
@@ -179,6 +211,7 @@ public static partial class FlowerEvolutionGenerator
             int detour = without.TryGetValue(spec.Goal, out int newDist) ? newDist - baseGoalDist : 12;
             int deg = WalkableDegree(c, walkable);
             double sc = detour * 2.5 + (4 - deg) * 4.0 + Math.Min(ds, 6) * 0.5;
+            if (flowerAndA1Cover.Contains(c)) sc += 9.0;
             if (detour <= 0) sc -= 8.0;
             sc += rng.NextDouble() * 2.5;
             cands.Add((c, sc));
@@ -191,6 +224,44 @@ public static partial class FlowerEvolutionGenerator
         cands.Sort((a, b) => b.Score.CompareTo(a.Score));
         int pick = rng.NextInt(Math.Min(4, cands.Count));
         return cands[pick].Cell;
+    }
+
+    private static HashSet<Cell> BuildFlowerAndA1CoverSet(LevelSpec spec, HashSet<Cell> walkable)
+    {
+        var cover = new HashSet<Cell>();
+        int cap = Math.Clamp(spec.MechanismCap, 0, MechanicShapes.MaxLevel);
+        for (int i = 0; i < spec.MechCenters.Count; i++)
+        {
+            Cell mc = spec.MechCenters[i];
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    if (MechanicShapes.CoverLevel(new Cell(dx, dy)) > cap) continue;
+                    Cell c = new(mc.X + dx, mc.Y + dy);
+                    if (walkable.Contains(c)) cover.Add(c);
+                }
+            }
+        }
+        if (spec.TriggeredBlooms != null)
+        {
+            for (int i = 0; i < spec.TriggeredBlooms.Count; i++)
+            {
+                TriggeredBloomSpec tb = spec.TriggeredBlooms[i];
+                if (tb == null) continue;
+                int lv = Math.Clamp(tb.Level, 0, 2);
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    for (int dx = -2; dx <= 2; dx++)
+                    {
+                        if (MechanicShapes.CoverLevel(new Cell(dx, dy)) > lv) continue;
+                        Cell c = new(tb.Center.X + dx, tb.Center.Y + dy);
+                        if (walkable.Contains(c)) cover.Add(c);
+                    }
+                }
+            }
+        }
+        return cover;
     }
 
     private static Cell PickPocketKeyCell(
@@ -328,19 +399,27 @@ public static partial class FlowerEvolutionGenerator
         var staticPath = ComputeStaticShortestPath(spec);
         int roll = rng.NextInt(100);
 
-        if (roll < 35)
+        if (roll < 30)
         {
             return MutateRelocateKey(spec, walkable, staticPath, rng);
         }
-        if (roll < 65)
+        if (roll < 56)
         {
             return MutateRelocateDoor(spec, parent, walkable, staticPath, rng);
         }
-        if (roll < 80)
+        if (roll < 74 && spec.MechCenters.Count > 0)
+        {
+            if (MutateAlignFlowerOntoDoor(spec, parent, rng))
+            {
+                return true;
+            }
+            return MutateRelocateDoor(spec, parent, walkable, staticPath, rng);
+        }
+        if (roll < 84)
         {
             return MutateDoorRequiredCount(spec, walkable, staticPath, rng, isCombo);
         }
-        if (roll < 90 && !isCombo && profile.Name is "hard" or "expert" && spec.Doors.Count < MaxDoors && spec.Keys.Count < MaxKeys)
+        if (roll < 93 && spec.Doors.Count < MaxDoors && spec.Keys.Count < MaxKeys)
         {
             return MutateAddSecondDoor(spec, walkable, staticPath, rng);
         }
@@ -411,6 +490,7 @@ public static partial class FlowerEvolutionGenerator
         }
 
         var forbidden = BuildKeyDoorForbiddenSet(spec);
+        HashSet<Cell> flowerAndA1Cover = BuildFlowerAndA1CoverSet(spec, walkable);
         var cands = new List<(Cell Cell, double Score)>();
         foreach (Cell c in candidatePool)
         {
@@ -421,6 +501,7 @@ public static partial class FlowerEvolutionGenerator
                 walkable, spec.Spawn, new List<Cell> { c });
             int detour = without.TryGetValue(spec.Goal, out int nd) ? nd - baseGoalDist : 12;
             double sc = detour * 2.5 + (4 - WalkableDegree(c, walkable)) * 3.5 + rng.NextDouble() * 3.0;
+            if (flowerAndA1Cover.Contains(c)) sc += 9.0;
             cands.Add((c, sc));
         }
         if (cands.Count == 0)
@@ -452,7 +533,8 @@ public static partial class FlowerEvolutionGenerator
     private static bool MutateDoorRequiredCount(
         LevelSpec spec, HashSet<Cell> walkable, HashSet<Cell> staticPath, DeterministicRng rng, bool isCombo)
     {
-        if (isCombo || spec.Doors.Count == 0)
+        _ = isCombo;
+        if (spec.Doors.Count == 0)
         {
             return false;
         }
@@ -463,8 +545,15 @@ public static partial class FlowerEvolutionGenerator
             if (spec.Keys[i].KeyId == door.KeyId) keysForId.Add(i);
         }
 
-        if (door.RequiredCount == 1 && keysForId.Count < 2 && spec.Keys.Count < MaxKeys)
+        bool tryIncrease = spec.Keys.Count < MaxKeys && door.RequiredCount < MaxKeys
+            && (door.RequiredCount <= 1 || rng.NextInt(100) < 55);
+        if (tryIncrease)
         {
+            if (door.RequiredCount < keysForId.Count)
+            {
+                door.RequiredCount++;
+                return true;
+            }
             Dictionary<Cell, int> preDoor = ComputeReachableWithoutDoors(
                 walkable, spec.Spawn, new List<Cell> { door.Cell });
             Cell extra = PickPocketKeyCell(
@@ -474,13 +563,17 @@ public static partial class FlowerEvolutionGenerator
                 return false;
             }
             spec.Keys.Add(new KeySpec { Cell = extra, KeyId = door.KeyId });
-            door.RequiredCount = 2;
+            door.RequiredCount = keysForId.Count + 1;
             return true;
         }
-        if (door.RequiredCount >= 2 && keysForId.Count >= 2)
+        if (door.RequiredCount >= 2)
         {
-            spec.Keys.RemoveAt(keysForId[^1]);
-            door.RequiredCount = 1;
+            door.RequiredCount--;
+            bool stillNeeded = spec.Doors.Exists(d => d.KeyId == door.KeyId && d.RequiredCount >= keysForId.Count);
+            if (!stillNeeded && keysForId.Count > 1)
+            {
+                spec.Keys.RemoveAt(keysForId[^1]);
+            }
             return true;
         }
         return false;
@@ -493,13 +586,40 @@ public static partial class FlowerEvolutionGenerator
         var goalDist = ComputeStaticDistMap(walkable, spec.Goal);
         int baseGoalDist = spawnDist.TryGetValue(spec.Goal, out int bgd) ? bgd : -1;
         if (baseGoalDist < 4) return false;
-        Cell door2 = PickChokeDoorCell(spec, walkable, staticPath, spawnDist, goalDist, baseGoalDist, rng);
-        if (door2.Equals(Cell.Zero)) return false;
+        Cell doorN = PickChokeDoorCell(spec, walkable, staticPath, spawnDist, goalDist, baseGoalDist, rng);
+        if (doorN.Equals(Cell.Zero)) return false;
+
+        // 55% 概率走同 KeyId 递进阈值门链（1->2->3...），45% 独立新 KeyId
+        if (spec.Doors.Count > 0 && rng.NextInt(100) < 55)
+        {
+            int targetKeyId = spec.Doors[rng.NextInt(spec.Doors.Count)].KeyId;
+            int maxReq = 0;
+            int keyCount = 0;
+            foreach (DoorSpec d in spec.Doors)
+                if (d.KeyId == targetKeyId && d.RequiredCount > maxReq) maxReq = d.RequiredCount;
+            foreach (KeySpec k in spec.Keys)
+                if (k.KeyId == targetKeyId) keyCount++;
+            int nextReq = Math.Max(maxReq, keyCount) + 1;
+            if (nextReq <= MaxKeys && spec.Keys.Count < MaxKeys)
+            {
+                Dictionary<Cell, int> preDoor = ComputeReachableWithoutDoors(
+                    walkable, spec.Spawn, new List<Cell> { doorN });
+                Cell extraKey = PickPocketKeyCell(
+                    spec, walkable, staticPath, preDoor, Math.Max(8, spec.InitialMaxLen + spec.FoodLenGain + 6), rng);
+                if (!extraKey.Equals(Cell.Zero))
+                {
+                    spec.Doors.Add(new DoorSpec { Cell = doorN, KeyId = targetKeyId, RequiredCount = nextReq });
+                    spec.Keys.Add(new KeySpec { Cell = extraKey, KeyId = targetKeyId });
+                    return true;
+                }
+            }
+        }
+
         int nextKeyId = 1;
         while (spec.Doors.Exists(d => d.KeyId == nextKeyId)) nextKeyId++;
-        spec.Doors.Add(new DoorSpec { Cell = door2, KeyId = nextKeyId, RequiredCount = 1 });
+        spec.Doors.Add(new DoorSpec { Cell = doorN, KeyId = nextKeyId, RequiredCount = 1 });
         Dictionary<Cell, int> preDoor2 = ComputeReachableWithoutDoors(
-            walkable, spec.Spawn, new List<Cell> { door2 });
+            walkable, spec.Spawn, new List<Cell> { doorN });
         Cell key2 = PickPocketKeyCell(
             spec, walkable, staticPath, preDoor2, Math.Max(8, spec.InitialMaxLen + spec.FoodLenGain + 6), rng);
         if (key2.Equals(Cell.Zero))
@@ -509,6 +629,73 @@ public static partial class FlowerEvolutionGenerator
         }
         spec.Keys.Add(new KeySpec { Cell = key2, KeyId = nextKeyId });
         return true;
+    }
+
+    /// <summary>将某朵粉花移近并对齐到门格在解锁前被覆盖的脉冲，自然孕育锁门挡花与延迟开门。</summary>
+    private static bool MutateAlignFlowerOntoDoor(
+        LevelSpec spec, EvalCandidate parent, DeterministicRng rng)
+    {
+        if (spec.Doors.Count == 0 || spec.MechCenters.Count == 0)
+        {
+            return false;
+        }
+        Cell doorCell = spec.Doors[rng.NextInt(spec.Doors.Count)].Cell;
+        int cap = Math.Clamp(spec.MechanismCap, 0, MechanicShapes.MaxLevel);
+        int interval = Math.Max(1, spec.GrowthInterval);
+        int crossStep = parent.Trace.FirstStep.TryGetValue(doorCell, out int st)
+            ? st
+            : Math.Max(interval + 2, interval * 2);
+        int arrivePulse = Math.Max(1, (Math.Max(1, crossStep - 2) - 1) / interval + 1);
+
+        int pickedMech = -1;
+        for (int m = 0; m < spec.MechCenters.Count; m++)
+        {
+            if (MechanicShapes.CoverLevel(doorCell - spec.MechCenters[m]) <= cap)
+            {
+                pickedMech = m;
+                break;
+            }
+        }
+        if (pickedMech < 0)
+        {
+            pickedMech = PickMechPreferInactive(spec, parent.Trace, rng);
+            var floorSet = new HashSet<Cell>(spec.Floor);
+            var forbidden = BuildMechForbiddenSet(spec, excludeMechIdx: pickedMech);
+            var near = CollectValidMechNeighbors(doorCell, 1, 2, floorSet, forbidden);
+            if (near.Count == 0)
+            {
+                return false;
+            }
+            Cell savedC = spec.MechCenters[pickedMech];
+            int savedL = spec.MechInitialLevels[pickedMech];
+            Cell newC = near[rng.NextInt(near.Count)];
+            int lv = MechanicShapes.CoverLevel(doorCell - newC);
+            int alignedLv = Math.Clamp(lv - Math.Max(1, arrivePulse - 1), MinMechInitialLevel, Math.Min(1, cap));
+            spec.MechCenters[pickedMech] = newC;
+            spec.MechInitialLevels[pickedMech] = alignedLv;
+            if (CountCoverCells(spec) > MaxCoverCells)
+            {
+                spec.MechCenters[pickedMech] = savedC;
+                spec.MechInitialLevels[pickedMech] = savedL;
+                return false;
+            }
+            return !newC.Equals(savedC) || alignedLv != savedL;
+        }
+        else
+        {
+            int lv = MechanicShapes.CoverLevel(doorCell - spec.MechCenters[pickedMech]);
+            int alignedLv = Math.Clamp(lv - Math.Max(1, arrivePulse - 1), MinMechInitialLevel, Math.Min(1, cap));
+            if (spec.MechInitialLevels[pickedMech] == alignedLv)
+            {
+                alignedLv = Math.Clamp(alignedLv + 1, MinMechInitialLevel, Math.Min(1, cap));
+            }
+            if (spec.MechInitialLevels[pickedMech] == alignedLv)
+            {
+                return false;
+            }
+            spec.MechInitialLevels[pickedMech] = alignedLv;
+            return true;
+        }
     }
 
     private static void RunKeyDoorCounterfactual(
@@ -544,87 +731,5 @@ public static partial class FlowerEvolutionGenerator
         {
             metrics.DoorNecessary = rep.Steps <= fullSteps - 2;
         }
-    }
-
-    private static double ComputeKeyDoorFitness(
-        LevelSpec spec, FlowerEvolutionMetrics m, TierProfile p, bool useC)
-    {
-        if (!useC)
-        {
-            return 0.0;
-        }
-        if (spec.Doors.Count == 0 || spec.Keys.Count == 0)
-        {
-            return -50.0;
-        }
-        double scale = m.GreedyPassedCount == 0 ? 1.0 : 0.5;
-        double score = 0.0;
-        if (m.DoorNecessary)
-        {
-            score += (p.Name is "hard" or "expert" ? 72.0 : 46.0) * scale;
-        }
-        if (m.DoorsCrossed >= 1)
-        {
-            score += 20.0;
-        }
-        if (m.KeysCollected >= 1)
-        {
-            score += 10.0;
-        }
-        if (p.Name is "hard" or "expert" && m.DoorsCrossed >= 2)
-        {
-            score += 18.0;
-        }
-        if (m.DoorNecessary && m.NoCutBlocked)
-        {
-            score += 24.0;
-        }
-        int uncrossedDoors = Math.Max(0, spec.Doors.Count - m.DoorsCrossed);
-        int uncollectedKeys = Math.Max(0, spec.Keys.Count - m.KeysCollected);
-        score -= uncrossedDoors * 18.0;
-        score -= uncollectedKeys * 12.0;
-        return score;
-    }
-
-    private static EvalCandidate PruneDeadKeyDoors(
-        EvalCandidate current,
-        TierProfile profile,
-        FlowerEvolutionOptions options,
-        MechanicLoadout loadout,
-        RuleState state,
-        ExactBfsSolver solver,
-        Func<bool> cancelled,
-        ref int evalCounter)
-    {
-        for (int i = current.Spec.Doors.Count - 1;
-            i >= 0 && current.Spec.Doors.Count > 1;
-            i--)
-        {
-            if (cancelled != null && cancelled())
-            {
-                break;
-            }
-            if (current.Trace.CrossedDoorCells.Contains(current.Spec.Doors[i].Cell))
-            {
-                continue;
-            }
-            LevelSpec prunedSpec = CloneSpec(current.Spec);
-            int keyId = prunedSpec.Doors[i].KeyId;
-            prunedSpec.Doors.RemoveAt(i);
-            if (!prunedSpec.Doors.Exists(d => d.KeyId == keyId))
-            {
-                prunedSpec.Keys.RemoveAll(k => k.KeyId == keyId);
-            }
-            EvalCandidate eval = EvaluateCandidate(
-                prunedSpec, current.Metrics.Topology, profile, options, loadout, state, solver,
-                runCounterfactuals: true, cancelled, ref evalCounter);
-            if (eval.Solvable
-                && (!current.InBand || eval.InBand)
-                && eval.Metrics.Fitness >= current.Metrics.Fitness - 0.5)
-            {
-                current = eval;
-            }
-        }
-        return current;
     }
 }

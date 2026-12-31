@@ -356,6 +356,9 @@ public partial class ExactBfsSolver : RefCounted
         _noCutMode = _maxCutCells == 0;
         bool counting = options.CountGoalStates;
         int maxCost = counting ? options.MaxCost : int.MaxValue;
+        int wDen = Math.Max(1, options.HeuristicWeightDen);
+        int wNum = Math.Max(wDen, options.HeuristicWeightNum);
+        bool weighted = !counting && wNum > wDen;
         report.ShieldEnabled = _enableShield;
         report.MaxCutCells = _maxCutCells;
 
@@ -467,10 +470,11 @@ public partial class ExactBfsSolver : RefCounted
         int expanded = 0;
 
         int startH = HeuristicState(start);
-        int startF = startH >= RuleKernel.INF ? RuleKernel.INF : startH;
+        int startExactF = startH >= RuleKernel.INF ? RuleKernel.INF : startH;
+        int startQueueF = startH >= RuleKernel.INF ? RuleKernel.INF : (weighted ? wNum * startH : startH);
         bool pushStart = startH < RuleKernel.INF && (counting
-            ? startF <= maxCost
-            : report.BestUpper < 0 || startF < report.BestUpper);
+            ? startExactF <= maxCost
+            : report.BestUpper < 0 || startExactF < report.BestUpper);
         if (pushStart)
         {
             states.Add(start);
@@ -478,7 +482,7 @@ public partial class ExactBfsSolver : RefCounted
             keys.Add(startKey);
             closed.Add(false);
             bestCost[startKey] = 0;
-            queue.Enqueue(0, (startF, startH, seq++));
+            queue.Enqueue(0, (startQueueF, startH, seq++));
         }
 
         while (queue.Count > 0)
@@ -491,7 +495,7 @@ public partial class ExactBfsSolver : RefCounted
                 }
                 else
                 {
-                    CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                    CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded, weighted);
                 }
                 return Finish(report, t0);
             }
@@ -505,7 +509,7 @@ public partial class ExactBfsSolver : RefCounted
                     }
                     else
                     {
-                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded, weighted);
                     }
                     report.Reason = "已取消";
                     return Finish(report, t0);
@@ -519,7 +523,7 @@ public partial class ExactBfsSolver : RefCounted
                     }
                     else
                     {
-                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded);
+                        CloseWithBudget(report, queue, states, costs, keys, closed, bestCost, expanded, weighted);
                         report.Reason = "超出单次尝试时间片";
                     }
                     return Finish(report, t0);
@@ -569,10 +573,20 @@ public partial class ExactBfsSolver : RefCounted
                     report.IncumbentUsed = false;
                 }
                 report.Status = "SOLVABLE";
-                report.LowerBound = report.BestUpper;
-                report.Gap = 0;
-                report.Exhaustive = false;
-                report.Reason = "A* 首次弹出终点（已证最优）";
+                if (weighted)
+                {
+                    report.LowerBound = -1;
+                    report.Gap = -1;
+                    report.Exhaustive = false;
+                    report.Reason = "Weighted A* 首次弹出终点（可行上界）";
+                }
+                else
+                {
+                    report.LowerBound = report.BestUpper;
+                    report.Gap = 0;
+                    report.Exhaustive = false;
+                    report.Reason = "A* 首次弹出终点（已证最优）";
+                }
                 report.States = states.Count;
                 report.Expanded = expanded;
                 return FinishVerified(report, state, t0);
@@ -591,15 +605,15 @@ public partial class ExactBfsSolver : RefCounted
                 {
                     continue;
                 }
-                int f = nCost + h;
+                int exactF = nCost + h;
                 if (counting)
                 {
-                    if (f > maxCost)
+                    if (exactF > maxCost)
                     {
                         continue;
                     }
                 }
-                else if (report.BestUpper >= 0 && f >= report.BestUpper)
+                else if (report.BestUpper >= 0 && exactF >= report.BestUpper)
                 {
                     continue;
                 }
@@ -607,12 +621,13 @@ public partial class ExactBfsSolver : RefCounted
                 {
                     continue;
                 }
+                int queueF = weighted ? wDen * nCost + wNum * h : exactF;
                 bestCost[nKey] = nCost;
                 states.Add(ns);
                 costs.Add(nCost);
                 keys.Add(nKey);
                 closed.Add(false);
-                queue.Enqueue(states.Count - 1, (f, h, seq++));
+                queue.Enqueue(states.Count - 1, (queueF, h, seq++));
             }
         }
 

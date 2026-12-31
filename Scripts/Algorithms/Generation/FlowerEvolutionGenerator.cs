@@ -8,98 +8,6 @@ using Growth.Algorithms.Search;
 
 namespace Growth.Algorithms.Generation;
 
-public enum EvolutionBudgetMode
-{
-    Fast,      // Loading foreground: ~1.5–4s wall cap, 2 restarts, ~60 mutations each
-    Deep,      // Plan B background prefetch: ~10–16s wall cap, 4 restarts (all 4 topologies), ~150 mutations each
-    Bench,     // Offline / headless bench: deterministic iteration cap, generous wall cap
-}
-
-public sealed class FlowerEvolutionOptions
-{
-    public int ActId = 1;
-    public EvolutionBudgetMode Mode = EvolutionBudgetMode.Fast;
-    public int Restarts = 0;            // 0 = use Mode default
-    public int MutationsPerRestart = 0; // 0 = use Mode default
-    public double MaxWallMs = 0;        // 0 = use Mode default
-    public int ScreenSolveBudget = 80_000;
-    public int CounterfactualBudget = 55_000;
-    public int FinalSolveBudget = 800_000;
-}
-
-public sealed class FlowerEvolutionMetrics
-{
-    public string Topology = "";
-    public int Steps;
-    public int StaticDist;
-    public int WalkableCells;
-    public int Cuts;
-    public int MaxCutLen;
-    public int ShieldCellTurns;
-    public int ShieldPulses;
-    public int NearMissPulses;
-    public bool ShieldNecessary;       // EnableShield=false -> UNSOLVABLE or steps >= full+2
-    public bool ShieldHardRequired;    // EnableShield=false -> UNSOLVABLE
-    public bool NoCutBlocked;          // MaxCutCells=0 -> UNSOLVABLE or steps >= full+2
-    public bool ShortCutBlocked;       // MaxCutCells=1 -> UNSOLVABLE or steps >= full+2
-    public int ActiveMechs;            // flowers that shield/bite/alter optimal route
-    public int TightMechs;             // flowers where initial_level+1 flips to UNSOLVABLE
-    public int DeadFoods;
-    public int GreedyPassedCount;      // 0..4: how many naive human-proxy policies won
-    public bool GreedyEvaluated = true;
-    public int LowTurnProbePassed;     // 0..2: read-only low-turn/no-cut diagnostic probes
-    public bool NoCutHardRequired;     // MaxCutCells=0 -> UNSOLVABLE
-    public bool ShortCutHardRequired;  // MaxCutCells=1 -> UNSOLVABLE
-    public string NoCutStatus = "";
-    public int NoCutCounterexampleSteps = -1;
-    public string NoCutCounterexampleRoute = "";
-    public string NoShieldStatus = "";
-    public int NoShieldCounterexampleSteps = -1;
-    public string NoShieldCounterexampleRoute = "";
-    public bool FirstFoodNonNearest;   // optimal route eats a strictly farther food from Spawn first
-    public int MinInitialMechLevel;    // minimum initial_level across mechanisms (0 if none)
-    public int UrgentMechs;            // count of mechanisms with initial_level >= -2
-    public int InitialBodyBudget;      // InitialMaxLen + FoodLenGain (0 if unspecified)
-    public int WiltingCount;
-    public int WiltingBlocks;
-    public int WiltingStepped;
-    public int WiltingPreservedThenStepped;
-    public bool WiltingNecessary;
-    public bool WiltingHardRequired;
-    public bool WiltingPreserveProven;
-    public int TriggeredCount;
-    public int ActiveTriggeredCount;
-    public int TriggeredActivated;
-    public int TriggeredBloomCells;
-    public int TriggeredBodyHole;
-    public bool TriggeredNecessary;
-    public bool A1BodyHoleProven;
-    public bool A1PrecollectProven;
-    public int DoorCount;
-    public int KeyCount;
-    public int DoorsUnlocked;
-    public int DoorsCrossed;
-    public int KeysCollected;
-    public bool DoorNecessary;
-    public bool LockedDoorBlockProven;
-    public bool DelayedUnlockProven;
-    public double Fitness;
-    public int Evaluations;
-    public int AcceptedMutations;
-    public long ElapsedMs;
-    public string CoreHash = "";
-}
-
-public sealed class FlowerEvolutionResult
-{
-    public bool Success;
-    public LevelSpec Spec;
-    public string Route = "";
-    public int Steps;
-    public FlowerEvolutionMetrics Metrics = new();
-    public string Reason = "";
-}
-
 /// <summary>
 /// 身体 × 花丛交互进化收紧生成器：
 /// 基于紧凑有机拓扑骨架，利用路线感知变异 + 层次化反事实评估（遮挡/截断/紧度）+ 简约剪枝，
@@ -139,6 +47,7 @@ public static partial class FlowerEvolutionGenerator
         public readonly int MaxFoods;
         public readonly int TargetCuts;
         public readonly int MaxInitialLen;
+        public readonly double FatigueSoftCap;
 
         public TierProfile(
             string name,
@@ -147,7 +56,8 @@ public static partial class FlowerEvolutionGenerator
             int minMechs, int maxMechs,
             int minFoods, int maxFoods,
             int targetCuts,
-            int maxInitialLen)
+            int maxInitialLen,
+            double fatigueSoftCap)
         {
             Name = name;
             LooseMinSteps = looseMinSteps;
@@ -160,6 +70,7 @@ public static partial class FlowerEvolutionGenerator
             MaxFoods = maxFoods;
             TargetCuts = targetCuts;
             MaxInitialLen = maxInitialLen;
+            FatigueSoftCap = fatigueSoftCap;
         }
     }
 
@@ -178,6 +89,8 @@ public static partial class FlowerEvolutionGenerator
         public bool HasFirstFood;
         public Cell FirstFoodCell;
         public int FoodsEaten;
+        public int DoorBlockedGrowthCount;
+        public int WiltingBlockedA1Count;
     }
 
     private sealed class EvalCandidate
@@ -189,6 +102,7 @@ public static partial class FlowerEvolutionGenerator
         public string Route = "";
         public FlowerEvolutionMetrics Metrics = new();
         public RouteTrace Trace = new();
+        public List<string> CheeseRoutes = new();
     }
 
     private static TierProfile ProfileFor(string tier)
@@ -196,13 +110,13 @@ public static partial class FlowerEvolutionGenerator
         return (tier ?? "normal").ToLowerInvariant() switch
         {
             "easy" => new TierProfile(
-                "easy", 8, 20, 10, 16, 1, 1, 1, 3, 1, 7),
+                "easy", 8, 32, 10, 18, 1, 1, 1, 3, 1, 7, 24.0),
             "hard" => new TierProfile(
-                "hard", 16, 42, 20, 32, 1, 3, 2, 5, 2, 6),
+                "hard", 16, 88, 20, 52, 1, 4, 2, 6, 2, 6, 72.0),
             "expert" => new TierProfile(
-                "expert", 22, 56, 26, 44, 2, 4, 2, 6, 3, 6),
+                "expert", 22, 120, 28, 76, 2, 5, 2, 8, 3, 6, 110.0),
             _ => new TierProfile(
-                "normal", 12, 28, 14, 22, 1, 2, 1, 4, 1, 6),
+                "normal", 12, 52, 14, 28, 1, 2, 1, 4, 1, 6, 42.0),
         };
     }
 
@@ -316,17 +230,42 @@ public static partial class FlowerEvolutionGenerator
     {
         (int defRestarts, int defMutations, double defWallMs) = options.Mode switch
         {
-            EvolutionBudgetMode.Deep => (4, 150, 13_500.0),
-            EvolutionBudgetMode.Bench => (4, 120, 30_000.0),
-            _ => profile.Name == "expert"
-                ? (3, 90, 3_500.0)
-                : (2, 60, 3_000.0),
+            EvolutionBudgetMode.Deep => profile.Name switch
+            {
+                "easy" => (2, 80, 6_000.0),
+                "hard" => (4, 180, 24_000.0),
+                "expert" => (6, 260, 50_000.0),
+                _ => (3, 120, 12_000.0),
+            },
+            EvolutionBudgetMode.Bench => profile.Name switch
+            {
+                "hard" => (4, 130, 45_000.0),
+                "expert" => (4, 160, 60_000.0),
+                _ => (3, 100, 30_000.0),
+            },
+            _ => profile.Name switch
+            {
+                "easy" => (2, 50, 2_000.0),
+                "hard" => (3, 85, 3_500.0),
+                "expert" => (3, 110, 4_500.0),
+                _ => (2, 65, 3_000.0),
+            },
         };
         int restarts = options.Restarts > 0 ? options.Restarts : defRestarts;
         int mutations = options.MutationsPerRestart > 0 ? options.MutationsPerRestart : defMutations;
         double maxWallMs = options.MaxWallMs > 0 ? options.MaxWallMs : defWallMs;
         return (restarts, mutations, maxWallMs);
     }
+
+    private static int ResolveScreenBudget(FlowerEvolutionOptions options, TierProfile profile) =>
+        options.Mode == EvolutionBudgetMode.Deep && profile.Name == "expert"
+            ? Math.Max(options.ScreenSolveBudget, 120_000)
+            : options.ScreenSolveBudget;
+
+    private static int ResolveFinalBudget(FlowerEvolutionOptions options, TierProfile profile) =>
+        options.Mode == EvolutionBudgetMode.Deep && profile.Name == "expert"
+            ? Math.Max(options.FinalSolveBudget, 1_200_000)
+            : options.FinalSolveBudget;
 
     public static FlowerEvolutionResult Generate(
         long seed,
@@ -356,7 +295,8 @@ public static partial class FlowerEvolutionGenerator
         int completedRestarts = 0;
 
         bool IsCancelled() => cancelled != null && cancelled();
-        bool WallExpired() => sw.Elapsed.TotalMilliseconds >= maxWallMs;
+        bool WallExpired() => sw.Elapsed.TotalMilliseconds >= maxWallMs
+            || (options.SoftStop != null && options.SoftStop());
 
         for (int r = 0; r < restarts; r++)
         {
@@ -408,6 +348,7 @@ public static partial class FlowerEvolutionGenerator
             UpdateGlobalBest(current, ref globalBestInBand, ref globalBestAny);
 
             int stagnation = 0;
+            int intentHunts = 0;
             for (int m = 0; m < mutationsPerRestart; m++)
             {
                 if (IsCancelled() || WallExpired())
@@ -415,7 +356,8 @@ public static partial class FlowerEvolutionGenerator
                     break;
                 }
 
-                LevelSpec mutated = Mutate(current, profile, restartRng, loadout);
+                bool usedCegis;
+                LevelSpec mutated = Mutate(current, profile, restartRng, loadout, out usedCegis);
                 if (mutated == null)
                 {
                     continue;
@@ -435,6 +377,15 @@ public static partial class FlowerEvolutionGenerator
                         stagnation = 0;
                     }
                     continue;
+                }
+
+                if (usedCegis && eval.CheeseRoutes.Count < current.CheeseRoutes.Count)
+                {
+                    eval.Metrics.CegisSqueezedCount = current.Metrics.CegisSqueezedCount + 1;
+                }
+                else
+                {
+                    eval.Metrics.CegisSqueezedCount = current.Metrics.CegisSqueezedCount;
                 }
 
                 double delta = eval.Metrics.Fitness - current.Metrics.Fitness;
@@ -472,9 +423,16 @@ public static partial class FlowerEvolutionGenerator
                     stagnation++;
                 }
 
-                if (eval.Metrics.Fitness > restartBest.Metrics.Fitness)
+                bool improvedRestartBest = eval.Metrics.Fitness > restartBest.Metrics.Fitness;
+                if (improvedRestartBest)
                 {
                     restartBest = eval;
+                }
+                if (options.Mode != EvolutionBudgetMode.Fast
+                    && allowCounterfactuals
+                    && (improvedRestartBest || (m > 0 && m % 12 == 0)))
+                {
+                    HuntIntentCounterexamples(eval, state, solver, cancelled, ref intentHunts);
                 }
                 UpdateGlobalBest(eval, ref globalBestInBand, ref globalBestAny);
 
@@ -487,7 +445,7 @@ public static partial class FlowerEvolutionGenerator
                 int minRestartsForJackpot = options.Mode == EvolutionBudgetMode.Deep ? 2 : 1;
                 if (completedRestarts >= minRestartsForJackpot
                     && globalBestInBand != null
-                    && IsJackpot(globalBestInBand, profile))
+                    && IsJackpot(globalBestInBand, profile, options.Mode))
                 {
                     break;
                 }
@@ -497,7 +455,7 @@ public static partial class FlowerEvolutionGenerator
             int minCompletedForStop = options.Mode == EvolutionBudgetMode.Deep ? 2 : 1;
             if (completedRestarts >= minCompletedForStop
                 && globalBestInBand != null
-                && IsJackpot(globalBestInBand, profile))
+                && IsJackpot(globalBestInBand, profile, options.Mode))
             {
                 break;
             }
@@ -636,6 +594,16 @@ public static partial class FlowerEvolutionGenerator
                 tags.Add("delayed_unlock");
             }
         }
+        if (evo.Metrics.DoorBlockedGrowthCount > 0
+            || evo.Metrics.WiltingBlockedA1Count > 0
+            || evo.Metrics.NecessaryMechanicTypes >= 3)
+        {
+            tags.Add("cross_coupled");
+        }
+        if (evo.Metrics.PuzzleDensity >= 2.5)
+        {
+            tags.Add("high_density");
+        }
         spec.Tags = tags;
         spec.TagEvidence = new Dictionary<string, string>
         {
@@ -681,6 +649,15 @@ public static partial class FlowerEvolutionGenerator
             ["evo_first_food_non_nearest"] = evo.Metrics.FirstFoodNonNearest ? 1.0 : 0.0,
             ["evo_fitness"] = Math.Round(evo.Metrics.Fitness, 2),
             ["evo_evals"] = evo.Metrics.Evaluations,
+            ["evo_puzzle_density"] = evo.Metrics.PuzzleDensity,
+            ["evo_fatigue"] = evo.Metrics.Fatigue,
+            ["evo_door_blocked_growth"] = evo.Metrics.DoorBlockedGrowthCount,
+            ["evo_wilting_blocked_a1"] = evo.Metrics.WiltingBlockedA1Count,
+            ["evo_local_overlap"] = evo.Metrics.LocalOverlapPairs,
+            ["evo_final_expanded"] = evo.Metrics.FinalExpanded,
+            ["evo_cegis_squeezed"] = evo.Metrics.CegisSqueezedCount,
+            ["evo_triggered_chain"] = evo.Metrics.TriggeredChainCount,
+            ["evo_effective_trap_foods"] = evo.Metrics.EffectiveTrapFoods,
         };
         if (spec.WiltingCells.Count > 0)
         {
@@ -715,7 +692,7 @@ public static partial class FlowerEvolutionGenerator
             Total = difficultyScore,
             Difficulty = difficultyScore,
             Quality = qualityScore,
-            ScoringVersion = 5,
+            ScoringVersion = 7,
             Metrics = new Dictionary<string, double>(metrics),
             Tags = new List<string>(tags),
             TagEvidence = new Dictionary<string, string>(spec.TagEvidence),
@@ -753,7 +730,8 @@ public static partial class FlowerEvolutionGenerator
     internal static AttemptResult RunAttempt(
         GeneratorConfig cfg, int targetSteps, int cand, int attempt,
         EvolutionBudgetMode mode = EvolutionBudgetMode.Fast,
-        Func<bool> cancelled = null)
+        Func<bool> cancelled = null,
+        Func<bool> softStop = null)
     {
         _ = targetSteps;
         GenerationTrace.Report("进化优化关卡");
@@ -767,6 +745,7 @@ public static partial class FlowerEvolutionGenerator
         {
             ActId = Math.Clamp(cfg.ActId, 0, 4),
             Mode = mode,
+            SoftStop = softStop,
         };
 
         FlowerEvolutionResult evo = Generate(

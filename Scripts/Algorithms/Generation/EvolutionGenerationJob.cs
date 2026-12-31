@@ -17,6 +17,7 @@ internal sealed class EvolutionGenerationJob : IGenerationJob
     private readonly GenerationBudget _budget;
     private readonly EvolutionBudgetMode _mode;
     private readonly Func<bool> _cancelled;
+    private readonly Func<bool> _softStop;
     private readonly bool _diagnostics;
     private readonly int _candidates;
     private readonly int _attemptsPerCandidate;
@@ -39,7 +40,8 @@ internal sealed class EvolutionGenerationJob : IGenerationJob
     private bool _stoppedEarly;
 
     public EvolutionGenerationJob(GeneratorConfig cfg, GenerationBudget budget,
-        EvolutionBudgetMode mode, Func<bool> cancelled, bool diagnostics)
+        EvolutionBudgetMode mode, Func<bool> cancelled, bool diagnostics,
+        Func<bool> softStop = null)
     {
         _cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
         if (cfg.GeneratorModel != GeneratorModel.FlowerEvolution)
@@ -50,6 +52,7 @@ internal sealed class EvolutionGenerationJob : IGenerationJob
         _budget = budget ?? GenerationBudget.Unlimited();
         _mode = mode;
         _cancelled = cancelled;
+        _softStop = softStop;
         _diagnostics = diagnostics;
         _cfg.EnableFairnessGate = false;
         _candidates = Math.Max(
@@ -196,7 +199,7 @@ internal sealed class EvolutionGenerationJob : IGenerationJob
         GenerationTrace.BeginAttempt(_budget.AttemptMilliseconds);
         long attemptStarted = Stopwatch.GetTimestamp();
         AttemptResult attempt = FlowerEvolutionGenerator.RunAttempt(
-            _cfg, _targetSteps, _cand, _attempt, _mode, IsCancelled);
+            _cfg, _targetSteps, _cand, _attempt, _mode, IsCancelled, _softStop);
         double attemptMs = (Stopwatch.GetTimestamp() - attemptStarted) * (1000.0 / Stopwatch.Frequency);
         if (attemptMs > MaxAttemptMilliseconds)
         {
