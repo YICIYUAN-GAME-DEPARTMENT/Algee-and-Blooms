@@ -206,8 +206,8 @@ def bake_geometric_ao_and_edge_wear(obj, mode: str = "hard") -> None:
         for li in poly.loop_indices:
             vi = mesh.loops[li].vertex_index
             co = mesh.vertices[vi].co
-            # 1. 接地接触阴影（z 贴近 0 柔和压暗，消除飘浮感）
-            g_ratio = max(0.0, min(1.0, co.z / max(contact_h, 0.01)))
+            # 1. 接地接触阴影（z 贴近 0 柔和压暗，消除飘浮感；负 Z 垂藤安全钳制）
+            g_ratio = max(0.0, min(1.0, max(0.0, co.z) / max(contact_h, 0.01)))
             contact_mul = (1.0 - contact_str) + contact_str * (g_ratio ** 0.75)
 
             # 2. 凸棱微提亮 + 凹缝微压暗（仅对硬边建筑/石块施加较强干扫）
@@ -229,9 +229,10 @@ def bake_geometric_ao_and_edge_wear(obj, mode: str = "hard") -> None:
             )
 
 
-def export_glb(obj, out_path: str, mode: str = "hard", hemi_center_z: float = 0.05) -> None:
+def export_glb(obj, out_path: str, mode: str = "hard", hemi_center_z: float = 0.05, ground_z0: bool = True) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    ground_object_z0(obj)
+    if ground_z0:
+        ground_object_z0(obj)
     bake_geometric_ao_and_edge_wear(obj, mode=mode)
     generate_box_uv0(obj)
     if mode == "flora":
